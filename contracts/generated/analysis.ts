@@ -1,6 +1,79 @@
 // 自动生成，请运行 pnpm contracts:generate 更新。
 
 /**
+ * 解纹结果，由 POST /api/analyze 产出。坐标除 roi 外都是工作图像素（框选、拉正、缩放后的图，长边不超过 1400）。
+ */
+export type Analysis = {
+  version: "0.1";
+  id: string;
+  image: {
+    id: string;
+    /**
+     * 工作图宽，像素。长边不超过 1400。
+     */
+    width: number;
+    /**
+     * 工作图高，像素。长边不超过 1400。
+     */
+    height: number;
+    /**
+     * 工作图相对原图的缩放比例，工作图像素 = 原图像素 × scale。
+     */
+    scale: number;
+    [k: string]: unknown;
+  };
+  /**
+   * 图片出处。用户自拍的图为 null。设计卡读这里。
+   */
+  source?: Source | null;
+  roi: {
+    type: "rect" | "quad";
+    /**
+     * 原图像素，左上、右上、右下、左下顺序。
+     *
+     * @minItems 4
+     * @maxItems 4
+     */
+    points: [Point, Point, Point, Point];
+    [k: string]: unknown;
+  };
+  composition: Composition;
+  /**
+   * 晶格候选，最优的排第一。二方连续只有 a 有意义；单独纹样和团花为空数组。
+   *
+   * @maxItems 3
+   */
+  lattices: [] | [Lattice] | [Lattice, Lattice] | [Lattice, Lattice, Lattice];
+  /**
+   * 当前采用 lattices 的第几个候选，必须落在数组内；没有候选时为 null。
+   */
+  chosen: number | null;
+  /**
+   * 按 chosen 叠出的循环单元；有候选时必填，没有候选时为 null。
+   */
+  cell: Cell | null;
+  /**
+   * 对称判别结果，12/16 起提供；之前为 null。
+   */
+  symmetry: Symmetry | null;
+  /**
+   * @maxItems 8
+   */
+  palette: Swatch[];
+  /**
+   * 用户点选出的母题，可为空数组。
+   */
+  motifs: AnalysisMotif[];
+  /**
+   * 工作图每毫米多少像素，知道实物尺寸时才有。
+   */
+  px_per_mm: number | null;
+  wenpu_draft: Wenpu;
+  warnings: string[];
+  timing_ms: number;
+  [k: string]: unknown;
+};
+/**
  * [x, y]，像素。
  *
  * @minItems 2
@@ -75,7 +148,7 @@ export type SymmetryOp =
  */
 export type Point3 = [number, number];
 /**
- * 视觉服务的 /files/ 地址；示例文件里用相对示例文件的路径。
+ * 视觉服务的 /files/ 地址；示例文件里用相对示例文件的路径。不允许 .. 路径段。
  */
 export type FileRef2 = string;
 /**
@@ -373,79 +446,6 @@ export type Op =
  */
 export type OpRange = [number, number];
 
-/**
- * 解纹结果，由 POST /api/analyze 产出。坐标除 roi 外都是工作图像素（框选、拉正、缩放后的图，长边不超过 1400）。
- */
-export interface Analysis {
-  version: "0.1";
-  id: string;
-  image: {
-    id: string;
-    /**
-     * 工作图宽，像素。
-     */
-    width: number;
-    /**
-     * 工作图高，像素。
-     */
-    height: number;
-    /**
-     * 工作图相对原图的缩放比例，工作图像素 = 原图像素 × scale。
-     */
-    scale: number;
-    [k: string]: unknown;
-  };
-  /**
-   * 图片出处。用户自拍的图为 null。设计卡读这里。
-   */
-  source?: Source | null;
-  roi: {
-    type: "rect" | "quad";
-    /**
-     * 原图像素，左上、右上、右下、左下顺序。
-     *
-     * @minItems 4
-     * @maxItems 4
-     */
-    points: [Point, Point, Point, Point];
-    [k: string]: unknown;
-  };
-  composition: Composition;
-  /**
-   * 晶格候选，最优的排第一。二方连续只有 a 有意义；单独纹样和团花为空数组。
-   *
-   * @maxItems 3
-   */
-  lattices: [] | [Lattice] | [Lattice, Lattice] | [Lattice, Lattice, Lattice];
-  /**
-   * 当前采用 lattices 的第几个候选；没有候选时为 null。
-   */
-  chosen: number | null;
-  /**
-   * 按 chosen 叠出的循环单元；没有候选时为 null。
-   */
-  cell: Cell | null;
-  /**
-   * 对称判别结果，12/16 起提供；之前为 null。
-   */
-  symmetry: Symmetry | null;
-  /**
-   * @maxItems 8
-   */
-  palette: Swatch[];
-  /**
-   * 用户点选出的母题，可为空数组。
-   */
-  motifs: AnalysisMotif[];
-  /**
-   * 工作图每毫米多少像素，知道实物尺寸时才有。
-   */
-  px_per_mm: number | null;
-  wenpu_draft: Wenpu;
-  warnings: string[];
-  timing_ms: number;
-  [k: string]: unknown;
-}
 export interface Source {
   id: string;
   title: string;

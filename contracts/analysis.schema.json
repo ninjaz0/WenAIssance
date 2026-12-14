@@ -22,12 +22,14 @@
         "width": {
           "type": "integer",
           "minimum": 1,
-          "description": "工作图宽，像素。"
+          "maximum": 1400,
+          "description": "工作图宽，像素。长边不超过 1400。"
         },
         "height": {
           "type": "integer",
           "minimum": 1,
-          "description": "工作图高，像素。"
+          "maximum": 1400,
+          "description": "工作图高，像素。长边不超过 1400。"
         },
         "scale": {
           "type": "number",
@@ -88,7 +90,7 @@
           "type": "null"
         }
       ],
-      "description": "当前采用 lattices 的第几个候选；没有候选时为 null。"
+      "description": "当前采用 lattices 的第几个候选，必须落在数组内；没有候选时为 null。"
     },
     "cell": {
       "anyOf": [
@@ -99,7 +101,7 @@
           "type": "null"
         }
       ],
-      "description": "按 chosen 叠出的循环单元；没有候选时为 null。"
+      "description": "按 chosen 叠出的循环单元；有候选时必填，没有候选时为 null。"
     },
     "symmetry": {
       "anyOf": [
@@ -170,6 +172,69 @@
     "warnings",
     "timing_ms"
   ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "lattices": {
+            "maxItems": 0
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "chosen": {
+            "type": "null"
+          },
+          "cell": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "chosen": {
+            "type": "integer"
+          },
+          "cell": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "lattices": {
+            "maxItems": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "chosen": {
+            "maximum": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "lattices": {
+            "maxItems": 2
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "chosen": {
+            "maximum": 1
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "point": {
       "title": "Point",
@@ -184,8 +249,8 @@
     "fileRef": {
       "title": "FileRef",
       "type": "string",
-      "pattern": "^(?:/files/[^\\\\]+|(?![a-zA-Z][a-zA-Z0-9+.-]*:)[^/\\\\\\s][^\\\\]*)$",
-      "description": "视觉服务的 /files/ 地址；示例文件里用相对示例文件的路径。"
+      "pattern": "^(?!(?:.*/)?\\.\\.(?:/|$))(?:/files/[^\\\\]+|(?![a-zA-Z][a-zA-Z0-9+.-]*:)[^/\\\\\\s][^\\\\]*)$",
+      "description": "视觉服务的 /files/ 地址；示例文件里用相对示例文件的路径。不允许 .. 路径段。"
     },
     "composition": {
       "title": "Composition",
