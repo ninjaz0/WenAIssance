@@ -1,0 +1,21 @@
+[
+  {
+    "rule": "C002",
+    "level": "error",
+    "message": "花回高度不能整除圆网周长，建议改为 80 毫米。",
+    "path": "/repeat/h",
+    "suggest": 80
+  },
+  {
+    "rule": "G001",
+    "level": "warning",
+    "message": "主纹中心落在褶折线上。",
+    "path": null,
+    "suggest": null
+  },
+  {
+    "rule": "K003",
+    "level": "hint",
+    "message": "请查看已核验条目的使用提示。"
+  }
+]

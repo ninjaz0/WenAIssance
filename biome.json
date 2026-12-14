@@ -1,0 +1,15 @@
+{
+  "files": {
+    "includes": [
+      "**/*.{js,mjs,cjs,ts,tsx,jsx,json,jsonc}",
+      "!!**/node_modules",
+      "!!**/.venv",
+      "!!**/dist",
+      "!!**/coverage",
+      "!!var",
+      "!!contracts/generated"
+    ]
+  },
+  "formatter": { "indentStyle": "space" },
+  "linter": { "rules": { "preset": "recommended" } }
+}

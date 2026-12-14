@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wenaissance.local/contracts/source.schema.json",
+  "title": "Source",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "period": {
+      "type": "string"
+    },
+    "holder": {
+      "type": "string"
+    },
+    "license": {
+      "type": "string"
+    },
+    "url": {
+      "type": "string"
+    },
+    "used_for": {
+      "type": "array",
+      "items": {
+        "enum": ["motif", "structure", "palette"]
+      }
+    }
+  },
+  "$comment": "只强制 id 和 title。缺许可或链接由检查器报 K001，不在 schema 里拦，否则 K001 永远触发不了，用户自拍的图也表示不出来。",
+  "required": ["id", "title"]
+}

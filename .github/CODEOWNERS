@@ -1,0 +1,28 @@
+* @ninjaz0
+
+/apps/web/src/features/analyze/ @llzchff
+/services/vision/ @llzchff
+/data/refs/ @llzchff
+/data/colors/ @llzchff
+/eval/e1/ @llzchff
+/eval/e2/ @llzchff
+/eval/e3/ @llzchff
+/eval/RESULTS.md @llzchff
+
+/scripts/e2e* @llllllgc
+/packages/garment/ @llllllgc
+/apps/web/src/features/garment/ @llllllgc
+/apps/web/src/features/card/ @llllllgc
+/apps/web/src/features/about/ @llllllgc
+/services/vision/app/routers/designs.py @llllllgc
+/services/vision/app/routers/kb.py @llllllgc
+/services/vision/tests/**/test_designs*.py @llllllgc
+/services/vision/tests/**/test_kb*.py @llllllgc
+/data/kb/ @llllllgc
+/data/garments/ @llllllgc
+/eval/e5/ @llllllgc
+/eval/e6/ @llllllgc
+/deploy/ @llllllgc
+/docs/ @llllllgc
+/docs/BASE.md @ninjaz0
+/docs/wenpu-spec.md @ninjaz0
