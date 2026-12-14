@@ -33,19 +33,24 @@ export async function coordinate(
   const records = {} as Record<Slot, Wenpu>;
   const warnings = new Set<string>();
   const changes: string[] = [];
-  const background = origin.layers.find((l) => l.type === "fill");
+  const background = origin.layers.find((l) => l.type === "fill")?.color;
+  // 底色用配方第一色，其余色号轮流用后三色，避免与底色或布底同值。
+  const inks = origin.palette.filter((c) => c.id !== background);
+  if (inks.length > 3)
+    warnings.add(
+      `原谱除底色外有 ${inks.length} 种颜色，配色只有 3 种，部分图层会同色`,
+    );
   for (const slot of slots) {
     const colors = recipes[slot];
-    const order = origin.palette.map((c) => c.id);
-    if (background)
-      order.sort(
-        (a, b) =>
-          Number(b === background.color) - Number(a === background.color),
-      );
-    const ops = order.map((color, i) => ({
+    const ops = origin.palette.map((c) => ({
       op: "set_color" as const,
-      color,
-      hex: colors[(i + (background ? 0 : 1)) % colors.length].toUpperCase(),
+      color: c.id,
+      hex: (c.id === background
+        ? colors[0]
+        : colors[1 + (inks.indexOf(c) % 3)]
+      ).toUpperCase(),
+      name: null,
+      approx: false,
     }));
     const next = engine.applyOps(
       {
