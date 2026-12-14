@@ -24,13 +24,14 @@
 
 data/garments/tiles.json 是运行时示例缓存，由 `node data/garments/build-tiles.mjs` 生成，也可以将兼容的 packages/wenpu/src/index.ts 路径作为第一个参数传入。脚本从 generators.json 开始，调用 parse、applyOps、check、diff、renderTile、inlineImages，生成三套各四个槽位的纹谱及花回。不要手改缓存。重新生成后按仓库格式化规则检查。
 
-着纹页和设计卡静态导入 packages/wenpu/src/index.ts，并赋给 packages/garment/src/derive.ts 的 PatternEngine，接口不一致时 tsc 报错。
+着纹页和设计卡在需要时动态导入 packages/wenpu/src/index.ts，引擎不进首屏包。导入结果用 satisfies 对照 packages/garment/src/derive.ts 的 PatternEngine，接口不一致时 tsc 报错。
 
 - 可选择另四份示例或导入不超过 128 KiB 的纹谱 JSON。通过引擎 parse、applyOps、check、renderTile、inlineImages 和 diff 生成配套。保留母题、图层、结构及花回长宽比，改变配色。
 - 选择「方菱位图」，或在文件选择框中同时选中 contracts/fixtures/wenpu 里的 minimal-raster.json 和 diamond.png。可使用同目录的 PNG 文件名或内嵌 PNG，最多 8 张，合计 768 KiB，每边不超过 2048 像素并与原谱声明一致。不会下载外部图片。仅在主动保存时存入原谱和引用的 PNG。请确认素材可分享。位图本身保持原色，导出 SVG 仍含原始像素，需留意 C004 分辨率警告。
 - 检查非正方形花回时选「回纹与团花改稿」，默认应显示 120 × 80 mm。调整旋转和偏移后保存，在新页面打开链接，核对来源、配色和几何形状。
-- 带饰图层（frieze）按带高把边长折算到纹谱尺度，经 `ctx.boundEdges` 传给 check。S005 报错时禁止生成设计卡和导出。马面裙可点「按建议调整带高」，方巾边饰尺寸固定，只能换用其他纹谱。
-- 分享页按 assign → patterns → wenpus 读取已保存的派生纹谱和分区参数，用引擎重新渲染；与内置示例逐字相同的记录按示例回读。preview 只提供配色序号、开合度和本地 PNG，缺省时取默认值。设计卡展示设计级来源和步骤。未接通 B 的设计存储前，不能从创纹工作台自动读取编辑中的设计。
+- 带饰图层（frieze）按带高把边长折算到纹谱尺度，经 `ctx.boundEdges` 传给 check。S005 报错时禁止生成设计卡和导出。马面裙可点「按建议调整带高」：建议值不低于 20 mm，也不与下一条带或裙摆重叠，取整后复查 S005；没有可行值时提示换用其他纹谱。方巾边饰尺寸固定，只能换用其他纹谱。
+- 分享页按 assign → patterns → wenpus 读取已保存的纹谱和分区参数，只渲染实际引用的纹谱；与内置示例逐字相同的记录按示例回读，不加载引擎。写明的 scale、rotate、offset 须与本页排布一致。preview 只提供配色序号、开合度和本地 PNG，缺省或无效时取默认值。
+- 回读时对引用的纹谱运行 check 和带饰检查，有错误时设计卡列出原因并禁用下载。本页排布不了的设计说明原因，并列出来源与许可和设计步骤。设计卡合并设计级来源与所用纹谱登记的来源，没有保存原谱的设计按纹谱原有配色展示。未接通 B 的设计存储前，不能从创纹工作台自动读取编辑中的设计。
 
 ## 待接入
 
