@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useEffectEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useEffectEvent } from "react";
 import { useParams } from "react-router";
 import {
   checkSkirt,
@@ -13,9 +13,15 @@ import { Share } from "../card/share";
 import { DesignCard } from "../card/design-card";
 import { exportSheet } from "./export";
 import { slots, type Slot } from "../../../../../packages/garment/src/derive";
-import { aligned, matching } from "../../../../../packages/garment/src/layout";
+import {
+  aligned,
+  bands,
+  matching,
+} from "../../../../../packages/garment/src/layout";
+import { checkBands } from "../../../../../packages/garment/src/fit";
+import type { Sample } from "../../../../../packages/garment/src/sample";
 import { useFabric, palettes, samples } from "./fabric";
-import { hasEngine, examples, makeCollection } from "./engine";
+import { examples, loadedEngine, makeCollection } from "./engine";
 import {
   readFiles,
   type Attachments,
@@ -111,7 +117,7 @@ const initial = {
 function Studio() {
   const { designId } = useParams();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [card, setCard] = useState(false);
+  const [card, setCard] = useState<Sample>();
   const [history, setHistory] = useState([initial]);
   const current = history[history.length - 1];
   const { params, scarf, color, repeat, map, placement, collection } = current;
@@ -119,20 +125,22 @@ function Studio() {
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
   const activeTiles = collection?.tiles ?? samples[color];
+  // 先分配请求序号再读取，重置或新的选择会让进行中的读取失效。
   async function select(
-    input: unknown,
+    load: () => Promise<{ input: unknown; files?: Attachments } | undefined>,
     nextColor: number,
     resetSize = false,
-    files?: Attachments,
   ) {
     const seq = ++request.current;
     setFailure("");
     setBusy(true);
     try {
+      const source = await load();
+      if (request.current !== seq) return;
       const next =
-        input === undefined
+        source === undefined
           ? undefined
-          : await makeCollection(input, nextColor, files);
+          : await makeCollection(source.input, nextColor, source.files);
       if (request.current !== seq) return;
       const width = next?.tiles.ground.widthMm ?? 80;
       edit({
@@ -229,7 +237,23 @@ function Studio() {
     return () => canvas.removeEventListener("wheel", zoomWheel);
   }, [two]);
   const dims = dimensions(params);
-  const issues = checkSkirt(params);
+  // 内置示例没有带饰图层；导入或选择的纹谱按当前边饰分区和尺寸检查 S005。
+  const bandIssues = useMemo(
+    () =>
+      collection
+        ? checkBands(
+            loadedEngine(),
+            collection.records[map.border],
+            collection.tiles[map.border],
+            bands(params, scarf),
+          )
+        : [],
+    [collection, map.border, params, scarf],
+  );
+  const issues = [...(scarf ? [] : checkSkirt(params)), ...bandIssues];
+  const fitted = bandIssues.flatMap(({ band, fit }) =>
+    band.param ? [[band.param, fit] as const] : [],
+  );
 
   useEffect(() => {
     if (!ref.current || !cloth || two) return;
@@ -342,10 +366,19 @@ function Studio() {
         </button>
         <button
           type="button"
-          disabled={busy || !cloth || (!scarf && issues.length > 0)}
+          disabled={busy || !cloth || issues.length > 0}
           onClick={() => {
             setPlay(false);
-            setCard(true);
+            setCard({
+              params,
+              scarf,
+              open,
+              color,
+              repeat,
+              placement,
+              collection,
+              mapping: map,
+            });
             dialog.current?.showModal();
           }}
         >
@@ -356,38 +389,14 @@ function Studio() {
         ref={dialog}
         aria-label="设计卡"
         className="g-dialog"
-        onClose={() => setCard(false)}
+        onClose={() => setCard(undefined)}
       >
         <form method="dialog">
           <span>设计卡 · 当前试样</span>
           <button type="submit">关闭</button>
         </form>
-        {card && (
-          <DesignCard
-            collection={collection}
-            placement={placement}
-            mapping={map}
-            params={params}
-            color={color}
-            scarf={scarf}
-            repeat={repeat}
-            open={open}
-          />
-        )}
-        {card && (
-          <Share
-            sample={{
-              params,
-              scarf,
-              open,
-              color,
-              repeat,
-              placement,
-              collection,
-              mapping: map,
-            }}
-          />
-        )}
+        {card && <DesignCard {...card} />}
+        {card && <Share sample={card} />}
       </dialog>
       {designId !== "demo" && (
         <p role="status">设计存储尚未接入，当前仅展示独立示例。</p>
@@ -434,89 +443,96 @@ function Studio() {
               </button>
             ))}
           </div>
-          {hasEngine && (
-            <div className="g-source">
-              <label>
-                纹谱来源
-                <select
-                  aria-label="纹谱来源"
-                  value={
-                    collection &&
-                    Object.hasOwn(examples, collection.origin.name)
-                      ? collection.origin.name
-                      : collection
-                        ? "custom"
-                        : ""
-                  }
-                  disabled={busy}
-                  onChange={async (e) => {
-                    const key = e.target.value as keyof typeof examples;
-                    try {
-                      const example = key ? await examples[key]() : undefined;
-                      await select(
-                        example?.default,
-                        color,
-                        true,
-                        example && "attachments" in example
-                          ? example.attachments
-                          : undefined,
-                      );
-                    } catch {
-                      setFailure("无法载入示例");
-                    }
-                  }}
-                >
-                  <option value="">回纹与团花</option>
-                  {Object.keys(examples).map((name) => (
-                    <option key={name}>{name}</option>
-                  ))}
-                  {collection &&
-                    !Object.hasOwn(examples, collection.origin.name) && (
-                      <option value="custom">{collection.origin.name}</option>
-                    )}
-                </select>
-              </label>
-              <label className="g-load">
-                导入纹谱 JSON 和配图
-                <input
-                  type="file"
-                  multiple
-                  accept="application/json,.json,image/png,.png"
-                  disabled={busy}
-                  onChange={async (e) => {
-                    const files = Array.from(e.target.files ?? []);
-                    e.target.value = "";
-                    if (!files.length) return;
-                    try {
-                      const { input, attachments } = await readFiles(files);
-                      await select(input, color, true, attachments);
-                    } catch (error) {
-                      setFailure(
-                        error instanceof Error &&
-                          !(error instanceof SyntaxError)
-                          ? error.message
-                          : "无法读取纹谱 JSON",
-                      );
-                    }
-                  }}
-                />
-              </label>
-              {collection?.raster && (
-                <p>位图保留原色，配色仅影响底布、装饰线与矢量图层。</p>
-              )}
-              {busy && <span role="status">正在检查纹谱…</span>}
-              {failure && (
-                <p className="g-warning" role="alert">
-                  {failure}
-                </p>
-              )}
-              {collection?.warnings.map((msg) => (
-                <p className="g-warning" key={msg}>
-                  {msg}
-                </p>
-              ))}
-            </div>
-          )}
+          <div className="g-source">
+            <label>
+              纹谱来源
+              <select
+                aria-label="纹谱来源"
+                value={
+                  collection && Object.hasOwn(examples, collection.origin.name)
+                    ? collection.origin.name
+                    : collection
+                      ? "custom"
+                      : ""
+                }
+                disabled={busy}
+                onChange={(e) => {
+                  const key = e.target.value as keyof typeof examples;
+                  void select(
+                    async () => {
+                      if (!key) return;
+                      const example = await examples[key]().catch(() => {
+                        throw Error("无法载入示例");
+                      });
+                      return {
+                        input: example.default,
+                        files:
+                          "attachments" in example
+                            ? example.attachments
+                            : undefined,
+                      };
+                    },
+                    color,
+                    true,
+                  );
+                }}
+              >
+                <option value="">回纹与团花</option>
+                {Object.keys(examples).map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+                {collection &&
+                  !Object.hasOwn(examples, collection.origin.name) && (
+                    <option value="custom">{collection.origin.name}</option>
+                  )}
+              </select>
+            </label>
+            <label className="g-load">
+              导入纹谱 JSON 和配图
+              <input
+                type="file"
+                multiple
+                accept="application/json,.json,image/png,.png"
+                disabled={busy}
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = "";
+                  if (!files.length) return;
+                  void select(
+                    async () => {
+                      try {
+                        const { input, attachments } = await readFiles(files);
+                        return { input, files: attachments };
+                      } catch (error) {
+                        throw Error(
+                          error instanceof Error &&
+                            !(error instanceof SyntaxError)
+                            ? error.message
+                            : "无法读取纹谱 JSON",
+                        );
+                      }
+                    },
+                    color,
+                    true,
+                  );
+                }}
+              />
+            </label>
+            {collection?.raster && (
+              <p>位图保留原色，配色仅影响底布、装饰线与矢量图层。</p>
+            )}
+            {busy && <span role="status">正在检查纹谱…</span>}
+            {failure && (
+              <p className="g-warning" role="alert">
+                {failure}
+              </p>
+            )}
+            {collection?.warnings.map((msg) => (
+              <p className="g-warning" key={msg}>
+                {msg}
+              </p>
+            ))}
+          </div>
           <h2>配色</h2>
           {palettes.map((p, i) => (
             <button
@@ -526,10 +542,12 @@ function Studio() {
               aria-pressed={i === color}
               onClick={() =>
                 void select(
-                  collection?.origin,
+                  async () =>
+                    collection && {
+                      input: collection.origin,
+                      files: collection.attachments,
+                    },
                   i,
-                  false,
-                  collection?.attachments,
                 )
               }
             >
@@ -738,7 +756,7 @@ function Studio() {
                 <button
                   key={fmt}
                   type="button"
-                  disabled={busy || !cloth || (!scarf && issues.length > 0)}
+                  disabled={busy || !cloth || issues.length > 0}
                   onClick={() => {
                     setExportError(false);
                     exportSheet(
@@ -766,18 +784,25 @@ function Studio() {
             尺寸 <small>毫米</small>
           </h2>
           {scarf ? (
-            <dl>
-              {Object.entries({
-                边长: silk.side,
-                边饰: silk.border,
-                中心直径: silk.center,
-              }).map(([k, v]) => (
-                <div key={k}>
-                  <dt>{k}</dt>
-                  <dd>{v}</dd>
-                </div>
-              ))}
-            </dl>
+            <>
+              <dl>
+                {Object.entries({
+                  边长: silk.side,
+                  边饰: silk.border,
+                  中心直径: silk.center,
+                }).map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              {issues.length > 0 && (
+                <p role="status" className="g-warning">
+                  {issues.map((d) => `${d.rule} · ${d.message}`).join("，")}
+                </p>
+              )}
+            </>
           ) : (
             <>
               <Slider
@@ -814,6 +839,8 @@ function Studio() {
                   推算腰围: params.waist,
                   裙长: params.length,
                   展开用幅: dims.used,
+                  膝襕高: params.kneeHeight,
+                  底襕高: params.hemHeight,
                 }).map(([k, v]) => (
                   <div key={k}>
                     <dt>{k}</dt>
@@ -826,6 +853,18 @@ function Studio() {
                   ? issues.map((d) => `${d.rule} · ${d.message}`).join("，")
                   : "✓ 尺寸检查通过"}
               </p>
+              {fitted.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    edit({
+                      params: { ...params, ...Object.fromEntries(fitted) },
+                    })
+                  }
+                >
+                  按建议调整带高
+                </button>
+              )}
               {!two && (
                 <Slider
                   name="视图缩放"

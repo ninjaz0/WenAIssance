@@ -6,7 +6,7 @@ import {
 import { useParams, Link } from "react-router";
 import { skirt } from "../../../../../packages/garment/src/pleat";
 import type { FeatureRoute } from "../../app/shell";
-import { makeCollection } from "../garment/engine";
+import { loadEngine } from "../garment/engine";
 import { DesignCard } from "./design-card";
 
 function Saved({ id }: { id: string }) {
@@ -21,16 +21,7 @@ function Saved({ id }: { id: string }) {
       .then(async (response) => {
         if (!response.ok) throw Error();
         const data = await response.json();
-        const value = restore(
-          data,
-          data?.preview?.kind === "garment-palette-v1"
-            ? await makeCollection(
-                data.wenpus.original,
-                data.preview.color,
-                data.preview.attachments,
-              )
-            : undefined,
-        );
+        const value = await restore(loadEngine, data);
         if (!controller.signal.aborted) setSample(value ?? null);
       })
       .catch(() => {
