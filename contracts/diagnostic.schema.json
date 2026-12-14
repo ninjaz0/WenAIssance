@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wenaissance.local/contracts/diagnostic.schema.json",
+  "title": "Diagnostic",
+  "type": "object",
+  "properties": {
+    "rule": {
+      "type": "string",
+      "pattern": "^[SCKG][0-9]{3}$"
+    },
+    "level": {
+      "enum": ["error", "warning", "hint"]
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    },
+    "path": {
+      "type": ["string", "null"],
+      "format": "json-pointer"
+    },
+    "suggest": {}
+  },
+  "required": ["rule", "level", "message"]
+}

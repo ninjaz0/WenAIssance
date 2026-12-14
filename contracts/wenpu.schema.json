@@ -1,0 +1,461 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wenaissance.local/contracts/wenpu.schema.json",
+  "title": "Wenpu",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "0.1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^wp_.+"
+    },
+    "name": {
+      "type": "string"
+    },
+    "unit": {
+      "const": "mm"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "source.schema.json"
+      }
+    },
+    "palette": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/color"
+      },
+      "maxItems": 12
+    },
+    "motifs": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/motif"
+      }
+    },
+    "repeat": {
+      "type": "object",
+      "properties": {
+        "w": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "h": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": ["w", "h"]
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/layer"
+      },
+      "minItems": 1
+    },
+    "craft": {
+      "type": "object",
+      "properties": {
+        "process": {
+          "type": "string"
+        },
+        "screen_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_colors": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_line_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": []
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "parent": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^wp_.+"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/op"
+          }
+        },
+        "ai": {
+          "type": "array",
+          "items": {}
+        },
+        "human": {
+          "type": "array",
+          "items": {}
+        }
+      },
+      "required": ["parent", "ops", "ai", "human"]
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "name",
+    "unit",
+    "sources",
+    "palette",
+    "motifs",
+    "repeat",
+    "layers",
+    "provenance"
+  ],
+  "$defs": {
+    "color": {
+      "title": "PaletteColor",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "hex": {
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "name": {
+          "type": ["string", "null"]
+        },
+        "approx": {
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "hex"]
+    },
+    "motif": {
+      "title": "Motif",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "raster"
+            },
+            "href": {
+              "type": "string"
+            },
+            "kb": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "required": ["kind", "href"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "gen"
+            },
+            "gen": {
+              "type": "string"
+            },
+            "params": {
+              "type": "object"
+            },
+            "fills": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kb": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "required": ["kind", "gen", "params", "fills"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "path"
+            },
+            "viewBox": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            },
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "d": {
+                    "type": "string"
+                  },
+                  "fill": {
+                    "type": "string"
+                  }
+                },
+                "required": ["d", "fill"]
+              },
+              "minItems": 1
+            },
+            "kb": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "required": ["kind", "viewBox", "paths"]
+        }
+      ]
+    },
+    "item": {
+      "title": "Item",
+      "type": "object",
+      "properties": {
+        "motif": {
+          "type": "string"
+        },
+        "at": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "rotate": {
+          "type": "number"
+        },
+        "mirror": {
+          "type": "boolean"
+        },
+        "fills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["motif", "at", "size"]
+    },
+    "layer": {
+      "title": "Layer",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "const": "fill"
+            },
+            "color": {
+              "type": "string"
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": ["id", "type", "color"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "const": "wallpaper"
+            },
+            "group": {
+              "enum": [
+                "p1",
+                "p2",
+                "pm",
+                "pg",
+                "cm",
+                "pmm",
+                "pmg",
+                "pgg",
+                "cmm",
+                "p4",
+                "p4m",
+                "p4g",
+                "p3",
+                "p3m1",
+                "p31m",
+                "p6",
+                "p6m"
+              ]
+            },
+            "div": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "default": [1, 1]
+            },
+            "centered": {
+              "type": "boolean"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/item"
+              }
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": ["id", "type", "group", "items"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "const": "frieze"
+            },
+            "group": {
+              "enum": ["p1", "p11g", "p1m1", "p11m", "p2", "p2mg", "p2mm"]
+            },
+            "div": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "default": [1, 1]
+            },
+            "centered": {
+              "type": "boolean"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/item"
+              }
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": ["id", "type", "group", "items"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "const": "rosette"
+            },
+            "group": {
+              "type": "string",
+              "pattern": "^[CD][1-9][0-9]*$"
+            },
+            "div": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "default": [1, 1]
+            },
+            "centered": {
+              "type": "boolean"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/item"
+              }
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": ["id", "type", "group", "items"]
+        }
+      ]
+    },
+    "op": {
+      "title": "Op",
+      "$comment": "TODO：下半段按纹谱规格补齐各操作的参数。",
+      "type": "object",
+      "properties": {
+        "op": {
+          "enum": [
+            "set_group",
+            "set_repeat",
+            "set_div",
+            "set_centered",
+            "add_item",
+            "remove_item",
+            "transform_item",
+            "replace_motif",
+            "set_gen_param",
+            "set_color",
+            "swap_palette",
+            "add_layer",
+            "remove_layer",
+            "reorder_layer",
+            "set_craft",
+            "add_source"
+          ]
+        }
+      },
+      "required": ["op"]
+    }
+  }
+}

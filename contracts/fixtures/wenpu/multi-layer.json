@@ -1,0 +1,80 @@
+{
+  "version": "0.1",
+  "unit": "mm",
+  "sources": [],
+  "palette": [
+    {
+      "id": "paper",
+      "hex": "#F7F5ED"
+    },
+    {
+      "id": "ink",
+      "hex": "#233D39"
+    }
+  ],
+  "repeat": {
+    "w": 80,
+    "h": 80
+  },
+  "provenance": {
+    "parent": null,
+    "ops": [],
+    "ai": [],
+    "human": []
+  },
+  "id": "wp_multi",
+  "name": "菱花叠纹",
+  "motifs": {
+    "fret": {
+      "kind": "gen",
+      "gen": "meander",
+      "params": {
+        "turns": 2
+      },
+      "fills": ["ink"]
+    },
+    "kite": {
+      "kind": "path",
+      "viewBox": [0, 0, 10, 10],
+      "paths": [
+        {
+          "d": "M5 0L10 5L5 10L0 5Z",
+          "fill": "ink"
+        }
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "ground",
+      "type": "fill",
+      "color": "paper"
+    },
+    {
+      "id": "diaper",
+      "type": "wallpaper",
+      "group": "p4",
+      "items": [
+        {
+          "motif": "fret",
+          "at": [0.25, 0.25],
+          "size": 6
+        }
+      ],
+      "div": [4, 4],
+      "opacity": 0.35
+    },
+    {
+      "id": "main",
+      "type": "wallpaper",
+      "group": "p1",
+      "items": [
+        {
+          "motif": "kite",
+          "at": [0.5, 0.5],
+          "size": 24
+        }
+      ]
+    }
+  ]
+}

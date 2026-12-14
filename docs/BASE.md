@@ -89,7 +89,7 @@ VITE_API_BASE=http://localhost:8000
 ```
 WenAIssance/
 ├─ AGENTS.md                      B   给 AI 会话的规矩
-├─ .github/                       B   CODEOWNERS、合并请求模板、CI
+├─ .github/                       B   CODEOWNERS、合并请求模板
 ├─ scripts/                       B   dev、check 等跨平台脚本；e2e 脚本归 C
 ├─ contracts/                     B   契约和示例文件（B 把关，起草人见第 4 节）
 ├─ packages/
@@ -403,7 +403,7 @@ exportDesign(id: string): Design
 | 对管理员同样生效 | 是 |
 | 允许强制推送 | 否 |
 | 允许删除分支 | 否 |
-| 要求检查通过 | 暂未开。CI 接好之后把 `pnpm check` 加为必须通过的检查 |
+| 要求检查通过 | 不开。私有仓库的 Actions 分钟数有限，不接 CI；合并前由作者在本地跑 `pnpm check`，并把结果写进合并请求 |
 | 要求负责人批准 | 暂未开。CODEOWNERS 填好之后再决定要不要开 |
 
 12/14 已验证：直接推送到 main 被拒绝，提示必须通过合并请求。
@@ -460,7 +460,7 @@ exportDesign(id: string): Design
 | `.github/CODEOWNERS` | B | 12/14，随空壳 |
 | 空壳：`pnpm setup`、`pnpm dev` 在 Windows 和 macOS 上都能起来，能看到外壳和各功能的占位页面 | B | 12/14 |
 | 路由自动注册、设计存储可用 | B | 12/14 |
-| `pnpm check` 接好全部检查，CI 在合并请求上运行 | B | 12/14 |
+| `pnpm check` 接好全部检查（不接 CI，合并前由作者在本地运行） | B | 12/14 |
 | `AGENTS.md`、`.gitattributes`、`.env.example`、合并请求模板 | B | 12/14 |
 | 服务骨架：`/api/health`、路由自动加载、访问码、错误格式 | A | 12/14 |
 | `/api/llm/chat` 和 `pnpm ping:llm` | A | 12/15 |
@@ -483,3 +483,4 @@ exportDesign(id: string): Design
 - v0.1 · 2026-12-14：初稿。
 - v0.1 · 2026-12-14：角色定下：A 是 `@llzchff`，B 是 `@ninjaz0`，C 是 `@llllllgc`。两位成员已加入仓库。
 - v0.1 · 2026-12-14：main 已建分支保护规则。协作流程改为：所有合并请求至少一人批准，不再有"自己目录自己合"。
+- v0.1 · 2026-12-14：不接 CI，因为私有仓库的 Actions 分钟数有限。合并前由作者在本地跑 `pnpm check`；每个里程碑前按 2.2 节在 Windows 和 macOS 上各手动跑一遍。

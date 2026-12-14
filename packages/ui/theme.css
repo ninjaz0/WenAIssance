@@ -1,0 +1,21 @@
+:root {
+  --ink: #233d39;
+  --paper: #f7f5ed;
+  --surface: #fffef9;
+  --vermilion: #a33824;
+  --line: #d8d7ca;
+  --gap: 1rem;
+  --radius: 0.5rem;
+  --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  --sans:
+    "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei",
+    sans-serif;
+}
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--vermilion);
+  border-radius: var(--radius);
+  padding: clamp(var(--gap), 5vw, 4rem);
+  overflow-wrap: anywhere;
+}

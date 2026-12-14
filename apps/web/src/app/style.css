@@ -1,0 +1,24 @@
+@import "tailwindcss";
+@import "@wenaissance/ui/theme.css";
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+header {
+  border-bottom: 1px solid var(--line);
+}
+strong,
+h1 {
+  font-family: var(--serif);
+}
+nav {
+  gap: var(--gap);
+}
+nav a:hover,
+nav a[aria-current] {
+  color: var(--vermilion);
+  text-decoration: underline;
+  text-underline-offset: 0.4em;
+}

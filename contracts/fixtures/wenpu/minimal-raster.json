@@ -1,0 +1,47 @@
+{
+  "version": "0.1",
+  "unit": "mm",
+  "sources": [],
+  "palette": [
+    {
+      "id": "paper",
+      "hex": "#F7F5ED"
+    },
+    {
+      "id": "ink",
+      "hex": "#233D39"
+    }
+  ],
+  "repeat": {
+    "w": 80,
+    "h": 80
+  },
+  "provenance": {
+    "parent": null,
+    "ops": [],
+    "ai": [],
+    "human": []
+  },
+  "id": "wp_raster",
+  "name": "方菱位图",
+  "motifs": {
+    "diamond": {
+      "kind": "raster",
+      "href": "diamond.png"
+    }
+  },
+  "layers": [
+    {
+      "id": "main",
+      "type": "wallpaper",
+      "group": "p1",
+      "items": [
+        {
+          "motif": "diamond",
+          "at": [0.5, 0.5],
+          "size": 80
+        }
+      ]
+    }
+  ]
+}
