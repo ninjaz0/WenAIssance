@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["segno==1.6.6","fastapi==0.165.2","uvicorn==0.55.0","httpx==0.29.0","jsonschema[format-nongpl]>=4.25,<5","ruamel.yaml>=0.18,<1"]
+# dependencies = ["segno==1.6.6","fastapi==0.165.2","uvicorn==0.55.0","httpx==0.29.0","jsonschema[format-nongpl]==4.26.0","ruamel.yaml==0.19.1"]
 # ///
 """仅供 C 组本机联调。默认跑隔离测试，加 --serve 启动回环服务。"""
 
