@@ -98,21 +98,27 @@ export function layout(
   const w = scarf ? silk.side : dimensions(params).used,
     h = scarf ? silk.side : params.length;
   const { gold, base } = colors;
-  // 只嵌入映射引用的花回，未引用的槽位不进导出文件。
-  const used = new Set(Object.values(map));
+  // 只嵌入排布引用的花回，未引用的槽位不进导出文件。方巾没有褶里，不用里纹。
+  const used = new Set([
+    map.main,
+    map.ground,
+    map.border,
+    ...(scarf ? [] : [map.inner]),
+  ]);
   const defs = slots.filter((k) => used.has(k)).map((k) => symbol(k, tiles[k]));
   const ratio = (k: Slot) => tiles[k].heightMm / tiles[k].widthMm;
   const repeatHeight = repeat * ratio(map.ground);
-  defs.push(
-    pattern("face-print", map.ground, repeat, repeatHeight, placement),
-    pattern(
-      "inner-print",
-      map.inner,
-      repeat,
-      repeat * ratio(map.inner),
-      placement,
-    ),
-  );
+  defs.push(pattern("face-print", map.ground, repeat, repeatHeight, placement));
+  if (!scarf)
+    defs.push(
+      pattern(
+        "inner-print",
+        map.inner,
+        repeat,
+        repeat * ratio(map.inner),
+        placement,
+      ),
+    );
   function band({ id, y, height, length }: Band) {
     defs.push(pattern(id, map.border, height / ratio(map.border), height));
     return `<g transform="translate(0 ${y})">${rect(0, 0, length, height, `url(#${id})`)}${[1, 5, height - 7, height - 3].map((v) => rect(0, v, length, 1.5, gold)).join("")}</g>`;

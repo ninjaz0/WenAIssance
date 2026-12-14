@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { matching } from "../../../../../packages/garment/src/layout";
 import type { Sample, Step } from "../../../../../packages/garment/src/sample";
 import { credit, describe, savePoster } from "./poster";
 import { useFabric } from "../garment/fabric";
@@ -148,7 +149,7 @@ export function DesignCard({
               <summary>
                 {collection.derived ? "配色与操作记录" : "纹谱操作记录"}
               </summary>
-              {collection.changes.map((change) => (
+              {collection.changes[(mapping ?? matching).main].map((change) => (
                 <p key={change}>{change}</p>
               ))}
               {collection.origin.provenance.ai.map((step) => (

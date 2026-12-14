@@ -11,9 +11,17 @@ export type Collection = {
   raster: boolean;
   tiles: TileSet;
   records: Record<Slot, Wenpu>;
-  changes: string[];
+  // 各槽位相对原谱的色值变化。设计卡展示主纹所用槽位的那一份。
+  changes: Record<Slot, string[]>;
   warnings: string[];
 };
+
+export function colorChanges(engine: PatternEngine, from: Wenpu, to: Wenpu) {
+  return engine
+    .diff(from, to)
+    .filter((d) => d.text.includes("色值"))
+    .map((d) => d.text);
+}
 
 // 花回宽高须为正数，长宽比不超过 16，否则排布无法演示。
 export function tileFits({ widthMm, heightMm }: TileSet[Slot]) {
@@ -42,7 +50,7 @@ export async function coordinate(
   const tiles = {} as TileSet;
   const records = {} as Record<Slot, Wenpu>;
   const warnings = new Set<string>();
-  const changes: string[] = [];
+  const changes = {} as Record<Slot, string[]>;
   const background = origin.layers.find((l) => l.type === "fill")?.color;
   const inks = origin.palette.filter((c) => c.id !== background);
   // 有底色层时底色用配方第一色，线色避开它；没有时透出布底，线色避开布底。
@@ -91,13 +99,7 @@ export async function coordinate(
     if (!tileFits(tile)) throw Error("花回长宽比超出演示范围");
     records[slot] = next;
     tiles[slot] = { ...tile, svg: await engine.inlineImages(tile.svg, load) };
-    if (slot === "main")
-      changes.push(
-        ...engine
-          .diff(origin, next)
-          .filter((d) => d.text.includes("色值"))
-          .map((d) => d.text),
-      );
+    changes[slot] = colorChanges(engine, origin, next);
   }
   return {
     origin,

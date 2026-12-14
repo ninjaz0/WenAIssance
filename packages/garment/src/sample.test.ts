@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { createValidator, schemas } from "../../../contracts/index";
 import derived from "../../../contracts/fixtures/wenpu/derived.json";
+import multi from "../../../contracts/fixtures/wenpu/multi-layer.json";
 import rosette from "../../../contracts/fixtures/wenpu/frieze-rosette.json";
 import generators from "../../../contracts/fixtures/wenpu/generators.json";
 import raster from "../../../contracts/fixtures/wenpu/minimal-raster.json";
@@ -154,7 +155,7 @@ it("契约示例 design/demo.json 不带 preview 也能回读，按纹谱原有�
   expect(sample.collection).toMatchObject({
     derived: false,
     origin: demo.wenpus.main,
-    changes: [],
+    changes: { main: [], ground: [], border: [], inner: [] },
   });
 });
 
@@ -281,12 +282,13 @@ it("导入纹谱的设计按已保存的派生纹谱和分区参数回读", asyn
     placement: sample.placement,
     refs: derived.sources,
   });
-  // 保存了原谱，按原谱与主纹的差异列出换色。
+  // 保存了原谱，按原谱与各槽位纹谱的差异列出换色，与工作台一致。
+  // ground 槽位没有分区引用，不读取也不列换色。
   expect(back.sample.collection).toMatchObject({
     derived: true,
-    changes: collection.changes,
+    changes: { ...collection.changes, ground: [] },
   });
-  expect(collection.changes.length).toBeGreaterThan(0);
+  expect(collection.changes.main.length).toBeGreaterThan(0);
   const draw = (s: typeof sample | typeof back.sample) =>
     layout(
       s.params,
@@ -307,6 +309,43 @@ it("导入纹谱的设计按已保存的派生纹谱和分区参数回读", asyn
   // 褶面按映射用 inner 槽位的纹谱。
   expect(edited.mapping?.ground).toBe("inner");
   expect(edited.collection?.records.inner.palette[0].hex).toBe("#000000");
+});
+
+it("方巾换用槽位后保存，回读的排布与换色说明不变", async () => {
+  const collection = await coordinate(engine, multi, palettes[1]);
+  const mapping = {
+    main: "border",
+    ground: "inner",
+    border: "main",
+    inner: "ground",
+  } as const;
+  const sample = {
+    params: skirt,
+    scarf: true,
+    color: 1,
+    repeat: 70,
+    open: 20,
+    placement: { x: 5, y: -7, rotate: 30 },
+    mapping,
+    collection,
+  };
+  const back = ok(
+    await restore(load, json(snapshot(sample, at, "ds_scarf"))),
+  ).sample;
+  // 方巾不画褶里，里纹角色占位为地纹所用的槽位，排布不受影响。
+  expect(back.mapping).toEqual({ ...mapping, inner: mapping.ground });
+  const draw = (s: typeof sample | typeof back) =>
+    layout(
+      s.params,
+      s.scarf,
+      palettes[s.color],
+      s.repeat,
+      s.collection?.tiles ?? tiles[s.color],
+      s.mapping ?? matching,
+      s.placement,
+    ).svg;
+  expect(draw(back)).toBe(draw(sample));
+  expect(back.collection?.changes.border).toEqual(collection.changes.border);
 });
 
 it("来源按编号、名称、持有方和许可去重", () => {

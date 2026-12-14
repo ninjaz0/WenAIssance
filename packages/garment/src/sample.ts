@@ -2,7 +2,7 @@ import mamian from "../../../data/garments/mamian.json";
 import scarfTemplate from "../../../data/garments/scarf.json";
 import tiles from "../../../data/garments/tiles.json";
 import type { Source, Wenpu } from "../../../contracts/index.ts";
-import { tileFits, type Collection } from "./collection";
+import { colorChanges, tileFits, type Collection } from "./collection";
 import { slots, type PatternEngine, type Slot } from "./derive";
 import { checkBands } from "./fit";
 import { prepareImages, type Attachments } from "./images";
@@ -392,13 +392,10 @@ async function read(
     }
     const records = {} as Record<Slot, Wenpu>;
     set = {} as TileSet;
+    // 直接映射时未被引用的槽位不参与排布，用主纹占位，也不列换色。
+    const placeholder = (slot: Slot) => direct && !used.includes(slot);
     for (const slot of slots) {
-      // 直接映射时未被引用的槽位不参与排布，用主纹占位。
-      const key = !direct
-        ? roles[slot]
-        : used.includes(slot)
-          ? slot
-          : roles.main;
+      const key = placeholder(slot) ? roles.main : direct ? slot : roles[slot];
       const done = rendered.get(key) as RenderedRecord;
       records[slot] = done.record;
       set[slot] = done.tile;
@@ -408,21 +405,22 @@ async function read(
       for (const d of engine.check(record))
         if (d.level === "error") issues.add(`${d.rule} · ${d.message}`);
     }
-    // 保存了原谱时按原谱与主纹的色值差异说明派生；原谱读不出时按未派生的纹谱展示。
+    // 保存了原谱时按原谱与各槽位纹谱的色值差异说明派生；原谱读不出时按未派生的纹谱展示。
     let origin = records[mapping.main];
-    let changes: string[] = [];
     let derived = false;
+    const changes = Object.fromEntries(
+      slots.map((slot) => [slot, [] as string[]]),
+    ) as Record<Slot, string[]>;
     if (Object.hasOwn(wenpus, "original")) {
       try {
         const parsed = engine.parse(wenpus.original);
-        changes = engine
-          .diff(parsed, records[mapping.main])
-          .filter((d) => d.text.includes("色值"))
-          .map((d) => d.text);
+        for (const slot of slots)
+          if (!placeholder(slot))
+            changes[slot] = colorChanges(engine, parsed, records[slot]);
         origin = parsed;
         derived = true;
       } catch {
-        changes = [];
+        for (const slot of slots) changes[slot] = [];
       }
     }
     const all = [...rendered.values()];
