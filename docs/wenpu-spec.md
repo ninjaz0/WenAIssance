@@ -96,6 +96,7 @@
 
 带饰方向始终水平。竖边的旋转由 C 在排布服装时处理。
 即使实例宽于单元，也要按变换后的外框确定邻格范围，不能固定只取紧邻的一圈。
+同一实例展开的副本按中心 y 从小到大（同行按 x 从小到大）绘制，保证带心鱼鳞、扇形等叠瓦纹样下排自然压住上排且接缝一致。
 
 ## 4. 群与单元的相容表
 
@@ -325,6 +326,19 @@ G 类由 C 在 `packages/garment` 实现。下表指针相对着纹方案，具�
 以下是调用参数、异常与差异记录。纹谱、操作和诊断类型由 schema 生成，`KbEntry` 随 C 的契约提供。
 
 ```ts
+type Point = [number, number] // 毫米坐标
+type CellSpec = { w: number; h: number; centered?: boolean }
+type WallpaperGroupSpec = {
+  ops: [number, number, number, number, number, number][] // 比例坐标的 SVG 仿射矩阵
+  centered: "implicit" | "optional" | "forbidden"
+  ratio?: number // 目标 h / w
+}
+
+declare const symmetry: {
+  groups: Record<WallpaperGroup, WallpaperGroupSpec>
+  equivalents(group: WallpaperGroup, cell: CellSpec, point: Point): Point[]
+}
+
 type CheckContext = {
   boundEdges?: Record<string, number>
   kb?: KbEntry[]
