@@ -1,4 +1,4 @@
-// 本机运行，向预览库写入两至三份只读示例。识纹和创纹流程需等待对应模块合入。
+// 本机运行，向预览库写入四份只读示例。识纹和创纹流程需等待对应模块合入。
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -60,6 +60,7 @@ try {
   await click("停止摆动");
   await click("青黛");
   const live = await page.getByLabel("纹谱来源").count();
+  assert(live, "着纹页缺少纹谱来源选择");
   const fixture = (name) =>
     resolve(import.meta.dirname, "../contracts/fixtures/wenpu", name);
   const diamond = await readFile(fixture("diamond.png"));
@@ -68,8 +69,6 @@ try {
     const raster = test === "方菱位图";
     const name = raster ? "方巾" : test;
     await click(name);
-    if (process.argv.includes("--engine"))
-      assert(live, "请先运行 node scripts/e2e-engine.mjs 并重新构建");
     if (raster) {
       const file = page.locator(".g-load input");
       await file.setInputFiles(fixture("minimal-raster.json"));
@@ -263,10 +262,50 @@ try {
       await page.getByText(/G003/).waitFor();
       assert(await page.getByRole("button", { name: "PNG" }).isDisabled());
       await click("重置参数");
+      // S005：带饰周期排不满横襕时禁止导出，采用建议带高后恢复。
+      await page
+        .getByLabel("纹谱来源")
+        .selectOption({ label: "错行回纹与团花" });
+      await page.getByText(/S005/).first().waitFor();
+      assert(await page.getByRole("button", { name: "PNG" }).isDisabled());
+      await click("按建议调整带高");
+      await page.getByText("✓ 尺寸检查通过").waitFor();
+      await page
+        .locator(".g-export button:enabled", { hasText: "PNG" })
+        .waitFor();
+      await click("重置参数");
       await click("青黛");
     }
     console.log(test, "通过模型、保存、只读回显和文件检查");
   }
+  // 契约示例不带 preview，保存后也能打开只读页并显示设计步骤。
+  const demo = await readFile(
+    resolve(
+      import.meta.dirname,
+      "../docs/contract-drafts/fixtures/design/demo.json",
+    ),
+  );
+  const response = await page.request.post(new URL("/api/designs", base).href, {
+    data: demo,
+    headers: {
+      "Content-Type": "application/json",
+      ...(process.env.ACCESS_CODE
+        ? { "X-Access-Code": process.env.ACCESS_CODE }
+        : {}),
+    },
+  });
+  assert(response.ok(), await response.text());
+  const shared = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  await localOnly(shared);
+  await shared.goto(new URL((await response.json()).share_url, base).href);
+  await shared.getByText("松烟 · 马面裙").waitFor({ timeout: 6000 });
+  await painted(shared, ".dc-hero canvas");
+  await shared.getByText("设计步骤").click();
+  await shared.getByText(/示例排布/).waitFor();
+  await shared.close();
+  console.log("契约示例 design/demo.json 通过只读回显");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

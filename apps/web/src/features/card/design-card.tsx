@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Sample } from "../../../../../packages/garment/src/sample";
-import { describe, savePoster } from "./poster";
+import { credit, describe, savePoster } from "./poster";
 import { useFabric } from "../garment/fabric";
 import { preview } from "../garment/preview";
 import "./style.css";
@@ -14,6 +14,8 @@ export function DesignCard({
   mapping,
   placement,
   collection,
+  refs,
+  steps,
 }: Sample) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { cloth, error } = useFabric(
@@ -34,8 +36,10 @@ export function DesignCard({
     mapping,
     placement,
     collection,
+    refs,
+    steps,
   };
-  const { title, colors, slots, measure, details } = describe(sample);
+  const { title, colors, slots, measure, details, sources } = describe(sample);
   const [failure, setFailure] = useState(false);
   useEffect(() => {
     const target = ref.current;
@@ -99,13 +103,8 @@ export function DesignCard({
               {collection.raster && "位图保留原色。"}AI
               辅助编写配方与说明，未经实物打样。
             </p>
-            {collection.origin.sources.length ? (
-              collection.origin.sources.map((source) => (
-                <p key={source.id}>
-                  {source.title} · {source.holder ?? source.id} ·{" "}
-                  {source.license ?? "许可待确认"}
-                </p>
-              ))
+            {sources.length ? (
+              sources.map((source) => <p key={source.id}>{credit(source)}</p>)
             ) : (
               <p>原纹谱没有登记来源与许可。</p>
             )}
@@ -127,10 +126,29 @@ export function DesignCard({
             </details>
           </>
         ) : (
-          <p>
-            基于「回纹与团花」示例纹谱，调整花瓣数量、花形大小和配色，未引用馆藏图像。AI
-            辅助编写示例代码与说明，浏览器按参数计算排布。当前为数字试样，未经实物打样。
-          </p>
+          <>
+            <p>
+              基于「回纹与团花」示例纹谱，调整花瓣数量、花形大小和配色，未引用馆藏图像。AI
+              辅助编写示例代码与说明，浏览器按参数计算排布。当前为数字试样，未经实物打样。
+            </p>
+            {sources.map((source) => (
+              <p key={source.id}>{credit(source)}</p>
+            ))}
+          </>
+        )}
+        {steps && steps.length > 0 && (
+          <details>
+            <summary>设计步骤</summary>
+            {steps.map((step) => (
+              <p key={JSON.stringify(step)}>
+                {step.actor === "ai"
+                  ? `AI · ${step.model ?? "未登记模型"}`
+                  : "人工"}{" "}
+                · {step.action}
+                {step.note ? ` · ${step.note}` : ""}
+              </p>
+            ))}
+          </details>
         )}
         <div className="dc-card-actions">
           <small>AI 辅助设计　·　示意稿</small>

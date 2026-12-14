@@ -1,8 +1,13 @@
 import { matching } from "../../../../../packages/garment/src/layout";
 import { palettes } from "../../../../../packages/garment/src/palettes";
 import { dimensions, silk } from "../../../../../packages/garment/src/pleat";
+import type { Source } from "../../../../../contracts/index";
 import type { Sample } from "../../../../../packages/garment/src/sample";
 import { download, markedPng } from "../garment/export";
+
+export function credit(source: Source) {
+  return `${source.title} · ${source.holder ?? source.id} · ${source.license ?? "许可待确认"}`;
+}
 
 export function describe({
   scarf,
@@ -12,6 +17,7 @@ export function describe({
   repeat,
   mapping = matching,
   collection,
+  refs,
 }: Sample) {
   const palette = palettes[color];
   const motif = collection
@@ -51,12 +57,14 @@ export function describe({
     colors,
     slots,
     details,
+    // 回读的设计以设计级来源为准，试样页面沿用原谱登记的来源。
+    sources: refs ?? collection?.origin.sources ?? [],
     measure: `${dimensionsText} · 花回 ${repeat} × ${height} mm`,
   };
 }
 
 export async function savePoster(hero: HTMLCanvasElement, sample: Sample) {
-  const { title, colors, slots, details, measure } = describe(sample);
+  const { title, colors, slots, details, measure, sources } = describe(sample);
   const canvas = document.createElement("canvas");
   canvas.width = 1920;
   canvas.height = 1350;
@@ -109,28 +117,39 @@ export async function savePoster(hero: HTMLCanvasElement, sample: Sample) {
   const original = sample.collection?.origin;
   text(
     original
-      ? `沿用「${original.name.slice(0, 16)}」的结构与母题，${sample.collection?.raster ? "位图保留原色" : "派生配色"}。`
+      ? `沿用「${original.name}」的结构与母题，${sample.collection?.raster ? "位图保留原色" : "派生配色"}。`
       : "沿用「回纹与团花」示例的母题，调整花形、密度和配色。",
     970,
     1017,
     29,
   );
   text("AI 辅助编写配方、代码与说明，浏览器按参数排布。", 970, 1073, 29);
-  const ref = original?.sources[0];
-  text(
-    original
-      ? ref
-        ? `来源 · ${ref.title.slice(0, 16)}　许可 · ${(ref.license ?? "待确认").slice(0, 10)}`
-        : "原纹谱未登记来源与许可。"
-      : "未引用馆藏图像，未经实物打样。",
-    970,
-    1129,
-    29,
-  );
+  // 每条来源一行，过长时由 fillText 横向压缩，许可标识不截断。
+  const lines = sources.length
+    ? sources.length > 2
+      ? [
+          `来源 · ${credit(sources[0])}`,
+          `另有 ${sources.length - 1} 条来源，完整署名见文件元数据`,
+        ]
+      : sources.map((source) => `来源 · ${credit(source)}`)
+    : [
+        original
+          ? "原纹谱未登记来源与许可。"
+          : "未引用馆藏图像，未经实物打样。",
+      ];
+  lines.forEach((line, i) => {
+    text(line, 970, 1129 + i * 42, 27);
+  });
   text("WenAIssance", 78, 1295, 33, ink, true);
   text("AI 辅助设计", 1644, 1296, 34, accent, true);
+  const attribution = sources.length
+    ? `\n来源：${sources.map(credit).join("；")}`
+    : "";
   download(
-    await markedPng(canvas, `${title} · ${measure} · AI 辅助设计`),
+    await markedPng(
+      canvas,
+      `${title} · ${measure} · AI 辅助设计${attribution}`,
+    ),
     "design-card.png",
   );
 }
