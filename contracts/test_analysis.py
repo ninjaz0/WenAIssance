@@ -51,12 +51,27 @@ INVALID = {
     "有候选却未选": variant(LATTICE, chosen=None),
     "有候选却缺单元": variant(LATTICE, cell=None),
     "工作图宽 1600": variant(LATTICE, image={**LATTICE["image"], "width": 1600}),
-    "文件引用含 ..": variant(
-        LATTICE, cell={**LATTICE["cell"], "image": "/files/../var/designs.sqlite3"}
-    ),
 }
+BAD_REFS = [
+    "/files/../var/designs.sqlite3",
+    "cells/../../x.png",
+    "/files/..?v=1",
+    "cells/..#v1",
+    "/files/%2e%2e/a.png",
+    "cells/part\n/../b.png",
+    "https://example.com/x.png",
+]
+for ref in BAD_REFS:
+    INVALID[f"文件引用 {ref!r}"] = variant(
+        LATTICE, cell={**LATTICE["cell"], "image": ref}
+    )
 
 
 @pytest.mark.parametrize("sample", INVALID.values(), ids=INVALID.keys())
 def test_rejects_inconsistent(sample):
     assert not VALIDATOR.is_valid(sample)
+
+
+@pytest.mark.parametrize("ref", ["/files/cells/an_x.png", "cells/a..b.png"])
+def test_accepts_plain_file_refs(ref):
+    assert VALIDATOR.is_valid(variant(LATTICE, cell={**LATTICE["cell"], "image": ref}))

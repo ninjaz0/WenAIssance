@@ -55,17 +55,28 @@ it("analysis：工作图长边不超过 1400 像素", () => {
   expect(validateAnalysis(image({ height: 1401 }))).toBe(false);
 });
 
-it("analysis：文件引用只接受 /files/ 和相对路径，不含 .. 路径段", () => {
+it("analysis：文件引用只接受 /files/ 和相对路径，路径段不能是 . 或 ..", () => {
   const cell = (image: string) => ({
     ...lattice,
     cell: { ...lattice.cell, image },
   });
-  for (const ok of ["/files/cells/an_x.png", "met-69767-cell.png"])
+  for (const ok of [
+    "/files/cells/an_x.png",
+    "met-69767-cell.png",
+    "cells/a..b.png",
+  ])
     expect(validateAnalysis(cell(ok)), ok).toBe(true);
   for (const bad of [
     "/files/../var/designs.sqlite3",
     "../secret.png",
     "cells/../../x.png",
+    "./cells/a.png",
+    "/files/..?v=1",
+    "cells/..#v1",
+    "/files/%2e%2e/a.png",
+    "cells/part\n/../b.png",
+    "cells/a b.png",
+    "/var/a.png",
     "https://example.com/x.png",
     "//example.com/x.png",
   ])

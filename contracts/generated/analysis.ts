@@ -148,7 +148,7 @@ export type SymmetryOp =
  */
 export type Point3 = [number, number];
 /**
- * 视觉服务的 /files/ 地址；示例文件里用相对示例文件的路径。不允许 .. 路径段。
+ * 视觉服务的 /files/ 地址；示例文件里用相对示例文件的路径。路径段只含字母、数字、下划线、点和连字符，不能是 . 或 ..，不带查询串和片段。
  */
 export type FileRef2 = string;
 /**
