@@ -7,9 +7,20 @@ import type { PatternEngine } from "./derive";
 import { checkBands } from "./fit";
 import { bands } from "./layout";
 import { palettes } from "./palettes";
-import { skirt } from "./pleat";
+import { checkSkirt, dimensions, skirt } from "./pleat";
 
 const engine: PatternEngine = wenpu;
+// 错行回纹与团花改成指定花回，带饰横向只有一段，周期等于花回宽。
+function banded(w: number, h: number) {
+  const input = {
+    ...rosette,
+    repeat: { ...rosette.repeat, w, h },
+    layers: rosette.layers.map((layer) =>
+      layer.type === "frieze" ? { ...layer, div: [1, 2] } : layer,
+    ),
+  };
+  return coordinate(engine, input, palettes[0]);
+}
 
 it("S005：横襕和方巾边饰按带高折算边长，采用建议带高后通过", async () => {
   const { records, tiles } = await coordinate(engine, rosette, palettes[0]);
@@ -34,4 +45,32 @@ it("没有带饰图层的纹谱不报 S005", async () => {
   expect(
     checkBands(engine, records.border, tiles.border, bands(skirt, false)),
   ).toEqual([]);
+});
+
+it("建议带高不低于下限，也不与下一条带或裙摆重叠", async () => {
+  // 花回 200 × 80：膝襕最多 180 mm、底襕最多 130 mm，两条都取 2 段 72 mm，不取 144 mm。
+  const wide = await banded(200, 80);
+  const check = (params = skirt) =>
+    checkBands(
+      engine,
+      wide.records.border,
+      wide.tiles.border,
+      bands(params, false),
+    );
+  expect(check().map((d) => d.fit)).toEqual([72, 72]);
+  const fitted = { ...skirt, kneeHeight: 72, hemHeight: 72 };
+  expect(check(fitted)).toEqual([]);
+  expect(checkSkirt(fitted)).toEqual([]);
+  // 花回 640 × 40，每侧 5 褶、褶面 24 mm：只能排 1 段 18.75 mm，低于 20 mm，不给建议。
+  const flat = await banded(640, 40);
+  const narrow = { ...skirt, count: 5, p: 24 };
+  narrow.waist = dimensions(narrow).waist;
+  const issues = checkBands(
+    engine,
+    flat.records.border,
+    flat.tiles.border,
+    bands(narrow, false),
+  );
+  expect(issues.map((d) => d.fit)).toEqual([undefined, undefined]);
+  expect(issues[0].message).toContain("20 mm 到 180 mm 之间没有合适的带高");
 });

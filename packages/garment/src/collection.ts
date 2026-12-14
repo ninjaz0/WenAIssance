@@ -34,21 +34,32 @@ export async function coordinate(
   const warnings = new Set<string>();
   const changes: string[] = [];
   const background = origin.layers.find((l) => l.type === "fill")?.color;
-  // 底色用配方第一色，其余色号轮流用后三色，避免与底色或布底同值。
   const inks = origin.palette.filter((c) => c.id !== background);
-  if (inks.length > 3)
+  // 有底色层时底色用配方第一色，线色避开它；没有时透出布底，线色避开布底。
+  const choices = Object.fromEntries(
+    slots.map((slot) => {
+      const colors = recipes[slot].map((hex) => hex.toUpperCase());
+      const ground = background ? colors[0] : base.toUpperCase();
+      const candidates = (background ? colors.slice(1) : colors).filter(
+        (hex) => hex !== ground,
+      );
+      return [slot, { ground, inks: [...new Set(candidates)] }];
+    }),
+  ) as Record<Slot, { ground: string; inks: string[] }>;
+  const fewest = Math.min(...slots.map((slot) => choices[slot].inks.length));
+  if (inks.length > fewest)
     warnings.add(
-      `原谱除底色外有 ${inks.length} 种颜色，配色只有 3 种，部分图层会同色`,
+      `原谱除底色外有 ${inks.length} 种颜色，配色只有 ${fewest} 种，部分图层会同色`,
     );
   for (const slot of slots) {
-    const colors = recipes[slot];
+    const { ground, inks: candidates } = choices[slot];
     const ops = origin.palette.map((c) => ({
       op: "set_color" as const,
       color: c.id,
-      hex: (c.id === background
-        ? colors[0]
-        : colors[1 + (inks.indexOf(c) % 3)]
-      ).toUpperCase(),
+      hex:
+        c.id === background
+          ? ground
+          : candidates[inks.indexOf(c) % candidates.length],
       name: null,
       approx: false,
     }));

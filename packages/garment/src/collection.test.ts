@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import derived from "../../../contracts/fixtures/wenpu/derived.json";
 import generators from "../../../contracts/fixtures/wenpu/generators.json";
 import rosette from "../../../contracts/fixtures/wenpu/frieze-rosette.json";
 import * as wenpu from "../../wenpu/src/index";
@@ -27,11 +28,21 @@ it("换色清空原色名并重置近似标记，色号多于配色时提示", a
   ]) {
     const result = await coordinate(engine, input, palettes[0]);
     expect(result.warnings.join()).toContain("部分图层会同色");
-    // 有底色层时底色取配方第一色；没有时第一色是布底。其余色号都不取它。
-    const base = palettes[0].base.toUpperCase();
-    const fill = result.records.main.layers.find((l) => l.type === "fill");
-    const background = fill?.type === "fill" ? fill.color : undefined;
-    const inks = result.records.main.palette.filter((c) => c.id !== background);
-    expect(inks.map((c) => c.hex)).not.toContain(base);
   }
+});
+
+it("四个槽位的线色都避开底色层，没有底色层时避开透出的布底", async () => {
+  for (const palette of palettes)
+    for (const input of [rosette, generators, derived]) {
+      const { records } = await coordinate(engine, input, palette);
+      for (const record of Object.values(records)) {
+        const fill = record.layers.find((l) => l.type === "fill");
+        const background = fill?.type === "fill" ? fill.color : undefined;
+        const behind = background
+          ? record.palette.find((c) => c.id === background)?.hex
+          : palette.base.toUpperCase();
+        const inks = record.palette.filter((c) => c.id !== background);
+        expect(inks.map((c) => c.hex)).not.toContain(behind);
+      }
+    }
 });

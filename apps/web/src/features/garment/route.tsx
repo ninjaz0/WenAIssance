@@ -252,7 +252,7 @@ function Studio() {
   );
   const issues = [...(scarf ? [] : checkSkirt(params)), ...bandIssues];
   const fitted = bandIssues.flatMap(({ band, fit }) =>
-    band.param ? [[band.param, fit] as const] : [],
+    band.param && fit !== undefined ? [[band.param, fit] as const] : [],
   );
 
   useEffect(() => {
@@ -355,6 +355,9 @@ function Studio() {
           type="button"
           disabled={history.length < 2}
           onClick={() => {
+            // 撤销也让进行中的读取失效，避免读完后又覆盖撤销结果。
+            request.current++;
+            setBusy(false);
             lastGesture.current = null;
             setHistory((prev) => prev.slice(0, -1));
           }}

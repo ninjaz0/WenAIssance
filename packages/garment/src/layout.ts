@@ -32,8 +32,12 @@ export type Band = {
   y: number;
   height: number;
   length: number;
+  // 可调的带：对应的模板参数和不与下一条带或裙摆重叠的最大带高。
   param?: "kneeHeight" | "hemHeight";
+  max?: number;
 };
+// 带高下限，建议带高和回读共用。
+export const bandMin = 20;
 // 带饰沿整条绑定边铺开，花回缩放到带高。排布、S005 和快照都按这里换算。
 export function bands(params: Skirt, scarf: boolean): Band[] {
   if (scarf)
@@ -57,6 +61,7 @@ export function bands(params: Skirt, scarf: boolean): Band[] {
       height: params.kneeHeight,
       length,
       param: "kneeHeight",
+      max: params.hem - params.knee,
     },
     {
       id: "hem",
@@ -66,6 +71,7 @@ export function bands(params: Skirt, scarf: boolean): Band[] {
       height: params.hemHeight,
       length,
       param: "hemHeight",
+      max: params.length - params.hem,
     },
   ];
 }
