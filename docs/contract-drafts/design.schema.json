@@ -9,7 +9,7 @@
     },
     "id": {
       "type": "string",
-      "pattern": "^ds_.+"
+      "pattern": "^ds_[A-Za-z0-9_-]+$"
     },
     "name": {
       "type": "string",
@@ -17,11 +17,15 @@
     },
     "created": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "pattern": "Z$",
+      "description": "UTC 时间，以 Z 结尾。"
     },
     "updated": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "pattern": "Z$",
+      "description": "UTC 时间，以 Z 结尾。"
     },
     "source": {
       "type": "object",
@@ -62,7 +66,12 @@
       "additionalProperties": {
         "$ref": "wenpu.schema.json"
       },
-      "required": ["main"]
+      "required": ["main"],
+      "properties": {
+        "main": {
+          "$ref": "wenpu.schema.json"
+        }
+      }
     },
     "outfit": {
       "anyOf": [
@@ -91,7 +100,9 @@
         "properties": {
           "at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "pattern": "Z$",
+            "description": "UTC 时间，以 Z 结尾。"
           },
           "actor": {
             "enum": ["ai", "human"]
@@ -121,7 +132,26 @@
             ]
           }
         },
-        "required": ["at", "actor", "action", "model", "note"]
+        "required": ["at", "actor", "action", "model", "note"],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "actor": {
+                  "const": "ai"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        ]
       }
     }
   },
