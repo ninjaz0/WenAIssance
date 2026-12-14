@@ -16,7 +16,7 @@
 |---|---|
 | P0 功能 | F3 纹谱核心、F4 创纹工作台与 Agent 闭环 |
 | P1 功能 | F10 以意生纹、F13 WorkBuddy Skill |
-| 基座部分 | 空壳、统一命令、契约把关、公共组件、应用外壳、`AGENTS.md`、CI；`wenpu`、`diagnostic` 两份契约的起草 |
+| 基座部分 | 空壳、统一命令、契约把关、公共组件、应用外壳、`AGENTS.md`；`wenpu`、`diagnostic` 两份契约的起草 |
 | 帽子 | 技术负责人 |
 | 评测 | E4 |
 | 知识库 | 8 条：回纹、云雷纹、卍字纹、龟背纹、方胜纹、联珠纹、冰裂纹、球路纹。其中几条和你要写的生成器一一对应，边实现边核对 |
@@ -67,7 +67,7 @@
 - [ ] `pnpm check` 接好格式、lint、类型检查、TypeScript 测试、Python 测试和契约测试，并且通过
 - [ ] `contracts/` 下有 `wenpu` 和 `diagnostic` 的 schema，以及基座约定 4.11 节里你名下的示例文件
 - [ ] 契约测试会自动校验 `contracts/fixtures/` 下的所有示例，TypeScript 和 Python 两边各一份
-- [ ] `AGENTS.md`、`.github/CODEOWNERS`、`.gitattributes`、`.env.example`、合并请求模板、CI 就位
+- [ ] `AGENTS.md`、`.github/CODEOWNERS`、`.gitattributes`、`.env.example`、合并请求模板就位
 - [ ] 仓库里没有 bash 脚本，`package.json` 里没有只在某种 shell 下成立的写法
 
 ### 12/14 下半段：引擎第一版与契约冻结

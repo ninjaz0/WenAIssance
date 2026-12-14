@@ -630,7 +630,7 @@ P0 有两个：印花文件（SVG 和 PNG，带花回标注）和 3D 贴图。P2
 
 - 上半段，基座：
   - A：视觉服务骨架（`/api/health`、路由自动加载）；把 `/tmp/wen_probe` 的实验代码移进 `services/vision/experiments/`，它在临时目录里，重启会丢；写参考图下载脚本并开始下载
-  - B：空壳（pnpm workspace、外壳和占位页面、`contracts/`、统一命令、`AGENTS.md`、CI）
+  - B：空壳（pnpm workspace、外壳和占位页面、`contracts/`、统一命令、`AGENTS.md`）
   - C：向组委会要评分细则和提交格式；确认 24 个母题和参考资料；知识库条目的格式；合规清单和 AI 使用日志的模板；约访谈对象
 - 下半段：
   - A：`/api/analyze` 第一版（框选、掩膜、晶格候选、循环单元、证据图），拿 10 张精选图测；解纹结果的契约和示例文件
