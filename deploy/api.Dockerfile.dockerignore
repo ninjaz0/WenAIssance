@@ -1,0 +1,7 @@
+**
+!contracts/*.schema.json
+!docs/contract-drafts/*.schema.json
+!data/kb/*.yaml
+!services/vision/app/routers/designs.py
+!services/vision/app/routers/kb.py
+!deploy/preview.py

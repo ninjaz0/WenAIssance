@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wenaissance.local/contracts/design.schema.json",
+  "title": "Design",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "0.1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^ds_.+"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "analysis": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "source.schema.json"
+          }
+        }
+      },
+      "required": ["image", "analysis", "refs"]
+    },
+    "wenpus": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "wenpu.schema.json"
+      },
+      "required": ["main"]
+    },
+    "outfit": {
+      "anyOf": [
+        {
+          "$ref": "outfit.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "recognition": {
+      "anyOf": [
+        {
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "enum": ["ai", "human"]
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["at", "actor", "action", "model", "note"]
+      }
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "name",
+    "created",
+    "updated",
+    "source",
+    "wenpus",
+    "outfit",
+    "recognition",
+    "steps"
+  ]
+}

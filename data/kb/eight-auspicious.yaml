@@ -1,0 +1,16 @@
+version: "0.1"
+id: eight-auspicious
+name: 八吉祥
+aliases: []
+category: 天象与器物
+definition: 以法轮、法螺等八种佛教供器为题材的一组纹饰。
+meaning: ""
+combos: []
+periods: []
+carriers: [金器]
+structures: []
+usage_hint: 涉及宗教题材，使用前请核对语境。
+citations:
+  - https://www.dpm.org.cn/collection/tinware/232634.html
+examples: []
+verified: { by: null, date: null, status: draft }

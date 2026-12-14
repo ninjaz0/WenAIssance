@@ -1,0 +1,16 @@
+version: "0.1"
+id: scroll-lotus
+name: 缠枝莲
+aliases: []
+category: 植物
+definition: 以莲花和相互缠绕的枝叶组织连续图案。
+meaning: ""
+combos: []
+periods: []
+carriers: [掐丝珐琅]
+structures: []
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/collection/enamel/232946.html
+examples: []
+verified: { by: null, date: null, status: draft }

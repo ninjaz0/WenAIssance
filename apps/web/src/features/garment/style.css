@@ -1,0 +1,70 @@
+.garment{margin-top:-24px;font-size:14px;font-variant-numeric:tabular-nums}
+.garment button{cursor:pointer;transition:color .15s,background .15s}
+.garment button:hover,.garment button[aria-pressed=true],.g-warning{color:var(--vermilion)}
+.garment button:disabled{opacity:.4;cursor:default}
+.g-head,.g-bar,.g-controls,.g-motion,.g-palette,.garment dl div,.g-slider span,.garment footer{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.g-head{margin-bottom:18px}
+.g-head h1{font:600 30px var(--serif);letter-spacing:.1em}
+.g-head span,.garment footer,.g-sheet figcaption,.garment small{opacity:.76;font-size:12px}
+.g-head button{margin-left:auto;border:1px solid var(--line);border-radius:4px;padding:7px 15px}
+.g-work{display:grid;grid-template-columns:205px minmax(0,1fr) 215px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.g-work aside{padding:22px 18px}
+.g-work h2{font:600 17px var(--serif);margin-bottom:16px}
+.g-work h2:not(:first-child){border-top:1px solid var(--line);padding-top:20px;margin-top:20px}
+.g-work h2 small{float:right;font:12px var(--sans)}
+.g-options{display:flex;gap:9px}
+.g-options button,.g-palette{border:1px solid var(--line);border-radius:5px;padding:10px;flex:1}
+.g-options svg{margin:0 auto 4px}
+.g-options button[aria-pressed=true],.g-palette[aria-pressed=true]{background:var(--paper);border-color:var(--vermilion)}
+.g-palette{width:100%;margin-bottom:8px}
+.g-palette span{display:flex;overflow:hidden;border-radius:2px}
+.g-palette i{width:19px;height:20px}
+.g-stage{display:flex;flex-direction:column;align-items:center;min-width:0;background-color:var(--paper);background-image:radial-gradient(var(--line) .7px,transparent .8px);background-size:16px 16px;border-inline:1px solid var(--line)}
+.g-bar,.g-controls{justify-content:center;padding:15px 0;gap:22px}
+.g-bar button{border-bottom:2px solid transparent;padding:4px 0}
+.g-bar button[aria-pressed=true]{border-color:currentColor}
+.g-model{display:block;width:100%;height:clamp(365px,51vh,620px);cursor:grab;touch-action:none;background:radial-gradient(ellipse 29% 4% at 50% 95%,#233d3933,transparent)}
+.g-model:active{cursor:grabbing}
+.g-controls{font-size:13px;margin-top:auto}
+.g-motion{width:100%;padding:15px 24px;background:var(--surface);border-top:1px solid var(--line);gap:26px}
+.g-motion button,.g-motion button:hover{background:var(--vermilion);color:var(--surface);border-radius:4px;padding:10px 16px}
+.g-slider{display:block;flex:1;min-width:0}
+aside .g-slider{margin:18px 0}
+.g-slider b{font-weight:500;color:var(--vermilion)}
+.garment input{accent-color:var(--vermilion);cursor:pointer}
+.g-slider input{display:block;width:100%;height:14px;margin-top:8px}
+.garment dl{border-block:1px solid var(--line);padding:9px 0;margin-bottom:13px}
+.garment dl div{padding:4px 0}
+.garment footer{padding:13px 0;flex-wrap:wrap}
+.garment summary{cursor:pointer}
+.g-sheet{padding:16px;margin:auto;max-width:100%;text-align:center}
+.g-sheet canvas{display:block;max-width:100%;max-height:52vh;object-fit:contain;margin:0 auto 16px}
+@media(max-width:950px){.g-work{grid-template-columns:180px minmax(0,1fr)}.g-work aside:last-child{grid-column:1/-1;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:16px}.g-work aside:last-child h2{grid-column:1/-1}.g-work aside:last-child>*{margin:0}}
+@media(max-width:650px){.g-work{display:flex;flex-direction:column}.g-work aside:first-child{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:12px}.g-options,.g-work aside:first-child .g-slider{grid-column:1/-1;margin:0}.g-options svg,.g-work aside:first-child h2{display:none}.g-palette{display:grid;justify-items:center;justify-content:center;padding:5px;gap:4px;margin:0}.g-palette i{width:14px;height:12px}.g-model{height:330px}.g-motion{gap:10px;padding:12px}.g-motion button{padding:8px}.g-slider span,.g-head{gap:4px}.g-head span{font-size:11px}.g-head button{padding:6px}.g-controls{gap:14px}.g-work aside:last-child{padding:12px}.garment{font-size:13px}}
+.g-export{width:100%;display:flex;gap:16px;justify-content:center;align-items:center;padding:16px 4px;background:var(--surface);border-top:1px solid var(--line)}
+.g-export button{color:var(--vermilion);text-decoration:underline;text-underline-offset:4px}
+.g-mapping label{display:flex;align-items:center;gap:10px;margin-bottom:5px}
+.g-mapping select{margin-left:auto;cursor:pointer;border-bottom:1px solid var(--line);padding:2px}
+.g-mapping button{width:100%;border:1px solid var(--line);border-radius:4px;padding:6px 0;margin-top:5px;color:var(--vermilion)}
+.g-stage{justify-content:center}
+.g-controls{margin-top:0}
+.g-motion,.g-export{margin-top:auto}
+.g-bar{margin-bottom:auto}
+@media(max-width:650px){.g-mapping{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:4px}.g-mapping button{grid-column:1/-1;margin:0}.g-mapping label{gap:4px}}
+.g-motion button[aria-pressed]{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.g-motion button[aria-pressed=true]{color:var(--vermilion);border-color:currentColor}
+@media(max-width:760px){.g-motion{flex-wrap:wrap}.g-motion .g-slider{flex-basis:100%}}
+.g-head .g-undo+button{color:var(--ink);background:transparent}
+.g-head .g-undo+button:hover{color:var(--vermilion)}
+.g-placement summary{border-top:1px solid var(--line);padding-top:12px;color:var(--vermilion)}
+.g-expanded{position:fixed;inset:0;z-index:30;overflow:auto}
+.g-expanded .g-model{height:calc(100dvh - 210px)}
+.g-expanded .g-sheet canvas{max-height:calc(100dvh - 235px)}
+.g-source{grid-column:1/-1;margin-top:12px;overflow-wrap:anywhere}
+.g-source select{display:block;margin:5px 0;max-width:100%;width:100%;border:1px solid var(--line);border-radius:4px;padding:6px}
+.g-load{position:relative;display:inline-block;color:var(--vermilion);cursor:pointer}
+.g-load input{position:absolute;inset:0;opacity:0;width:100%}
+.g-load:focus-within{outline:2px solid currentColor}
+.g-work aside:first-child h2:not(:first-child){margin:12px 0;padding-top:10px}
+.g-work aside:first-child{padding-block:14px}
+.g-work aside:first-child .g-slider{margin:10px 0}

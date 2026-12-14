@@ -1,0 +1,82 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["segno==1.6.6","fastapi==0.165.2","uvicorn==0.55.0","httpx==0.29.0","jsonschema[format-nongpl]>=4.25,<5","ruamel.yaml>=0.18,<1"]
+# ///
+"""仅供 C 组本机联调。默认跑隔离测试，加 --serve 启动回环服务。"""
+
+import argparse
+import json
+import os
+from datetime import datetime, timedelta
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from deploy.preview import app, admit_save, designs, mount_built_frontend  # noqa: E402
+
+
+def test_endpoints():
+    with TemporaryDirectory() as tmp, TestClient(app) as client:
+        designs.DATABASE = Path(tmp) / "test.sqlite3"
+        then = datetime(2026, 12, 14, 10)
+        assert admit_save(then, 1, 2)
+        assert not admit_save(then, 1, 2)
+        assert admit_save(then + timedelta(minutes=1), 1, 2)
+        assert not admit_save(then + timedelta(minutes=2), 1, 2)
+        assert admit_save(then + timedelta(days=1), 1, 2)
+        fixture = ROOT / "docs/contract-drafts/fixtures/design/demo.json"
+        data = json.loads(fixture.read_text("utf-8"))
+        headers = {"X-Access-Code": os.getenv("ACCESS_CODE", "")}
+        assert client.get("/api/designs/missing").status_code == 404
+        assert client.post("/api/designs", json={}, headers=headers).status_code == 422
+        result = client.post("/api/designs", json=data, headers=headers)
+        assert result.status_code == 200, result.text
+        saved = result.json()
+        assert saved["share_url"] == "/s/" + saved["id"]
+        check = client.get("/api/designs/" + saved["id"])
+        assert check.json() == {**data, "id": saved["id"]}
+        qr = "/api/designs/" + saved["id"] + "/qr.png"
+        assert (
+            client.get(qr, params={"origin": "https://invalid.invalid"}).status_code
+            == 400
+        )
+        assert client.get(
+            qr, params={"origin": "http://127.0.0.1:5174"}
+        ).content.startswith(b"\x89PNG")
+        data["outfit"]["patterns"]["main"] = "missing"
+        assert (
+            client.post("/api/designs", json=data, headers=headers).status_code == 422
+        )
+        assert (
+            client.post(
+                "/api/designs",
+                content=b"x" * (2 * 1024 * 1024 + 1),
+                headers={**headers, "content-type": "application/json"},
+            ).status_code
+            == 413
+        )
+        entries = client.get("/api/kb").json()
+        assert entries and all(
+            k["verified"]["status"] == "verified" or not k["meaning"] for k in entries
+        )
+        print("通过保存、回读、错误响应、引用、大小限制和知识库校验", len(entries))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--serve", action="store_true")
+    parser.add_argument("--built", action="store_true")
+    parser.add_argument("--port", type=int, default=8000)
+    args = parser.parse_args()
+    if args.serve:
+        import uvicorn
+
+        if args.built:
+            mount_built_frontend()
+        uvicorn.run(app, host="127.0.0.1", port=args.port)
+    else:
+        test_endpoints()
