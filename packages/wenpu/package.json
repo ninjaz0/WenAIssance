@@ -1,0 +1,13 @@
+{
+  "name": "@wenaissance/wenpu",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node-raster.ts"
+  },
+  "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
+    "@wenaissance/contracts": "workspace:*"
+  }
+}

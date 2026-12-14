@@ -9,6 +9,7 @@
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "dev": "node scripts/dev.mjs",
+    "wenpu": "node packages/wenpu/src/cli.ts",
     "check": "node scripts/check.mjs",
     "test": "node scripts/check.mjs --tests-only",
     "contracts:generate": "node contracts/generate.ts"
