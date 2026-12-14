@@ -1,0 +1,36 @@
+# 密钥和本地环境
+.env
+.env.*
+!.env.example
+
+# 运行时数据：上传的图片、缓存、设计记录、用量日志
+var/
+
+# Node
+node_modules/
+dist/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# 下载的参考图原图和模型权重不进仓库
+data/refs/images/
+*.pt
+*.pth
+*.onnx
+*.safetensors
+
+# 系统和编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
