@@ -5,6 +5,8 @@ import type { TileSet } from "./layout.ts";
 
 export type Collection = {
   origin: Wenpu;
+  // 由原谱换色派生时为 true；回读时没有保存原谱则按各纹谱原有配色展示。
+  derived: boolean;
   attachments: Attachments;
   raster: boolean;
   tiles: TileSet;
@@ -12,6 +14,14 @@ export type Collection = {
   changes: string[];
   warnings: string[];
 };
+
+// 花回宽高须为正数，长宽比不超过 16，否则排布无法演示。
+export function tileFits({ widthMm, heightMm }: TileSet[Slot]) {
+  return (
+    [widthMm, heightMm].every((n) => Number.isFinite(n) && n > 0) &&
+    Math.max(widthMm / heightMm, heightMm / widthMm) <= 16
+  );
+}
 
 // 保留原谱的群、图层、实例和色号引用。四个槽位分别选择一组同色系的色值。
 export async function coordinate(
@@ -78,13 +88,7 @@ export async function coordinate(
       if (d.level === "warning") warnings.add(`${d.rule} · ${d.message}`);
     }
     const tile = engine.renderTile(next);
-    if (
-      ![tile.widthMm, tile.heightMm].every(
-        (n) => Number.isFinite(n) && n > 0,
-      ) ||
-      Math.max(tile.widthMm / tile.heightMm, tile.heightMm / tile.widthMm) > 16
-    )
-      throw Error("花回长宽比超出演示范围");
+    if (!tileFits(tile)) throw Error("花回长宽比超出演示范围");
     records[slot] = next;
     tiles[slot] = { ...tile, svg: await engine.inlineImages(tile.svg, load) };
     if (slot === "main")
@@ -97,6 +101,7 @@ export async function coordinate(
   }
   return {
     origin,
+    derived: true,
     attachments,
     raster,
     records,

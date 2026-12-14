@@ -98,7 +98,9 @@ export function layout(
   const w = scarf ? silk.side : dimensions(params).used,
     h = scarf ? silk.side : params.length;
   const { gold, base } = colors;
-  const defs = slots.map((k) => symbol(k, tiles[k]));
+  // 只嵌入映射引用的花回，未引用的槽位不进导出文件。
+  const used = new Set(Object.values(map));
+  const defs = slots.filter((k) => used.has(k)).map((k) => symbol(k, tiles[k]));
   const ratio = (k: Slot) => tiles[k].heightMm / tiles[k].widthMm;
   const repeatHeight = repeat * ratio(map.ground);
   defs.push(

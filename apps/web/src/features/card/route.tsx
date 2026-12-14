@@ -1,19 +1,46 @@
 import { useState, useEffect } from "react";
 import {
   restore,
-  type Sample,
+  type Restored,
 } from "../../../../../packages/garment/src/sample";
 import { useParams, Link } from "react-router";
 import { skirt } from "../../../../../packages/garment/src/pleat";
 import type { FeatureRoute } from "../../app/shell";
 import { loadEngine } from "../garment/engine";
-import { DesignCard } from "./design-card";
+import { DesignCard, Steps } from "./design-card";
+import { credit } from "./poster";
+
+// 本页排布不了的设计仍列出原因、来源与许可和设计步骤。
+function Unsupported({
+  reason,
+  name,
+  refs,
+  steps,
+}: Extract<Restored, { ok: false }>) {
+  return (
+    <article className="dc-text">
+      {name && <h2>{name}</h2>}
+      <p role="alert" className="dc-issues">
+        本页暂不能排布此设计：{reason}
+      </p>
+      <h3>来源与许可</h3>
+      {refs.length ? (
+        refs.map((source) => (
+          <p key={JSON.stringify(source)}>{credit(source)}</p>
+        ))
+      ) : (
+        <p>设计没有登记来源与许可。</p>
+      )}
+      <Steps steps={steps} />
+    </article>
+  );
+}
 
 function Saved({ id }: { id: string }) {
-  const [sample, setSample] = useState<Sample | null>();
+  const [result, setResult] = useState<Restored | null>();
   useEffect(() => {
     if (!/^ds_[A-Za-z0-9_-]+$/.test(id)) {
-      setSample(null);
+      setResult(null);
       return;
     }
     const controller = new AbortController();
@@ -22,22 +49,23 @@ function Saved({ id }: { id: string }) {
         if (!response.ok) throw Error();
         const data = await response.json();
         const value = await restore(loadEngine, data);
-        if (!controller.signal.aborted) setSample(value ?? null);
+        if (!controller.signal.aborted) setResult(value);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setSample(null);
+        if (!controller.signal.aborted) setResult(null);
       });
     return () => controller.abort();
   }, [id]);
-  if (!sample)
+  if (!result)
     return (
       <p role="status">
-        {sample === null
-          ? "设计不存在或版本不兼容，请核对链接。"
+        {result === null
+          ? "设计不存在或无法读取，请核对链接。"
           : "正在加载设计…"}
       </p>
     );
-  return <DesignCard {...sample} />;
+  if (!result.ok) return <Unsupported {...result} />;
+  return <DesignCard {...result.sample} issues={result.issues} />;
 }
 
 function CardRoute() {

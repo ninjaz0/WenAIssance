@@ -1,10 +1,30 @@
 import { useEffect, useRef, useState } from "react";
-import type { Sample } from "../../../../../packages/garment/src/sample";
+import type { Sample, Step } from "../../../../../packages/garment/src/sample";
 import { credit, describe, savePoster } from "./poster";
 import { useFabric } from "../garment/fabric";
 import { preview } from "../garment/preview";
 import "./style.css";
 
+export function Steps({ steps }: { steps: Step[] }) {
+  return (
+    steps.length > 0 && (
+      <details>
+        <summary>设计步骤</summary>
+        {steps.map((step) => (
+          <p key={JSON.stringify(step)}>
+            {step.actor === "ai"
+              ? `AI · ${step.model ?? "未登记模型"}`
+              : "人工"}{" "}
+            · {step.action}
+            {step.note ? ` · ${step.note}` : ""}
+          </p>
+        ))}
+      </details>
+    )
+  );
+}
+
+// issues 是回读时纹谱检查发现的错误，有错误时说明原因并禁用下载。
 export function DesignCard({
   params,
   scarf,
@@ -16,7 +36,8 @@ export function DesignCard({
   collection,
   refs,
   steps,
-}: Sample) {
+  issues = [],
+}: Sample & { issues?: string[] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { cloth, error } = useFabric(
     params,
@@ -78,6 +99,11 @@ export function DesignCard({
       <div className="dc-text">
         <small>纹艺复兴　/　试样</small>
         <h2>{title}</h2>
+        {issues.length > 0 && (
+          <p role="alert" className="dc-issues">
+            此设计未通过纹谱检查，暂不能下载：{issues.join("；")}
+          </p>
+        )}
         <div className="dc-colors">
           {colors.map((hex) => (
             <span key={hex}>
@@ -97,19 +123,31 @@ export function DesignCard({
         <h3>来源与制作</h3>
         {collection ? (
           <>
-            <p>
-              沿用「{collection.origin.name}
-              」的母题与排列方式，使用纹谱引擎派生配色。
-              {collection.raster && "位图保留原色。"}AI
-              辅助编写配方与说明，未经实物打样。
-            </p>
-            {sources.length ? (
-              sources.map((source) => <p key={source.id}>{credit(source)}</p>)
+            {collection.derived ? (
+              <p>
+                沿用「{collection.origin.name}
+                」的母题与排列方式，使用纹谱引擎派生配色。
+                {collection.raster && "位图保留原色。"}AI
+                辅助编写配方与说明，未经实物打样。
+              </p>
             ) : (
-              <p>原纹谱没有登记来源与许可。</p>
+              <p>
+                按「{collection.origin.name}
+                」等纹谱的原有配色排布。AI
+                辅助编写排布代码与说明，未经实物打样。
+              </p>
+            )}
+            {sources.length ? (
+              sources.map((source) => (
+                <p key={JSON.stringify(source)}>{credit(source)}</p>
+              ))
+            ) : (
+              <p>所用纹谱和设计都没有登记来源与许可。</p>
             )}
             <details>
-              <summary>配色与操作记录</summary>
+              <summary>
+                {collection.derived ? "配色与操作记录" : "纹谱操作记录"}
+              </summary>
               {collection.changes.map((change) => (
                 <p key={change}>{change}</p>
               ))}
@@ -132,29 +170,16 @@ export function DesignCard({
               辅助编写示例代码与说明，浏览器按参数计算排布。当前为数字试样，未经实物打样。
             </p>
             {sources.map((source) => (
-              <p key={source.id}>{credit(source)}</p>
+              <p key={JSON.stringify(source)}>{credit(source)}</p>
             ))}
           </>
         )}
-        {steps && steps.length > 0 && (
-          <details>
-            <summary>设计步骤</summary>
-            {steps.map((step) => (
-              <p key={JSON.stringify(step)}>
-                {step.actor === "ai"
-                  ? `AI · ${step.model ?? "未登记模型"}`
-                  : "人工"}{" "}
-                · {step.action}
-                {step.note ? ` · ${step.note}` : ""}
-              </p>
-            ))}
-          </details>
-        )}
+        <Steps steps={steps ?? []} />
         <div className="dc-card-actions">
           <small>AI 辅助设计　·　示意稿</small>
           <button
             type="button"
-            disabled={!cloth}
+            disabled={!cloth || issues.length > 0}
             onClick={() => {
               if (!ref.current) return;
               setFailure(false);
