@@ -1,0 +1,80 @@
+{
+  "version": "0.1",
+  "unit": "mm",
+  "sources": [],
+  "palette": [
+    {
+      "id": "paper",
+      "hex": "#F7F5ED"
+    },
+    {
+      "id": "ink",
+      "hex": "#233D39"
+    }
+  ],
+  "repeat": {
+    "w": 80,
+    "h": 80
+  },
+  "provenance": {
+    "parent": null,
+    "ops": [],
+    "ai": [],
+    "human": []
+  },
+  "id": "wp_bands",
+  "name": "错行回纹与团花",
+  "motifs": {
+    "fret": {
+      "kind": "gen",
+      "gen": "meander",
+      "params": {
+        "turns": 2
+      },
+      "fills": ["ink"]
+    },
+    "kite": {
+      "kind": "path",
+      "viewBox": [0, 0, 10, 10],
+      "paths": [
+        {
+          "d": "M5 0L10 5L5 10L0 5Z",
+          "fill": "ink"
+        }
+      ]
+    }
+  },
+  "layers": [
+    {
+      "id": "ground",
+      "type": "fill",
+      "color": "paper"
+    },
+    {
+      "id": "band",
+      "type": "frieze",
+      "group": "p11g",
+      "div": [4, 2],
+      "centered": true,
+      "items": [
+        {
+          "motif": "fret",
+          "at": [0.15, 0.1],
+          "size": 6
+        }
+      ]
+    },
+    {
+      "id": "medallion",
+      "type": "rosette",
+      "group": "D6",
+      "items": [
+        {
+          "motif": "kite",
+          "at": [0.56, 0.29],
+          "size": 5
+        }
+      ]
+    }
+  ]
+}

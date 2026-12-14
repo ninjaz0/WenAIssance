@@ -27,7 +27,8 @@
   "motifs": {
     "diamond": {
       "kind": "raster",
-      "href": "diamond.png"
+      "href": "diamond.png",
+      "px": [16, 16]
     }
   },
   "layers": [

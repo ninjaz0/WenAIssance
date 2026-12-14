@@ -1,0 +1,218 @@
+{
+  "version": "0.1",
+  "unit": "mm",
+  "sources": [
+    {
+      "id": "own:demo",
+      "title": "自绘回纹",
+      "license": "own"
+    }
+  ],
+  "palette": [
+    {
+      "id": "paper",
+      "hex": "#F7F5ED"
+    },
+    {
+      "id": "ink",
+      "hex": "#284357"
+    }
+  ],
+  "repeat": {
+    "w": 120,
+    "h": 80
+  },
+  "provenance": {
+    "parent": "wp_gen",
+    "ops": [
+      {
+        "op": "set_group",
+        "layer": "main",
+        "group": "p2"
+      },
+      {
+        "op": "set_repeat",
+        "w": 120,
+        "h": 80
+      },
+      {
+        "op": "set_div",
+        "layer": "main",
+        "div": [2, 1]
+      },
+      {
+        "op": "set_centered",
+        "layer": "main",
+        "centered": true
+      },
+      {
+        "op": "replace_motif",
+        "motif": "fret",
+        "def": {
+          "kind": "gen",
+          "gen": "meander",
+          "params": {
+            "turns": 3
+          },
+          "fills": ["ink"]
+        }
+      },
+      {
+        "op": "set_gen_param",
+        "motif": "fret",
+        "params": {
+          "turns": 4
+        }
+      },
+      {
+        "op": "remove_item",
+        "layer": "main",
+        "index": 0
+      },
+      {
+        "op": "add_item",
+        "layer": "main",
+        "item": {
+          "motif": "flower",
+          "at": [0.2, 0.4],
+          "size": 16
+        }
+      },
+      {
+        "op": "transform_item",
+        "layer": "main",
+        "index": 0,
+        "rotate": 45
+      },
+      {
+        "op": "swap_palette",
+        "palette": [
+          {
+            "id": "paper",
+            "hex": "#F7F5ED"
+          },
+          {
+            "id": "ink",
+            "hex": "#304960"
+          }
+        ]
+      },
+      {
+        "op": "set_color",
+        "color": "ink",
+        "hex": "#284357"
+      },
+      {
+        "op": "add_layer",
+        "def": {
+          "id": "ground",
+          "type": "fill",
+          "color": "paper"
+        }
+      },
+      {
+        "op": "reorder_layer",
+        "layer": "ground",
+        "index": 0
+      },
+      {
+        "op": "set_layer",
+        "layer": "ground",
+        "opacity": 0.8
+      },
+      {
+        "op": "add_layer",
+        "def": {
+          "id": "test",
+          "type": "fill",
+          "color": "paper"
+        }
+      },
+      {
+        "op": "remove_layer",
+        "layer": "test"
+      },
+      {
+        "op": "set_craft",
+        "craft": {
+          "process": "digital",
+          "dpi": 300
+        }
+      },
+      {
+        "op": "add_source",
+        "source": {
+          "id": "own:demo",
+          "title": "自绘回纹",
+          "license": "own"
+        }
+      }
+    ],
+    "ai": [
+      {
+        "ops": [0, 9],
+        "model": "example-model",
+        "note": "调整骨式与母题"
+      }
+    ],
+    "human": [
+      {
+        "ops": [9, 18],
+        "note": "调整配色与底层，登记工艺和来源"
+      }
+    ]
+  },
+  "id": "wp_derived",
+  "name": "回纹与团花改稿",
+  "motifs": {
+    "fret": {
+      "kind": "gen",
+      "gen": "meander",
+      "params": {
+        "turns": 4
+      },
+      "fills": ["ink"]
+    },
+    "flower": {
+      "kind": "gen",
+      "gen": "rosette",
+      "params": {
+        "n": 8,
+        "layers": 2
+      },
+      "fills": ["ink", "paper"]
+    }
+  },
+  "layers": [
+    {
+      "id": "ground",
+      "type": "fill",
+      "color": "paper",
+      "opacity": 0.8
+    },
+    {
+      "id": "main",
+      "type": "wallpaper",
+      "group": "p2",
+      "div": [2, 1],
+      "centered": true,
+      "items": [
+        {
+          "motif": "fret",
+          "at": [0.1, 0.1],
+          "size": 12,
+          "rotate": 45
+        },
+        {
+          "motif": "flower",
+          "at": [0.2, 0.4],
+          "size": 16
+        }
+      ]
+    }
+  ],
+  "craft": {
+    "process": "digital",
+    "dpi": 300
+  }
+}

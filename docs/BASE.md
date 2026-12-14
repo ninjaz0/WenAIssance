@@ -79,8 +79,10 @@ IMAGE_API_PROVIDER=    # P1 才用
 IMAGE_API_KEY=         # P1 才用
 ACCESS_CODE=           # 留空则本地不校验
 DAILY_BUDGET=          # 每日模型调用次数上限
-VITE_API_BASE=http://localhost:8000
+VITE_API_BASE=         # 留空走同源
 ```
+
+前端和服务同源：开发时 Vite 把 `/api` 和 `/files` 转给 8000 端口，部署时由 Caddy 转发。只有前端要连别处的服务时才填 `VITE_API_BASE`。
 
 密钥只在服务端使用。前端的模型调用一律走 `/api/llm/chat`。
 
@@ -201,11 +203,15 @@ WenAIssance/
 
 ### 4.6 `wenpu` 纹谱
 
-骨架和示例见 `docs/PLAN.md` 第 7 节，完整规格由 B 写进 `docs/wenpu-spec.md`。这里只列别人必须知道的几点：
+骨架和示例见 `docs/PLAN.md` 第 7 节，完整规格见 `docs/wenpu-spec.md`。这里只列别人必须知道的几点：
 
 - 文档级的 `repeat`（花回，毫米）是矩形。每个图层的单元由它等分得到（`div`）。
-- 母题有三种：`gen` 参数化生成器、`path` 矢量路径、`raster` 位图。位图母题用 `href` 指向图片。
+- 母题有三种：`gen` 参数化生成器、`path` 矢量路径、`raster` 位图。位图母题用 `href` 指向图片，必须给出实际像素尺寸 `px`（宽、高）。
+- 实例的 `size` 是母题宽度（毫米），高度按母题自身的宽高比计算。
 - 图层类型 v0.1 有四种：`fill`、`wallpaper`、`frieze`、`rosette`。
+- `frieze` 沿 x 方向重复，每行一条带，带心时相邻行错开半个周期。
+- `rosette` 绕单元中心展开团花，带心时四角也放团花。
+- S005 的边长由 C 从着纹方案换算到纹谱尺度，按图层编号经 `ctx.boundEdges` 传给 `check`。
 - 修改纹谱只能通过原子操作。直接改 JSON 的代码不会被合并。
 - `provenance` 记录父纹谱和操作日志，由 `applyOps` 自动维护。
 
@@ -283,17 +289,21 @@ YAML 文件，一条一个，放在 `data/kb/`。字段：
 ```ts
 parse(json: unknown): Wenpu                      // 校验失败时抛出带位置的错误
 check(w: Wenpu, ctx?: CheckContext): Diagnostic[]
-renderTile(w: Wenpu, opts?: { layers?: string[] })
+renderTile(w: Wenpu, opts?: RenderOptions)
   : { svg: string; widthMm: number; heightMm: number }   // 一个无缝的花回
-renderRegion(w: Wenpu, region: { widthMm: number; heightMm: number; originMm?: [number, number] })
-  : string                                       // 平铺到指定区域的 SVG
-applyOps(w: Wenpu, ops: Op[]): Wenpu             // 纯函数，自动写 provenance
+renderRegion(w: Wenpu, region: { widthMm: number; heightMm: number; originMm?: [number, number] },
+  opts?: RenderOptions): string                  // 平铺到指定区域的 SVG
+inlineImages(svg: string, load?: (url: string) => Promise<Blob>): Promise<string>
+                                                 // 把外部图片换成 data URI；导出 SVG 前调用，默认用 fetch
+applyOps(w: Wenpu, ops: Op[], meta?: ApplyMeta): Wenpu   // 纯函数，自动写 provenance
 diff(a: Wenpu, b: Wenpu): Change[]
 toText(w: Wenpu): string                         // 中文文本视图
-rasterize(svg: string, pxPerMm: number): Promise<ImageBitmap>   // 浏览器里用
+rasterize(svg: string, pxPerMm: number): Promise<ImageBitmap>   // 浏览器里用，内部先调 inlineImages
 symmetry.groups                                  // 各群的操作表
 symmetry.equivalents(group, cell, point): Point[]               // C 的对花求解要用
 ```
+
+`RenderOptions = { layers?: string[]; resolveHref?: (href: string) => string }`。`resolveHref` 把位图母题的 `href` 换成能加载的地址，缺省原样输出。`CheckContext`、`ApplyMeta`、`OpError`、`Change` 的定义见 `docs/wenpu-spec.md`。
 
 ### 5.2 `packages/agent`（B）
 
@@ -484,3 +494,4 @@ exportDesign(id: string): Design
 - v0.1 · 2026-12-14：角色定下：A 是 `@llzchff`，B 是 `@ninjaz0`，C 是 `@llllllgc`。两位成员已加入仓库。
 - v0.1 · 2026-12-14：main 已建分支保护规则。协作流程改为：所有合并请求至少一人批准，不再有"自己目录自己合"。
 - v0.1 · 2026-12-14：不接 CI，因为私有仓库的 Actions 分钟数有限。合并前由作者在本地跑 `pnpm check`；每个里程碑前按 2.2 节在 Windows 和 macOS 上各手动跑一遍。
+- v0.1 · 2026-12-14：冻结前的起草修改，补齐纹谱的位图尺寸、图层语义、原子操作和溯源，更新渲染接口与开发代理，`version` 仍为 `"0.1"`。
