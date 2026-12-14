@@ -13,4 +13,7 @@
 
 - [项目规划](docs/PLAN.md)
 - [基座约定](docs/BASE.md)：目录归属、契约、公共接口、统一命令、协作流程
-- 任务书：[A 识纹与解纹](docs/tasks/A-recognize-analyze.md)、[B 纹谱与创纹](docs/tasks/B-wenpu-create.md)、[C 着纹与成册](docs/tasks/C-garment-card.md)
+- 任务书：
+  - [A 识纹与解纹](docs/tasks/A-recognize-analyze.md)：`@llzchff`
+  - [B 纹谱与创纹](docs/tasks/B-wenpu-create.md)：`@ninjaz0`
+  - [C 着纹与成册](docs/tasks/C-garment-card.md)：`@llllllgc`
