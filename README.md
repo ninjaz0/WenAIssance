@@ -27,4 +27,4 @@
 2. `pnpm dev` 启动 [本地工作台](http://localhost:5173)，按 Ctrl+C 停止。
 3. `pnpm check` 检查格式、lint、类型和契约，运行全部测试。只跑测试可用 `pnpm test`。
 
-空壳无需密钥。接入服务时，将根目录的 `.env.example` 复制为 `.env` 并在本地填写。检测到 `services/vision/pyproject.toml` 后，以上命令会同步、启动（8000 端口）和测试视觉服务。
+空壳无需密钥。接入服务时，将根目录的 `.env.example` 复制为 `.env` 并在本地填写。检测到 `services/vision/pyproject.toml` 后，以上命令会同步、启动（8000 端口）和测试视觉服务。开发时 `VITE_API_BASE` 留空走同源，Vite 把 `/api` 和 `/files` 转给 8000 端口。

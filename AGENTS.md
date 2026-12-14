@@ -15,7 +15,7 @@
 ## 根目录命令
 
 - `pnpm setup` 安装锁定的工作区依赖，同步契约 Python 环境。
-- `pnpm dev` 启动前端（5173）。功能目录下的 `route.tsx` 默认导出 `FeatureRoute[]`，每项提供 path、Component 和 nav（label、order，动态路径另给 href）。同一文件可注册多个页面。
+- `pnpm dev` 启动前端（5173），并把 `/api`、`/files` 转给 8000。功能目录下的 `route.tsx` 默认导出 `FeatureRoute[]`，每项提供 path、Component 和 nav（label、order，动态路径另给 href）。同一文件可注册多个页面。
 - `pnpm test` 仅跑测试。`pnpm check` 还检查格式、lint、类型及生成文件同步。
 - 基座 2.3 规划的 `pnpm wenpu`、`pnpm e2e`、`pnpm ping:llm` 和 `pnpm eval:*` 随对应任务交付。
 

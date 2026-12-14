@@ -21,20 +21,23 @@
       "type": "array",
       "items": {
         "$ref": "source.schema.json"
-      }
+      },
+      "description": "参考来源及用途。"
     },
     "palette": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/color"
       },
-      "maxItems": 12
+      "maxItems": 12,
+      "description": "色卡，最多 12 色。"
     },
     "motifs": {
       "type": "object",
       "additionalProperties": {
         "$ref": "#/$defs/motif"
-      }
+      },
+      "description": "母题编号到定义的映射。"
     },
     "repeat": {
       "type": "object",
@@ -48,35 +51,19 @@
           "exclusiveMinimum": 0
         }
       },
-      "required": ["w", "h"]
+      "required": ["w", "h"],
+      "description": "矩形花回的宽、高，单位毫米。"
     },
     "layers": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/layer"
       },
-      "minItems": 1
+      "minItems": 1,
+      "description": "从底层到顶层排列。"
     },
     "craft": {
-      "type": "object",
-      "properties": {
-        "process": {
-          "type": "string"
-        },
-        "screen_mm": {
-          "type": "number",
-          "exclusiveMinimum": 0
-        },
-        "max_colors": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "min_line_mm": {
-          "type": "number",
-          "exclusiveMinimum": 0
-        }
-      },
-      "required": []
+      "$ref": "#/$defs/craft"
     },
     "provenance": {
       "type": "object",
@@ -90,24 +77,65 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "父纹谱编号，初稿为 null。"
         },
         "ops": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/op"
-          }
+          },
+          "description": "按执行顺序追加的操作。"
         },
         "ai": {
           "type": "array",
-          "items": {}
+          "items": {
+            "title": "AiStep",
+            "type": "object",
+            "properties": {
+              "ops": {
+                "$ref": "#/$defs/opRange"
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1
+              },
+              "note": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": ["model"]
+          },
+          "description": "AI 步骤，必须登记模型。"
         },
         "human": {
           "type": "array",
-          "items": {}
+          "items": {
+            "title": "HumanStep",
+            "type": "object",
+            "properties": {
+              "ops": {
+                "$ref": "#/$defs/opRange"
+              },
+              "note": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": []
+          },
+          "description": "人工步骤。"
         }
       },
-      "required": ["parent", "ops", "ai", "human"]
+      "required": ["parent", "ops", "ai", "human"],
+      "description": "父纹谱、操作日志和步骤记录。"
     }
   },
   "required": [
@@ -153,16 +181,28 @@
               "const": "raster"
             },
             "href": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^(?:/files/[^\\\\]+|data:[^,]*,.+|(?![a-zA-Z][a-zA-Z0-9+.-]*:)[^/\\\\\\s][^\\\\]*)$",
+              "description": "视觉服务 /files/ 地址、相对纹谱的路径或 data URI。"
             },
             "kb": {
               "type": "string"
             },
             "source": {
               "type": "string"
+            },
+            "px": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "原图实际像素尺寸，依次为宽、高。"
             }
           },
-          "required": ["kind", "href"]
+          "required": ["kind", "href", "px"]
         },
         {
           "type": "object",
@@ -203,7 +243,8 @@
                 "type": "number"
               },
               "minItems": 4,
-              "maxItems": 4
+              "maxItems": 4,
+              "description": "矢量外框 [左, 上, 宽, 高]，宽高决定比例。"
             },
             "paths": {
               "type": "array",
@@ -247,23 +288,28 @@
             "exclusiveMaximum": 1
           },
           "minItems": 2,
-          "maxItems": 2
+          "maxItems": 2,
+          "description": "外框中心在单元内的比例坐标，分量均在 [0, 1)。"
         },
         "size": {
           "type": "number",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "description": "母题宽度（毫米），高度按原比例计算。"
         },
         "rotate": {
-          "type": "number"
+          "type": "number",
+          "description": "绕中心顺时针旋转的角度。"
         },
         "mirror": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "旋转前左右翻转。"
         },
         "fills": {
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "description": "按顺序覆盖母题的用色。"
         }
       },
       "required": ["motif", "at", "size"]
@@ -301,38 +347,14 @@
               "const": "wallpaper"
             },
             "group": {
-              "enum": [
-                "p1",
-                "p2",
-                "pm",
-                "pg",
-                "cm",
-                "pmm",
-                "pmg",
-                "pgg",
-                "cmm",
-                "p4",
-                "p4m",
-                "p4g",
-                "p3",
-                "p3m1",
-                "p31m",
-                "p6",
-                "p6m"
-              ]
+              "$ref": "#/$defs/wallpaperGroup"
             },
             "div": {
-              "type": "array",
-              "items": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "minItems": 2,
-              "maxItems": 2,
-              "default": [1, 1]
+              "$ref": "#/$defs/div"
             },
             "centered": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "是否带心，隐含带心的群忽略此值。"
             },
             "items": {
               "type": "array",
@@ -358,20 +380,14 @@
               "const": "frieze"
             },
             "group": {
-              "enum": ["p1", "p11g", "p1m1", "p11m", "p2", "p2mg", "p2mm"]
+              "$ref": "#/$defs/friezeGroup"
             },
             "div": {
-              "type": "array",
-              "items": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "minItems": 2,
-              "maxItems": 2,
-              "default": [1, 1]
+              "$ref": "#/$defs/div"
             },
             "centered": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "是否带心，隐含带心的群忽略此值。"
             },
             "items": {
               "type": "array",
@@ -397,21 +413,14 @@
               "const": "rosette"
             },
             "group": {
-              "type": "string",
-              "pattern": "^[CD][1-9][0-9]*$"
+              "$ref": "#/$defs/rosetteGroup"
             },
             "div": {
-              "type": "array",
-              "items": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "minItems": 2,
-              "maxItems": 2,
-              "default": [1, 1]
+              "$ref": "#/$defs/div"
             },
             "centered": {
-              "type": "boolean"
+              "type": "boolean",
+              "description": "是否带心，隐含带心的群忽略此值。"
             },
             "items": {
               "type": "array",
@@ -431,31 +440,429 @@
     },
     "op": {
       "title": "Op",
-      "$comment": "TODO：下半段按纹谱规格补齐各操作的参数。",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "set_group"
+            },
+            "layer": {
+              "type": "string",
+              "description": "图层编号。"
+            },
+            "group": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/wallpaperGroup"
+                },
+                {
+                  "$ref": "#/$defs/friezeGroup"
+                },
+                {
+                  "$ref": "#/$defs/rosetteGroup"
+                }
+              ]
+            }
+          },
+          "required": ["op", "layer", "group"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "set_repeat"
+            },
+            "w": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "h": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "required": ["op", "w", "h"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "set_div"
+            },
+            "layer": {
+              "type": "string",
+              "description": "图层编号。"
+            },
+            "div": {
+              "$ref": "#/$defs/div"
+            }
+          },
+          "required": ["op", "layer", "div"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "set_centered"
+            },
+            "layer": {
+              "type": "string",
+              "description": "图层编号。"
+            },
+            "centered": {
+              "type": "boolean"
+            }
+          },
+          "required": ["op", "layer", "centered"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "add_item"
+            },
+            "layer": {
+              "type": "string",
+              "description": "图层编号。"
+            },
+            "item": {
+              "$ref": "#/$defs/item"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "从 0 开始的数组下标。"
+            }
+          },
+          "required": ["op", "layer", "item"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "remove_item"
+            },
+            "layer": {
+              "type": "string",
+              "description": "图层编号。"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "从 0 开始的数组下标。"
+            }
+          },
+          "required": ["op", "layer", "index"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "transform_item"
+            },
+            "layer": {
+              "type": "string",
+              "description": "图层编号。"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "从 0 开始的数组下标。"
+            },
+            "at": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMaximum": 1
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "外框中心在单元内的比例坐标，分量均在 [0, 1)。"
+            },
+            "size": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "母题宽度（毫米），高度按原比例计算。"
+            },
+            "rotate": {
+              "type": "number",
+              "description": "绕中心顺时针旋转的角度。"
+            },
+            "mirror": {
+              "type": "boolean",
+              "description": "旋转前左右翻转。"
+            }
+          },
+          "required": ["op", "layer", "index"],
+          "anyOf": [
+            {
+              "required": ["at"]
+            },
+            {
+              "required": ["size"]
+            },
+            {
+              "required": ["rotate"]
+            },
+            {
+              "required": ["mirror"]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "replace_motif"
+            },
+            "motif": {
+              "type": "string"
+            },
+            "def": {
+              "$ref": "#/$defs/motif"
+            }
+          },
+          "required": ["op", "motif", "def"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "set_gen_param"
+            },
+            "motif": {
+              "type": "string"
+            },
+            "params": {
+              "type": "object"
+            }
+          },
+          "required": ["op", "motif", "params"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "set_color"
+            },
+            "color": {
+              "type": "string"
+            },
+            "hex": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}$"
+            },
+            "name": {
+              "type": ["string", "null"]
+            },
+            "approx": {
+              "type": "boolean"
+            }
+          },
+          "required": ["op", "color", "hex"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "swap_palette"
+            },
+            "palette": {
+              "$ref": "#/properties/palette"
+            }
+          },
+          "required": ["op", "palette"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "add_layer"
+            },
+            "def": {
+              "$ref": "#/$defs/layer"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "从 0 开始的数组下标。"
+            }
+          },
+          "required": ["op", "def"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "remove_layer"
+            },
+            "layer": {
+              "type": "string",
+              "description": "图层编号。"
+            }
+          },
+          "required": ["op", "layer"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "reorder_layer"
+            },
+            "layer": {
+              "type": "string",
+              "description": "图层编号。"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "从 0 开始的数组下标。"
+            }
+          },
+          "required": ["op", "layer", "index"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "set_layer"
+            },
+            "layer": {
+              "type": "string",
+              "description": "图层编号。"
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "color": {
+              "type": "string"
+            }
+          },
+          "required": ["op", "layer"],
+          "anyOf": [
+            {
+              "required": ["opacity"]
+            },
+            {
+              "required": ["color"]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "set_craft"
+            },
+            "craft": {
+              "$ref": "#/$defs/craft"
+            }
+          },
+          "required": ["op", "craft"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "const": "add_source"
+            },
+            "source": {
+              "$ref": "source.schema.json"
+            }
+          },
+          "required": ["op", "source"]
+        }
+      ]
+    },
+    "craft": {
+      "title": "Craft",
       "type": "object",
       "properties": {
-        "op": {
-          "enum": [
-            "set_group",
-            "set_repeat",
-            "set_div",
-            "set_centered",
-            "add_item",
-            "remove_item",
-            "transform_item",
-            "replace_motif",
-            "set_gen_param",
-            "set_color",
-            "swap_palette",
-            "add_layer",
-            "remove_layer",
-            "reorder_layer",
-            "set_craft",
-            "add_source"
-          ]
+        "process": {
+          "type": "string",
+          "description": "工艺，如 rotary、flat、digital。"
+        },
+        "screen_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "圆网周长（毫米），缺省 640。"
+        },
+        "max_colors": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "实际用色上限。"
+        },
+        "min_line_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "最小线宽和间隙（毫米）。"
+        },
+        "dpi": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 300,
+          "description": "目标输出分辨率，供 C003、C004 使用。"
         }
       },
-      "required": ["op"]
+      "required": []
+    },
+    "div": {
+      "title": "Div",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "default": [1, 1],
+      "description": "花回沿 x、y 的等分数。"
+    },
+    "wallpaperGroup": {
+      "title": "WallpaperGroup",
+      "enum": [
+        "p1",
+        "p2",
+        "pm",
+        "pg",
+        "cm",
+        "pmm",
+        "pmg",
+        "pgg",
+        "cmm",
+        "p4",
+        "p4m",
+        "p4g",
+        "p3",
+        "p3m1",
+        "p31m",
+        "p6",
+        "p6m"
+      ]
+    },
+    "friezeGroup": {
+      "title": "FriezeGroup",
+      "enum": ["p1", "p11g", "p1m1", "p11m", "p2", "p2mg", "p2mm"]
+    },
+    "rosetteGroup": {
+      "title": "RosetteGroup",
+      "type": "string",
+      "pattern": "^[CD][1-9][0-9]*$"
+    },
+    "opRange": {
+      "title": "OpRange",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "操作日志区间 [from, to)，无对应操作时省略。"
     }
   }
 }
