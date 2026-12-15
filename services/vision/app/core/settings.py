@@ -1,5 +1,6 @@
 """读取仓库根目录的 `.env` 和环境变量。环境变量优先。"""
 
+import math
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +28,7 @@ class Settings:
     daily_budget: int | None = None
     var_dir: Path = field(default_factory=lambda: ROOT / "var")
     contracts_dir: Path = field(default_factory=lambda: ROOT / "contracts")
+    llm_timeout: float = 60
 
     @property
     def files_dir(self) -> Path:
@@ -41,6 +43,12 @@ def load_settings(env_file: Path | None = None) -> Settings:
     def get(name: str) -> str | None:
         return _blank_to_none(merged.get(name))
 
+    try:
+        timeout = float(get("LLM_TIMEOUT") or Settings.llm_timeout)
+    except ValueError:
+        raise ValueError("LLM_TIMEOUT 必须是有限正数（秒）") from None
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("LLM_TIMEOUT 必须是有限正数（秒）")
     budget = get("DAILY_BUDGET")
     var_dir = get("VAR_DIR")
     return Settings(
@@ -48,6 +56,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         llm_api_key=get("LLM_API_KEY"),
         llm_vision_model=get("LLM_VISION_MODEL"),
         llm_text_model=get("LLM_TEXT_MODEL"),
+        llm_timeout=timeout,
         access_code=get("ACCESS_CODE"),
         daily_budget=int(budget) if budget else None,
         var_dir=Path(var_dir) if var_dir else ROOT / "var",
