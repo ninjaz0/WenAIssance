@@ -7,3 +7,4 @@ export { inlineImages, rasterize } from "./render/images.ts";
 export { applyOps, OpError } from "./ops/apply.ts";
 export { check } from "./check/index.ts";
 export { diff, toText } from "./views.ts";
+export { lineage } from "./lineage.ts";

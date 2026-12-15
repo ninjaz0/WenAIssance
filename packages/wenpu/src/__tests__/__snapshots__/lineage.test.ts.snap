@@ -1,0 +1,133 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`解纹示例派生蓝地团花，卡片保留位图与馆藏署名，换色按最终色值统计 1`] = `
+{
+  "changed": [
+    {
+      "category": "palette",
+      "changes": [
+        {
+          "after": "#153651",
+          "before": "#2B3A67",
+          "kind": "change",
+          "path": "/palette/0/hex",
+          "text": "色卡「c1」 · 色值从 #2B3A67 改为 #153651",
+        },
+      ],
+      "count": 1,
+      "text": "换色 1 处",
+    },
+    {
+      "category": "layer",
+      "changes": [
+        {
+          "after": {
+            "color": "c1",
+            "id": "ground",
+            "type": "fill",
+          },
+          "kind": "add",
+          "path": "/layers/0",
+          "text": "新增图层「ground」（ground）",
+        },
+      ],
+      "count": 1,
+      "text": "新增 1 个图层",
+    },
+    {
+      "category": "item",
+      "changes": [
+        {
+          "after": 22.4,
+          "before": 70,
+          "kind": "change",
+          "path": "/layers/1/items/0/size",
+          "text": "图层「main」 · 实例 · 第 1 项 · 宽度从 70 改为 22.4",
+        },
+      ],
+      "count": 1,
+      "text": "调整 1 个图层的实例",
+    },
+  ],
+  "inherited": [
+    {
+      "category": "group",
+      "ids": [
+        "main",
+      ],
+      "text": "p1 对称群",
+    },
+    {
+      "category": "cell",
+      "ids": [
+        "main",
+      ],
+      "text": "70 × 50 毫米单元",
+    },
+    {
+      "category": "motif",
+      "ids": [
+        "cell",
+      ],
+      "text": "1 个母题",
+    },
+    {
+      "category": "palette",
+      "ids": [
+        "c2",
+        "c3",
+      ],
+      "text": "2 个色值",
+    },
+    {
+      "category": "source",
+      "ids": [
+        "met:69767",
+      ],
+      "text": "1 条来源",
+    },
+  ],
+  "sources": [
+    {
+      "holder": "The Metropolitan Museum of Art",
+      "id": "met:69767",
+      "license": "CC0",
+      "period": "明代，17 世纪",
+      "title": "Textile fragment with dragon medallions",
+      "url": "https://www.metmuseum.org/art/collection/search/69767",
+      "used_for": [
+        "motif",
+        "structure",
+        "palette",
+      ],
+    },
+  ],
+  "steps": [
+    {
+      "action": "新增图层、调整实例",
+      "actor": "ai",
+      "at": "2026-12-17T01:00:00Z",
+      "count": 1,
+      "model": "example-model",
+      "note": "缩小位图，露出底色",
+      "ops": [
+        0,
+        2,
+      ],
+    },
+    {
+      "action": "换色 2 次",
+      "actor": "human",
+      "at": "2026-12-17T01:01:00Z",
+      "count": 2,
+      "model": null,
+      "note": "试深蓝、确认底色",
+      "ops": [
+        2,
+        4,
+      ],
+    },
+  ],
+  "summaryText": "沿用「龙纹团花锦（解纹草稿）」的 p1 对称群、70 × 50 毫米单元、1 个母题、2 个色值、1 条来源。换色 1 处，新增 1 个图层，调整 1 个图层的实例。已记录 AI 辅助 1 步、人工编辑 2 步。",
+}
+`;
