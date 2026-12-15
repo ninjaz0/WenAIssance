@@ -23,11 +23,10 @@ router = APIRouter()
 
 @lru_cache
 def validator(name: str) -> Draft202012Validator:
-    # 合入前使用同名草案；正式契约始终覆盖草案。
-    files = {}
-    for directory in [ROOT / "docs/contract-drafts", ROOT / "contracts"]:
-        for path in directory.glob("*.schema.json"):
-            files[path.name] = json.loads(path.read_text("utf-8"))
+    files = {
+        path.name: json.loads(path.read_text("utf-8"))
+        for path in (ROOT / "contracts").glob("*.schema.json")
+    }
     registry = Registry().with_resources(
         (schema["$id"], DRAFT202012.create_resource(schema))
         for schema in files.values()

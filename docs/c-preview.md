@@ -33,8 +33,10 @@ data/garments/tiles.json 是运行时示例缓存，由 `node data/garments/buil
 - 分享页按 assign → patterns → wenpus 读取已保存的纹谱和分区参数，只渲染实际引用的纹谱；与内置示例逐字相同的记录按示例回读，不加载引擎。写明的 scale、rotate、offset 须与本页排布一致。preview 只提供配色序号、开合度和本地 PNG，缺省或无效时取默认值。
 - 回读时对引用的纹谱运行 check 和带饰检查，有错误时设计卡列出原因并禁用下载。缩放按相对误差比较。本页排布不了的设计说明原因，并列出被引用纹谱的来源与许可和设计步骤。设计卡合并设计级来源与所用纹谱登记的来源。保存了原谱且主纹的 provenance.parent 指向它时按派生展示并列出原谱来源，否则按纹谱原有配色展示。未接通 B 的设计存储前，不能从创纹工作台自动读取编辑中的设计。
 
+`outfit`、`design` 和 `kb-entry` 已合入 [contracts](../contracts/)，测试和预览服务直接使用正式契约。着纹与设计卡的回读示例见 [design/demo.json](../contracts/fixtures/design/demo.json)。
+
 ## 待接入
 
-- B 评审[契约提案](contract-drafts/README.md)并合入，确认设计存储和公共控件导入路径。请 B 注册根命令 pnpm e2e，待 A、B 上游示例和 API 合入后再联测完整五步。现有浏览器测试仅覆盖着纹、成册。
-- A 确认自动挂载 /api 路由、访问码、存储目录和契约验证接口。服务需提供 jsonschema、referencing、ruamel.yaml 和 segno。合入后改用公共校验，移除对草案的依赖。
+- B 确认设计存储和公共控件导入路径。请 B 注册根命令 pnpm e2e，待 A、B 上游示例和 API 合入后再联测完整五步。现有浏览器测试仅覆盖着纹、成册。
+- A 确认自动挂载 /api 路由、访问码、存储目录和契约验证接口。服务需提供 jsonschema、referencing、ruamel.yaml 和 segno。合入后改用公共校验。
 - 正式发布前完成数据保留和删除策略、访问控制、限流、知识库人工复核、真实手机跨网和 Windows 复测。

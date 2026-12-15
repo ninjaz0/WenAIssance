@@ -96,6 +96,7 @@
     "steps": {
       "type": "array",
       "items": {
+        "title": "Step",
         "type": "object",
         "properties": {
           "at": {
