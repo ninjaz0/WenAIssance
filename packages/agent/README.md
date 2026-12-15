@@ -21,3 +21,9 @@ console.log(result.wenpu, result.log.rounds);
 5. 耗尽轮数时返回原纹谱、空 `ops` 和末轮候选的诊断。若末轮无法形成候选，诊断为空，原因见 `log.reason`。请用 `log.status` 判断是否回滚。模型服务抛错时直接向调用方传播，避免重复请求消耗配额，输入纹谱保持不变。
 
 `log.rounds` 按时间记录请求摘要、模型名、原始输出、解析后的操作、诊断、错误、耗时（毫秒）和服务提供的用量。展示原文及说明时需标明 AI 生成。日志可能含用户输入和模型文本，包本身不落盘。通过检查只表示候选可执行且无 error，指令是否满足由 E4 另做断言。
+
+## HTTP 适配器
+
+浏览器同源时用 `createHttpLlm({ accessCode })`，Node 调用方传入带协议的服务地址，例如 `createHttpLlm({ baseUrl: "http://127.0.0.1:8000", accessCode })`。只向 A 的 `POST /api/llm/chat` 发送请求，有访问码时加 `X-Access-Code`。请勿把模型供应商的密钥交给前端。
+
+请求携带模型位 `text`、消息数组和 `response_format: { type: "json_object" }`。服务需返回 `choices[0].message.content`，有实际模型名和用量时由 `model` 与 `usage` 透传。适配器也可单独发送模型位 `vision` 的文本请求。BASE 错误对象的 `error.code`、`error.message` 映射为 `LlmHttpError.code` 和 `.message`，`.status` 是 HTTP 状态。网关错误缺少标准对象时使用 `HTTP_状态码`，成功状态但响应结构错误时使用 `INVALID_RESPONSE`。网络异常原样抛出。
