@@ -23,14 +23,14 @@ CLI 在输入 JSON 所在目录解析相对图片路径。SVG 和 PNG 都会内�
 
 ### 卍字不到头
 
-`wan-linked.json` 用空参数生成缺省的 `linked` 卍字。每个花回为 40 × 40 毫米，`p1` 开带心后，字心分别在 `[0.25, 0.25]` 和 `[0.75, 0.75]`。相邻行错开半格，臂端等宽直连。下面的命令导出 3 × 3 个花回。
+`wan-linked.json` 显式指定新建卍字的 `linked` 形制、臂长和笔宽。每个花回为 40 × 40 毫米，`p1` 开带心后，字心分别在 `[0.25, 0.25]` 和 `[0.75, 0.75]`。相邻行错开半格，臂端等宽直连。下面的命令导出 3 × 3 个花回。
 
 ```json
 {
   "version": "0.1", "id": "wp_wan", "name": "卍字不到头", "unit": "mm", "sources": [],
   "palette": [{ "id": "paper", "hex": "#FFFFFF" }, { "id": "ink", "hex": "#194B52" }],
   "motifs": {
-    "m": { "kind": "gen", "gen": "wan", "params": {}, "fills": ["ink"] }
+    "m": { "kind": "gen", "gen": "wan", "params": { "style": "linked", "arm": 25, "stroke": 8 }, "fills": ["ink"] }
   },
   "repeat": { "w": 40, "h": 40 },
   "layers": [
@@ -46,9 +46,9 @@ CLI 在输入 JSON 所在目录解析相对图片路径。SVG 和 PNG 都会内�
 pnpm wenpu render wan-linked.json --png --region 120x120 --dpi 254 --out final-linked.png
 ```
 
-- 将 `params` 改为 `{ "arm": 20 }` 可在臂端留出半宽细接笔。加上 `"direction": "right"` 可换成卐。
+- 保留 `"style": "linked"`，将 `arm` 改为 20 可在臂端留出半宽细接笔。加上 `"direction": "right"` 可换成卐。
 - 画细框方格时用 `{ "style": "framed" }`，把 `centered` 设为 `false`，`at` 改为 `[0.5, 0.5]`，保持 `size = 40`。
-- 旧纹谱省略 `style` 时会改用 `linked`。要保留旧图，只需在原 `params` 中加 `"style": "legacy"`。若从上例试画旧版四字排法，用 `p4`、`centered = false`、`size = 20`，保留 `at = [0.25, 0.25]`。
+- 旧纹谱省略 `style` 时沿用 `legacy` 回折，无需改稿。若从上例试画旧版四字排法，改用 `{ "style": "legacy", "arm": 20, "stroke": 8 }`、`p4`、`centered = false`、`size = 20`，保留 `at = [0.25, 0.25]`。
 
 ### 龟背锦
 

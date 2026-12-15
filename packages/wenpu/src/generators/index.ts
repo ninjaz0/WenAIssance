@@ -1,13 +1,12 @@
 import type { Point } from "../types.ts";
+import { paramValue, wanStroke, wanStyle, wanStyles } from "./params.ts";
 export type Geometry = {
   viewBox: [number, number, number, number];
   paths: { d: string; fillIndex: number }[];
 };
 type Generator = (params: Record<string, unknown>) => Geometry;
-function count(value: unknown, fallback: number, min: number, max: number) {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.min(max, Math.max(min, Math.round(value)))
-    : fallback;
+function count(value: unknown, defaultValue: number, min: number, max: number) {
+  return paramValue(value, { min, max, defaultValue });
 }
 
 // 方螺旋沿中心线向两侧各扩半个笔宽，拐角取相邻边的交点。
@@ -93,8 +92,11 @@ function returningArm(a: number, r: number): Point[] {
   return [[r, r], ...edge(r), ...edge(-r).reverse()];
 }
 
-const wan: Generator = ({ arm, stroke, direction, style = "linked" }) => {
-  const r = count(stroke, 8, 3, 10) / 2,
+const wan: Generator = (params) => {
+  const { direction } = params;
+  const style = wanStyle(params.style),
+    a = paramValue(params.arm, wanStyles[style].arm),
+    r = paramValue(params.stroke, wanStroke) / 2,
     t = r / 2;
   const paths: Geometry["paths"] = [];
 
@@ -133,11 +135,10 @@ const wan: Generator = ({ arm, stroke, direction, style = "linked" }) => {
 
   let side: Point[];
   if (style === "legacy") {
-    side = returningArm(count(arm, 20, 14, 26), r);
+    side = returningArm(a, r);
   } else if (style === "framed") {
     // 臂端接方框，框的四边中点各伸出一笔接邻框。
-    const a = count(arm, 25, 14, 26),
-      outer = 40 + t,
+    const outer = 40 + t,
       inner = 40 - t;
     const frame = `M-${outer} -${outer}H${outer}V${outer}H-${outer}Z`;
     const hole = `M-${inner} -${inner}V${inner}H${inner}V-${inner}Z`;
@@ -146,8 +147,7 @@ const wan: Generator = ({ arm, stroke, direction, style = "linked" }) => {
     stem(0, 40, 50);
     side = bentArm(a, a);
   } else {
-    // 未知形制也用 linked。邻字中心相差 (50, -50)，两臂在中点相接。
-    const a = count(arm, 25, 14, 25);
+    // 邻字中心相差 (50, -50)，两臂在中点相接。
     side = bentArm(25, a);
     if (a < 25) stem(25, a, 25);
   }

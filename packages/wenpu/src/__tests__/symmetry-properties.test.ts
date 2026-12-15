@@ -1,6 +1,15 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { check, parse, renderRegion, renderTile, symmetry } from "../index.ts";
+import {
+  applyOps,
+  check,
+  newWanParams,
+  parse,
+  renderRegion,
+  renderTile,
+  symmetry,
+} from "../index.ts";
 import { renderPixels } from "../node-raster.ts";
 import type { Matrix } from "../symmetry/matrix.ts";
 import { apply, identity, multiply, translate } from "../symmetry/matrix.ts";
@@ -12,6 +21,7 @@ import type {
   Wenpu,
 } from "../types.ts";
 import { sample } from "./sample.ts";
+import wanP4 from "./fixtures/wan-p4.json" with { type: "json" };
 
 type Picture = Awaited<ReturnType<typeof renderPixels>>;
 function alpha(image: Picture, x: number, y: number) {
@@ -402,6 +412,60 @@ async function continuous({
   return image;
 }
 
+it("无形制的旧 p4 卍字在 200 dpi 下逐像素回放，四边仍接成一张网", async () => {
+  // 样例与主纹层 RGBA 基准均取自 338432a 的 README 和渲染器。
+  const doc = parse(wanP4);
+  expect(doc.motifs.m.params).not.toHaveProperty("style");
+  const image = await renderPixels(
+    renderTile(doc, { layers: ["main"] }).svg,
+    200,
+  );
+  expect(createHash("sha256").update(image.pixels).digest("hex")).toBe(
+    "100dca8d653d4cd3288f29cdefe20a29cdf9ff316e08f3daecbc4fac2cec4ad0",
+  );
+  expect(regions(image)).toBe(1);
+  for (let i = 0; i < 6; i++) {
+    const middle = (i + 0.5) / 6;
+    expect(sampleAlpha(image, middle, 0)).toBe(1);
+    expect(sampleAlpha(image, 0, middle)).toBe(1);
+  }
+});
+
+it("新建错行直连卍字保存后重开，形制、尺寸和跨花回接笔不变", async () => {
+  const base = sample({
+    type: "wallpaper",
+    id: "a",
+    group: "p1",
+    centered: true,
+    items: [{ motif: "f", at: [0.25, 0.25], size: 40 }],
+  });
+  const created = applyOps(
+    base,
+    [
+      {
+        op: "replace_motif",
+        motif: "f",
+        def: {
+          kind: "gen",
+          gen: "wan",
+          params: newWanParams,
+          fills: ["black"],
+        },
+      },
+    ],
+    { actor: "human" },
+  );
+  const reopened = parse(JSON.parse(JSON.stringify(created)));
+  expect(reopened.motifs.f.params).toEqual({
+    style: "linked",
+    arm: 25,
+    stroke: 8,
+  });
+  expect(renderTile(reopened)).toEqual(renderTile(created));
+  const { large } = await expectSeams(reopened, 254);
+  expect(regions(large)).toBe(1);
+});
+
 it.each(["left", "right"])(
   "linked %s 错行直连和细接笔都跨花回连通",
   async (direction) => {
@@ -410,10 +474,7 @@ it.each(["left", "right"])(
         group: "p1",
         centered: true,
         gen: "wan",
-        params:
-          arm === undefined
-            ? { direction }
-            : { style: "linked", direction, arm },
+        params: { style: "linked", direction, arm },
         positions: [[0.25, 0.25]],
         size: 40,
         crossings: [0, 0.5],
