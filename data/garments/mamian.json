@@ -1,0 +1,41 @@
+{
+  "id": "mamian",
+  "unit": "mm",
+  "defaults": {
+    "waist": 720,
+    "length": 920,
+    "door": 180,
+    "count": 6,
+    "p": 30,
+    "d": 25,
+    "width": 1500,
+    "knee": 610,
+    "kneeHeight": 62,
+    "hem": 790,
+    "hemHeight": 105
+  },
+  "slots": {
+    "skirt_door": "main",
+    "pleat_face": "ground",
+    "pleat_inner": "inner",
+    "knee_band": "border",
+    "hem_band": "border"
+  },
+  "rules": [
+    {
+      "source": "docs/PLAN.md §7.7, §9.5",
+      "regions": [
+        "skirt_door",
+        "pleat_face",
+        "pleat_inner",
+        "knee_band",
+        "hem_band"
+      ]
+    },
+    {
+      "source": "docs/PLAN.md §8.5",
+      "rule": "褶面与褶里独立连续，横襕跨裙门与褶面"
+    }
+  ],
+  "note": "自建数字模板，数值为演示参数，非历史形制考证"
+}

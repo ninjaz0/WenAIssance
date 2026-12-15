@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wenaissance.local/contracts/design.schema.json",
+  "title": "Design",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "0.1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^ds_[A-Za-z0-9_-]+$(?!\\n)"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$(?!\\n)",
+      "description": "UTC 时间，以 Z 结尾。"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$(?!\\n)",
+      "description": "UTC 时间，以 Z 结尾。"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "analysis": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "refs": {
+          "type": "array",
+          "items": {
+            "$ref": "source.schema.json"
+          }
+        }
+      },
+      "required": ["image", "analysis", "refs"]
+    },
+    "wenpus": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "wenpu.schema.json"
+      },
+      "required": ["main"],
+      "properties": {
+        "main": {
+          "$ref": "wenpu.schema.json"
+        }
+      }
+    },
+    "outfit": {
+      "anyOf": [
+        {
+          "$ref": "outfit.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "recognition": {
+      "anyOf": [
+        {
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "title": "Step",
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$(?!\\n)",
+            "description": "UTC 时间，以 Z 结尾。"
+          },
+          "actor": {
+            "enum": ["ai", "human"]
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["at", "actor", "action", "model", "note"],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "actor": {
+                  "const": "ai"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "pattern": "[^\\t\\n\\v\\f\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]"
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "name",
+    "created",
+    "updated",
+    "source",
+    "wenpus",
+    "outfit",
+    "recognition",
+    "steps"
+  ]
+}

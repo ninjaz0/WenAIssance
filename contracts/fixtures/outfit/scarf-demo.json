@@ -1,0 +1,31 @@
+{
+  "version": "0.1",
+  "id": "of_scarf",
+  "template": "scarf",
+  "params": {
+    "side": 880,
+    "border": 84,
+    "center": 360
+  },
+  "patterns": {
+    "main": "main",
+    "ground": "main",
+    "border": "main"
+  },
+  "assign": {
+    "center": {
+      "slot": "main"
+    },
+    "ground": {
+      "slot": "ground"
+    },
+    "border": {
+      "slot": "border"
+    },
+    "corner": {
+      "slot": "main"
+    }
+  },
+  "placement": null,
+  "diagnostics": []
+}

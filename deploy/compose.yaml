@@ -1,0 +1,25 @@
+name: wen-garment
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/api.Dockerfile
+    environment:
+      ACCESS_CODE: ${ACCESS_CODE:?Set ACCESS_CODE before starting Compose}
+      SAVES_PER_MINUTE: ${SAVES_PER_MINUTE:-60}
+      SAVES_PER_DAY: ${SAVES_PER_DAY:-500}
+    volumes:
+      - snapshots:/app/var
+    restart: unless-stopped
+  frontend:
+    image: caddy:2-alpine
+    ports:
+      - "127.0.0.1:8181:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../apps/web/dist:/srv:ro
+    depends_on:
+      - api
+    restart: unless-stopped
+volumes:
+  snapshots:
