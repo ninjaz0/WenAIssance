@@ -1,0 +1,242 @@
+// @vitest-environment jsdom
+import { fireEvent, screen, within } from "@testing-library/dom";
+import type { Op } from "@wenaissance/contracts";
+import { act } from "react";
+import { expect, it, vi } from "vitest";
+import {
+  createDesign,
+  exportDesign,
+  updateWenpu,
+} from "../../app/design-store";
+import { background, change, click, field, open, stored } from "./test-helpers";
+
+const instruction = "把主纹换成朱砂红，开启带心排列";
+const recolor: Op = { op: "set_color", color: "ink", hex: "#A33824" };
+const centered: Op = { op: "set_centered", layer: "main", centered: true };
+const invalid: Op[] = [
+  { op: "set_group", layer: "main", group: "pg" },
+  centered,
+];
+const repaired: Op[] = [
+  { op: "set_group", layer: "main", group: "p1" },
+  centered,
+  recolor,
+];
+function response(model: string, ops: Op[]) {
+  return Response.json({
+    model,
+    choices: [{ message: { content: JSON.stringify({ ops }) } }],
+  });
+}
+
+// 只替换 HTTP 边界，保留 runAgent 的解析、真实检查、重试和溯源。
+function service(
+  post: (options: RequestInit) => Response | Promise<Response>,
+  kb: unknown = [],
+) {
+  const chat = vi.fn(post);
+  const fetcher = vi.fn<typeof fetch>(async (url, options = {}) => {
+    if (String(url).endsWith("/api/kb")) return Response.json(kb);
+    if (String(url).endsWith("/api/llm/chat") && options.method === "POST")
+      return chat(options);
+    throw Error("意外请求");
+  });
+  vi.stubGlobal("fetch", fetcher);
+  return { chat, fetcher };
+}
+
+async function openChat(slot = "main") {
+  const main = exportDesign("demo").wenpus.main;
+  const { id } = createDesign({ main });
+  if (slot !== "main") updateWenpu(id, slot, { ...main, name: "裙边副纹" });
+  await open(`${id}?slot=${slot}`);
+  await act(() => {
+    fireEvent.click(screen.getByRole("tab", { name: "AI 对话" }));
+  });
+  return stored();
+}
+async function send() {
+  await change("改纹指令", instruction);
+  await click("发送");
+}
+const conversation = () =>
+  within(screen.getByRole("tabpanel", { name: "AI 对话" }));
+
+it("逐轮展示 S001、修复操作和差异，采用才保存最终模型的一次 AI 溯源，可撤销、重做", async () => {
+  const { chat, fetcher } = service(({ body }) =>
+    String(body).includes("上轮候选") && String(body).includes("S001")
+      ? response("model-repair", repaired)
+      : response("model-first", invalid),
+  );
+  const original = await openChat();
+  const image = background();
+  await send();
+  expect(String(fetcher.mock.calls[0][0])).toMatch(/\/api\/kb$/);
+  expect(chat).toHaveBeenCalledTimes(2);
+  expect(String(chat.mock.calls[0][0].body)).toContain(instruction);
+  const panel = conversation();
+  for (const text of [
+    "第 1 轮",
+    "第 2 轮",
+    "model-first",
+    "model-repair",
+    "S001",
+    "图层「main」改用 p1 群",
+    "通过 · 等待采用",
+  ])
+    expect(panel.getByText(text)).toBeTruthy();
+  expect(panel.getAllByText(/毫秒$/)).toHaveLength(2);
+  expect(panel.queryByText(/知识库不可用/)).toBeNull();
+  const json = panel.getAllByText("操作 JSON")[1];
+  fireEvent.click(json);
+  expect(JSON.parse(json.nextElementSibling?.textContent ?? "")).toEqual(
+    repaired,
+  );
+  expect(screen.getByLabelText("候选对比").textContent).toContain("#A33824");
+  expect(screen.getByLabelText("候选对比").textContent).toContain(
+    "图层「main」开启带心",
+  );
+  expect(background()).not.toBe(image);
+  expect(stored()).toEqual(original);
+  await click("对照原稿");
+  expect(background()).toBe(image);
+  await click("查看候选");
+  await click("采用");
+  const saved = stored();
+  expect(saved.steps).toMatchObject([
+    {
+      actor: "ai",
+      model: "model-repair",
+      action: `对话改纹谱：${instruction}`,
+    },
+  ]);
+  expect(saved.wenpus.main.palette[1].hex).toBe("#A33824");
+  expect(saved.wenpus.main.provenance).toMatchObject({
+    ops: repaired,
+    ai: [{ model: "model-repair", ops: [0, 3] }],
+    human: [],
+  });
+  expect(panel.getByText("已采用")).toBeTruthy();
+  expect(panel.getByText(/对话改纹谱/).textContent).toContain("AI");
+  await click("撤销");
+  expect(stored().wenpus).toEqual(original.wenpus);
+  expect(background()).toBe(image);
+  await click("重做");
+  expect(stored().wenpus).toEqual(saved.wenpus);
+  expect(stored().steps).toEqual(saved.steps);
+});
+
+it("四轮均不相容时回滚，明确指出 S001，不修改原稿或历史", async () => {
+  const { chat } = service(() => response("always-invalid", invalid));
+  const original = await openChat();
+  const image = background();
+  await send();
+  expect(chat).toHaveBeenCalledTimes(4);
+  expect(conversation().getByText("已回滚")).toBeTruthy();
+  expect(conversation().getByText(/第 4 轮未通过.*S001/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+  expect(stored()).toEqual(original);
+  expect(background()).toBe(image);
+});
+
+it("取消传至在途请求，重试绑定新信号，放弃候选后原稿不变", async () => {
+  const { chat } = service(() => response("retry", [recolor]));
+  chat.mockImplementationOnce(
+    ({ signal }) =>
+      new Promise<Response>((_, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      }),
+  );
+  const original = await openChat();
+  const image = background();
+  await send();
+  const first = chat.mock.calls[0][0].signal;
+  expect(first?.aborted).toBe(false);
+  await click("取消");
+  expect(first?.aborted).toBe(true);
+  expect(conversation().getByText("已取消")).toBeTruthy();
+  expect(chat).toHaveBeenCalledTimes(1);
+  expect(stored()).toEqual(original);
+  await click("发送");
+  expect(chat.mock.calls[1][0].signal).not.toBe(first);
+  expect(background()).not.toBe(image);
+  await click("放弃");
+  expect(conversation().getByText("已放弃")).toBeTruthy();
+  expect(background()).toBe(image);
+  expect(stored()).toEqual(original);
+});
+
+it.each([401, 403, 429, 503])(
+  "服务返回 %i 时提示原因，修正访问码后可重试",
+  async (status) => {
+    const { chat } = service(() => new Response(null, { status }));
+    const original = await openChat();
+    await send();
+    const message = screen.getByRole("alert").textContent;
+    expect(message).toContain(
+      status === 429
+        ? "额度已用完"
+        : status === 503
+          ? "模型服务暂不可用"
+          : "访问码",
+    );
+    expect(stored()).toEqual(original);
+    expect(chat).toHaveBeenCalledTimes(1);
+    if (status === 401 || status === 403) {
+      await change("访问码", "session-code");
+      expect(sessionStorage.getItem("wenaissance:workbench:access-code")).toBe(
+        "session-code",
+      );
+      chat.mockImplementationOnce(() => response("retry", [recolor]));
+      await click("发送");
+      expect(
+        new Headers(chat.mock.calls[1][0].headers).get("X-Access-Code"),
+      ).toBe("session-code");
+      await click("采用");
+      expect(JSON.stringify(localStorage)).not.toContain("session-code");
+    }
+  },
+);
+
+it("知识库不可用仍能修改当前副槽位，不覆盖主纹谱", async () => {
+  const { chat } = service(() => response("slot", [recolor]), {
+    error: "unavailable",
+  });
+  const original = await openChat("border");
+  await send();
+  expect(
+    conversation().getByText("知识库不可用，K 类规则仅按空库检查"),
+  ).toBeTruthy();
+  expect(String(chat.mock.calls[0][0].body)).toContain("裙边副纹");
+  await click("采用");
+  expect(stored().wenpus.main).toEqual(original.wenpus.main);
+  expect(stored().wenpus.border.palette[1].hex).toBe("#A33824");
+});
+
+it("外部编辑使未采用的候选失效，不能覆盖其他组件刚写入的纹谱", async () => {
+  service(() => response("stale", [recolor]));
+  const original = await openChat();
+  await send();
+  const latest = { ...original.wenpus.main, name: "更新后的主纹" };
+  await act(() => updateWenpu(original.id, "main", latest));
+  expect(screen.getByRole("alert").textContent).toContain("原稿已经变化");
+  expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+  expect(stored().wenpus.main).toEqual(latest);
+});
+
+it("开发开关只访问知识库，两轮脚本回复由真实检查器触发修复", async () => {
+  const { chat } = service(() => new Response(null, { status: 503 }));
+  const original = await openChat();
+  await act(() => {
+    fireEvent.click(field("脚本化模型"));
+  });
+  await click("发送");
+  await act(() => vi.dynamicImportSettled());
+  expect(conversation().getByText("S001")).toBeTruthy();
+  expect(conversation().getAllByText("demo-repair")).toHaveLength(2);
+  expect(conversation().getByText("通过 · 等待采用")).toBeTruthy();
+  expect(chat).not.toHaveBeenCalled();
+  expect(stored()).toEqual(original);
+});
