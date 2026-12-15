@@ -22,5 +22,10 @@
 | Playwright | 1.62.1 | Apache-2.0 | 本地浏览器测试 | C |
 | jsdom | 26.1.0 | MIT | 为 Vitest 提供工作台控件测试所需的 DOM 和本地存储环境 | B |
 | @testing-library/dom | 10.4.1 | MIT | 按无障碍名称查找工作台控件、触发交互并验证页面更新 | B |
+| NumPy | 2.5.5 | BSD-3-Clause | 解纹的晶格、循环单元与色卡计算 | A |
+| opencv-python-headless | 4.14.0.94 | Apache-2.0 | 解纹的图像解码、透视拉正与滤波 | A |
+| python-multipart | 0.0.34 | Apache-2.0 | `/api/analyze` 接收上传图片的表单 | A |
+| python-dotenv | 1.2.4 | BSD-3-Clause | 视觉服务读取根目录 `.env` | A |
+| pytest | 9.2.0 | MIT | 视觉服务与契约的 Python 测试 | A |
 
-C 组登记的版本为独立联调环境实测值，未改动共享依赖清单。B 组的两项测试工具已锁定为仓库根目录的开发依赖。其他成员请补录各自依赖。C 组数字模板和几何示意图仅作展示，不保证实物打褶精度。
+C 组登记的版本为独立联调环境实测值，未改动共享依赖清单。B 组的两项测试工具已锁定为仓库根目录的开发依赖。A 组五项锁定在 `services/vision/uv.lock`，FastAPI、uvicorn、httpx、jsonschema、referencing、ruamel.yaml、Segno 与 C 组登记的版本相同。其他成员请补录各自依赖。C 组数字模板和几何示意图仅作展示，不保证实物打褶精度。

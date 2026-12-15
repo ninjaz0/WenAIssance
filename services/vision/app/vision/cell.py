@@ -1,0 +1,209 @@
+"""归一到矩形花回，并叠出循环单元和证据图（PLAN 8.1 第 6 步和"归一到矩形花回"）。"""
+
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+
+from .geom import cross
+
+
+@dataclass
+class RectCell:
+    angle_deg: float  # 把图旋转这个角度后，a 水平
+    u: np.ndarray  # 旋转后的矩形花回横向量 (W, 0)
+    v: np.ndarray  # 旋转后的纵向量 (偏移, H)，偏移接近 0
+    kind: str  # rect / centered / hex / oblique
+    exact: bool  # False 表示斜格，只能近似
+
+
+def axis_basis(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """换一组同一晶格的基：a 取最接近水平的短格向量（织物照片多半是横平竖直的），
+    b 取与 a 构成原胞的最短向量。"""
+    area = abs(cross(a, b))
+    vecs = [
+        i * a + j * b for i in range(-3, 4) for j in range(-3, 4) if (i, j) != (0, 0)
+    ]
+    vecs = [v for v in vecs if v[0] > 1e-9 or (abs(v[0]) <= 1e-9 and v[1] > 0)]
+
+    def tilt(v):
+        return abs(v[1]) / np.hypot(*v)
+
+    near = [v for v in vecs if tilt(v) < np.sin(np.radians(10))]
+    if near:
+        na = min(near, key=lambda v: np.hypot(*v))
+    else:
+        short = sorted(vecs, key=lambda v: np.hypot(*v))[:6]
+        na = min(short, key=tilt)
+    prim = [v for v in vecs if abs(abs(cross(na, v)) - area) < 0.02 * area]
+    nb = min(prim, key=lambda v: np.hypot(*v))
+    return na, nb
+
+
+def normalize(a: np.ndarray, b: np.ndarray) -> RectCell:
+    """选更接近水平的基向量作 a，旋转到水平，再找 4 倍以内的矩形超单元。"""
+    a, b = axis_basis(a, b)
+    if a[0] < 0:
+        a = -a
+    theta = float(np.arctan2(a[1], a[0]))
+    rot = np.array(
+        [[np.cos(-theta), -np.sin(-theta)], [np.sin(-theta), np.cos(-theta)]]
+    )
+    ra, rb = rot @ a, rot @ b
+    if rb[1] < 0:
+        rb = -rb
+    w = float(ra[0])
+    best = None
+    for k in range(1, 5):
+        m = round(k * rb[0] / w)
+        resid = k * rb[0] - m * w
+        if best is None or abs(resid) < abs(best[2]):
+            best = (k, m, resid)
+        if abs(resid) <= max(1.5, 0.02 * w):
+            break
+    k, m, resid = best
+    exact = abs(resid) <= max(1.5, 0.02 * w)
+    v = np.array([resid, k * rb[1]])
+    if not exact:
+        kind = "oblique"
+    elif k == 1:
+        kind = "rect"
+    elif (
+        k == 2
+        and abs(np.hypot(*rb) / w - 1) < 0.04
+        and abs(abs(rb[0]) / w - 0.5) < 0.04
+    ):
+        kind = "hex"
+    elif k == 2:
+        kind = "centered"
+    else:
+        kind = "oblique"
+    return RectCell(np.degrees(theta), np.array([w, 0.0]), v, kind, exact)
+
+
+def rotate(
+    img: np.ndarray, mask: np.ndarray, angle_deg: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """绕中心旋转 -angle，画布扩大，掩膜外为 0。角度很小时不旋转。"""
+    if abs(angle_deg) < 0.3:
+        return img, mask
+    h, w = mask.shape
+    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle_deg, 1.0)
+    cos, sin = abs(m[0, 0]), abs(m[0, 1])
+    nw, nh = int(h * sin + w * cos), int(h * cos + w * sin)
+    m[0, 2] += nw / 2 - w / 2
+    m[1, 2] += nh / 2 - h / 2
+    out = cv2.warpAffine(img, m, (nw, nh), flags=cv2.INTER_LINEAR, borderValue=0)
+    om = cv2.warpAffine(mask, m, (nw, nh), flags=cv2.INTER_NEAREST, borderValue=0)
+    return out, om
+
+
+def _extract(img, mask, x0, y0, size):
+    t = np.float32([[1, 0, -x0], [0, 1, -y0]])
+    blk = cv2.warpAffine(
+        img, t, size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT
+    )
+    m = cv2.warpAffine(
+        mask, t, size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT
+    )
+    return blk, m > 0.99
+
+
+def _median(stack: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    data = np.where(valid[..., None], stack, np.nan)
+    with np.errstate(all="ignore"):
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            med = np.nanmedian(data, axis=0)
+    return med
+
+
+def rotated_shape(shape: tuple[int, int], angle_deg: float) -> tuple[int, int]:
+    """`rotate` 之后画布的 (高, 宽)。"""
+    h, w = shape[:2]
+    if abs(angle_deg) < 0.3:
+        return h, w
+    t = np.radians(angle_deg)
+    cos, sin = abs(np.cos(t)), abs(np.sin(t))
+    return int(w * sin + h * cos), int(h * sin + w * cos)
+
+
+def fits(shape: tuple[int, int], rc: RectCell) -> bool:
+    """矩形花回能不能在旋转后的工作图里切出来。"""
+    h, w = rotated_shape(shape, rc.angle_deg)
+    cw, ch = float(rc.u[0]), float(rc.v[1])
+    return 8 <= cw <= w and 8 <= ch <= h
+
+
+def stack_cell(
+    img: np.ndarray, mask: np.ndarray, rc: RectCell, rounds: int = 2
+) -> dict:
+    """在旋转后的图上按矩形花回叠加。返回循环单元 (uint8 BGR)、证据数、重复块数。"""
+    h, w = mask.shape
+    cw, ch = float(rc.u[0]), float(rc.v[1])
+    if not (8 <= cw <= w and 8 <= ch <= h):
+        raise ValueError("花回尺寸不合理，换一个候选或调整框选")
+    size = (max(1, round(cw)), max(1, round(ch)))
+    f_img = img.astype(np.float32)
+    f_mask = mask.astype(np.float32)
+
+    origins = []
+    for j in range(-1, int(np.ceil(h / ch)) + 1):
+        y0 = j * ch
+        shift = j * rc.v[0]
+        for i in range(
+            int(np.floor((-cw - shift) / cw)), int(np.ceil((w - shift) / cw)) + 1
+        ):
+            origins.append([i * cw + shift, y0])
+
+    blocks, valids, keep = [], [], []
+    for x0, y0 in origins:
+        blk, ok = _extract(f_img, f_mask, x0, y0, size)
+        if ok.mean() >= 0.2:
+            blocks.append(blk)
+            valids.append(ok)
+            keep.append([x0, y0])
+    if not blocks:
+        raise ValueError("框选区域里放不下一个完整的花回")
+    stack, valid = np.stack(blocks), np.stack(valids)
+    med = _median(stack, valid)
+
+    # 局部配准：每块相对中位数单元找亚像素位移，重新取块
+    max_shift = max(1.0, min(3.0, 0.05 * min(size)))
+    ref = cv2.cvtColor(np.nan_to_num(med, nan=0).astype(np.float32), cv2.COLOR_BGR2GRAY)
+    win = cv2.createHanningWindow(size, cv2.CV_32F)
+    for n, (x0, y0) in enumerate(keep):
+        if valid[n].mean() < 0.5:
+            continue
+        g = cv2.cvtColor(stack[n], cv2.COLOR_BGR2GRAY)
+        g = np.where(valid[n], g, ref).astype(np.float32)
+        (dx, dy), resp = cv2.phaseCorrelate(ref, g, win)
+        if resp > 0.05 and abs(dx) <= max_shift and abs(dy) <= max_shift and (dx or dy):
+            stack[n], valid[n] = _extract(f_img, f_mask, x0 + dx, y0 + dy, size)
+    med = _median(stack, valid)
+
+    # 异常像素迭代：残差大的像素剔除后重叠
+    for _ in range(rounds):
+        resid = np.abs(stack - np.nan_to_num(med, nan=0)[None]).mean(axis=3)
+        vals = resid[valid]
+        if vals.size == 0:
+            break
+        scale = 1.4826 * float(np.median(vals)) + 1e-6
+        valid = valid & (resid <= max(3.0 * scale, 12.0))
+        med = _median(stack, valid)
+
+    evidence = valid.sum(axis=0).astype(np.int32)
+    fill = (
+        np.nanmean(med.reshape(-1, 3), axis=0)
+        if np.isfinite(med).any()
+        else np.zeros(3)
+    )
+    med = np.where(np.isnan(med), fill, med)
+    full_blocks = int((np.stack(valids).mean(axis=(1, 2)) >= 0.5).sum())
+    return {
+        "cell": np.clip(med, 0, 255).astype(np.uint8),
+        "evidence": evidence,
+        "copies": full_blocks,
+    }
