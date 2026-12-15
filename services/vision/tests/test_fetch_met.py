@@ -227,3 +227,12 @@ def test_fetch_retries_429():
     fetcher = fm.Fetcher(fm.RateLimiter(4, clock=c.clock, sleep=c.sleep), get)
     assert fetcher.fetch("u") == b"ok"
     assert len(attempts) == 3
+
+
+def test_safe_url_escapes_spaces():
+    url = "https://images.metmuseum.org/CRDImages/as/web-large/LC- 62_29_2_front.jpg"
+    assert fm.safe_url(url) == (
+        "https://images.metmuseum.org/CRDImages/as/web-large/LC-%2062_29_2_front.jpg"
+    )
+    already = "https://images.metmuseum.org/a/LC-%2062.jpg?x=1"
+    assert fm.safe_url(already) == already

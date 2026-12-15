@@ -137,7 +137,17 @@ def choose(request: Request, an_id: str, body: Choose) -> dict:
     work = cv2.imread(str(storage.path_for(f"work/{an_id}.png")), cv2.IMREAD_COLOR)
     if work is None:
         raise ApiError(410, "gone", "工作图已被清理，请重新上传")
-    result = engine.run(
+    try:
+        result = _run_choose(work, an_id, prev, storage, work_url, body.index, started)
+    except ValueError as exc:  # 该候选切不出合理的花回
+        raise ApiError(422, "bad_lattice", str(exc)) from exc
+    check_output("analysis", result)
+    _save_record(request, result)
+    return result
+
+
+def _run_choose(work, an_id, prev, storage, work_url, index, started) -> dict:
+    return engine.run(
         work,
         an_id=an_id,
         img_id=prev["image"]["id"],
@@ -147,10 +157,7 @@ def choose(request: Request, an_id: str, body: Choose) -> dict:
         px_per_mm=prev["px_per_mm"],
         storage=storage,
         work_url=work_url,
-        chosen=body.index,
+        chosen=index,
         lattices=engine.lattices_from(prev),
         started=started,
     )
-    check_output("analysis", result)
-    _save_record(request, result)
-    return result

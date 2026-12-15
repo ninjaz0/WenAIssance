@@ -260,3 +260,76 @@ def test_api_roi_null_means_whole_image(api):
     )
     assert r.status_code == 200, r.text
     assert r.json()["roi"]["points"][2] == [500.0, 500.0]
+
+
+# ---------- 切不出花回的候选（真实图 met:67953 框选后回 500 的回归） ----------
+
+
+def test_fits_and_rotated_shape():
+    from app.vision.cell import fits, rotated_shape
+
+    assert rotated_shape((200, 300), 0.1) == (200, 300)
+    h, w = rotated_shape((200, 300), 90)
+    assert (h, w) == (300, 200)
+    ok = normalize(np.array([100.0, 0]), np.array([0.0, 80]))
+    assert fits((200, 300), ok)
+    too_wide = normalize(np.array([400.0, 0]), np.array([0.0, 80]))
+    assert not fits((200, 300), too_wide)
+    too_thin = normalize(np.array([5.0, 0]), np.array([0.0, 80]))
+    assert not fits((200, 300), too_thin)
+
+
+def _fake_search(lats):
+    from app.vision.lattice import Lattice
+
+    def search(gray, mask):
+        return [
+            Lattice(np.array(a, float), np.array(b, float), s) for a, b, s in lats
+        ], {}
+
+    return search
+
+
+def test_api_drops_unusable_candidates(api, images, monkeypatch):
+    from app.vision import analyze as engine
+
+    img, _, _ = images["rect"]
+    h, w = img.shape[:2]
+    monkeypatch.setattr(
+        engine,
+        "search",
+        _fake_search([((w * 3, 0), (0, 200), 0.6), ((280, 0), (0, 200), 0.5)]),
+    )
+    resp = api.post("/api/analyze", files={"file": ("x.png", _png(img), "image/png")})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert len(body["lattices"]) == 1
+    assert contract_errors("analysis", body) == []
+
+
+def test_api_all_candidates_unusable_means_no_lattice(api, images, monkeypatch):
+    from app.vision import analyze as engine
+
+    img, _, _ = images["rect"]
+    w = img.shape[1]
+    monkeypatch.setattr(engine, "search", _fake_search([((w * 3, 0), (0, 200), 0.6)]))
+    resp = api.post("/api/analyze", files={"file": ("x.png", _png(img), "image/png")})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["lattices"] == [] and body["cell"] is None
+    assert contract_errors("analysis", body) == []
+
+
+def test_api_choose_unusable_is_422(api, images, make_client):
+    img, _, _ = images["rect"]
+    first = api.post(
+        "/api/analyze", files={"file": ("x.png", _png(img), "image/png")}
+    ).json()
+    settings = api.app.state.settings
+    path = settings.var_dir / "analyses" / f"{first['id']}.json"
+    record = json.loads(path.read_text("utf-8"))
+    record["lattices"][1]["a"] = [img.shape[1] * 3.0, 0.0]
+    path.write_text(json.dumps(record), "utf-8")
+    resp = api.post(f"/api/analyze/{first['id']}/choose", json={"index": 1})
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "bad_lattice"

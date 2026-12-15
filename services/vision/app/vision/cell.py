@@ -120,6 +120,23 @@ def _median(stack: np.ndarray, valid: np.ndarray) -> np.ndarray:
     return med
 
 
+def rotated_shape(shape: tuple[int, int], angle_deg: float) -> tuple[int, int]:
+    """`rotate` 之后画布的 (高, 宽)。"""
+    h, w = shape[:2]
+    if abs(angle_deg) < 0.3:
+        return h, w
+    t = np.radians(angle_deg)
+    cos, sin = abs(np.cos(t)), abs(np.sin(t))
+    return int(w * sin + h * cos), int(h * sin + w * cos)
+
+
+def fits(shape: tuple[int, int], rc: RectCell) -> bool:
+    """矩形花回能不能在旋转后的工作图里切出来。"""
+    h, w = rotated_shape(shape, rc.angle_deg)
+    cw, ch = float(rc.u[0]), float(rc.v[1])
+    return 8 <= cw <= w and 8 <= ch <= h
+
+
 def stack_cell(
     img: np.ndarray, mask: np.ndarray, rc: RectCell, rounds: int = 2
 ) -> dict:

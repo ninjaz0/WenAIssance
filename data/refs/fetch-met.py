@@ -70,8 +70,15 @@ class RateLimiter:
         self.last = self.clock()
 
 
+def safe_url(url: str) -> str:
+    """Met 的部分图片地址含空格等字符，urllib 会直接报错，先按 URL 规则转义。"""
+    parts = urllib.parse.urlsplit(url)
+    path = urllib.parse.quote(parts.path, safe="/%:@!$&'()*+,;=-._~")
+    return urllib.parse.urlunsplit(parts._replace(path=path))
+
+
 def http_get(url: str) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    req = urllib.request.Request(safe_url(url), headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=60) as resp:
         return resp.read()
 

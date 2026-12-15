@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 from . import palette as palette_mod
-from .cell import normalize, rotate, stack_cell
+from .cell import fits, normalize, rotate, stack_cell
 from .lattice import Lattice, search
 
 ASSUMED_PX_PER_MM = 4.0
@@ -94,6 +94,8 @@ def run(
         lattices, _ = search(gray, mask)
         if not lattices or lattices[0].score < MIN_SCORE:
             lattices = []
+        # 切不出合理花回的候选（过窄、超出工作图）直接去掉，不交给用户切换
+        lattices = [lat for lat in lattices if fits((h, w), normalize(lat.a, lat.b))]
     ppm = px_per_mm or ASSUMED_PX_PER_MM
     if not px_per_mm:
         warnings.append("实物尺寸未知，花回按每毫米 4 像素估算")
