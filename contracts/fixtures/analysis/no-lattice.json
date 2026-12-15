@@ -1,0 +1,80 @@
+{
+  "version": "0.1",
+  "id": "an_selfie",
+  "image": {
+    "id": "img_selfie",
+    "width": 1400,
+    "height": 1050,
+    "scale": 0.5
+  },
+  "source": null,
+  "roi": {
+    "type": "quad",
+    "points": [[120, 80], [2900, 140], [2860, 2180], [90, 2120]]
+  },
+  "composition": "unknown",
+  "lattices": [],
+  "chosen": null,
+  "cell": null,
+  "symmetry": null,
+  "palette": [],
+  "motifs": [],
+  "px_per_mm": null,
+  "wenpu_draft": {
+    "version": "0.1",
+    "id": "wp_an_selfie",
+    "name": "未识别结构（解纹草稿）",
+    "unit": "mm",
+    "sources": [],
+    "palette": [
+      {
+        "id": "c1",
+        "hex": "#2B3A67"
+      },
+      {
+        "id": "c2",
+        "hex": "#C9A45C"
+      },
+      {
+        "id": "c3",
+        "hex": "#8C2F2F"
+      }
+    ],
+    "motifs": {
+      "cell": {
+        "kind": "raster",
+        "href": "/files/uploads/img_selfie.png",
+        "px": [1400, 1050]
+      }
+    },
+    "repeat": {
+      "w": 350,
+      "h": 262.5
+    },
+    "layers": [
+      {
+        "id": "main",
+        "type": "wallpaper",
+        "group": "p1",
+        "items": [
+          {
+            "motif": "cell",
+            "at": [0.5, 0.5],
+            "size": 350
+          }
+        ]
+      }
+    ],
+    "provenance": {
+      "parent": null,
+      "ops": [],
+      "ai": [],
+      "human": []
+    }
+  },
+  "warnings": [
+    "示例文件：手填的占位",
+    "没有找到重复结构，整张图作为一个位图母题"
+  ],
+  "timing_ms": 2400
+}
