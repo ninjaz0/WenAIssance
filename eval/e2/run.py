@@ -1,6 +1,6 @@
 """E2 精选图检查：逐张调用 `/api/analyze`，把前三个晶格候选叠在工作图上出图，供人工判断。
 
-用法（仓库根目录，先用 `data/refs/fetch-met.py --ids ...` 下好图）：
+用法（仓库根目录）。缺图时会提示补齐命令：
     uv run --project services/vision python eval/e2/run.py
     uv run --project services/vision python eval/e2/run.py --whole   # 忽略框选，全部用整图
 
@@ -104,6 +104,16 @@ def sheet(work: np.ndarray, analysis: dict, files: Path) -> np.ndarray:
     return np.hstack(row[:-1])
 
 
+def missing_images(curated: dict, manifest: dict[str, dict]) -> list[str]:
+    """精选图里清单没登记或本机缺图片的编号。"""
+    missing = []
+    for item in curated["images"]:
+        rec = manifest.get(item["id"])
+        if rec is None or not (ROOT / rec["image_file"]).exists():
+            missing.append(item["id"])
+    return missing
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--whole", action="store_true", help="忽略框选，用整图")
@@ -111,16 +121,21 @@ def main(argv=None) -> int:
 
     curated = json.loads((ROOT / "eval" / "e2" / "curated.json").read_text("utf-8"))
     manifest = load_manifest()
+    missing = missing_images(curated, manifest)
+    if missing:
+        ids = " ".join(m.split(":", 1)[1] for m in missing)
+        print(
+            f"本机缺 {len(missing)} 张精选图：{', '.join(missing)}。先在仓库根目录运行："
+        )
+        print(f"  uv run data/refs/fetch-met.py --ids {ids}")
+        return 1
     OUT.mkdir(parents=True, exist_ok=True)
     settings = Settings(var_dir=OUT / "service")
     client = TestClient(create_app(settings), raise_server_exceptions=False)
 
     results, rows = [], []
     for item in curated["images"]:
-        rec = manifest.get(item["id"])
-        if rec is None:
-            print(f"跳过 {item['id']}：清单里没有图，先运行 fetch-met.py --ids")
-            continue
+        rec = manifest[item["id"]]
         roi = None if args.whole else item.get("roi")
         data = (ROOT / rec["image_file"]).read_bytes()
         form = {"source": json.dumps(_source(rec), ensure_ascii=False)}

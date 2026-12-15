@@ -13,7 +13,9 @@
 规则（任务书 A 12/14）：
 - 只收公有领域（isPublicDomain 为真）的记录，许可记为 CC0。
 - 所有请求（接口和图片）合计每秒不超过 5 次，默认每秒 4 次留余量。
-- 清单追加写入 data/refs/manifest.jsonl，一行一条；已有编号自动跳过，可随时中断后重跑。
+- 清单追加写入 data/refs/manifest.jsonl，一行一条；已有编号不重复登记，可随时中断后重跑。
+- 清单进仓库、图片不进。换一台电脑时，已登记但本机缺图的记录按清单里的地址补下载
+  （指定 --ids 时只补这些编号），清单不会多出重复行。
 - 图片写到 var/refs/images/，不进仓库。
 """
 
@@ -186,19 +188,82 @@ def to_record(obj: dict, image_url: str, image_file: str | None) -> dict:
     }
 
 
-def load_done(manifest: Path) -> set[str]:
+def load_manifest(manifest: Path) -> list[dict]:
     if not manifest.exists():
-        return set()
+        return []
     with manifest.open(encoding="utf-8") as f:
-        return {json.loads(line)["id"] for line in f if line.strip()}
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def load_done(manifest: Path) -> set[str]:
+    return {rec["id"] for rec in load_manifest(manifest)}
+
+
+def image_name(rec: dict) -> str:
+    """清单记录对应的本地图片文件名。"""
+    if rec.get("image_file"):
+        return Path(rec["image_file"]).name
+    num = rec["id"].split(":", 1)[1]
+    size = "web-large" if "/web-large/" in (rec.get("image_url") or "") else "original"
+    return f"met-{num}-{size}.jpg"
+
+
+def restore_images(
+    records: list[dict], wanted: set[str] | None, fetcher: Fetcher, images: Path
+) -> tuple[int, int, bool]:
+    """清单已登记、本机缺图片的，按清单里的地址补下载。
+
+    `wanted` 为 None 时检查全部记录。返回 (补下数, 失败数, 清单是否需要回写)。
+    以前用 --no-images 登记、`image_file` 为空的记录，补下后填上路径。
+    """
+    restored = failed = 0
+    changed = False
+    for rec in records:
+        if wanted is not None and rec["id"] not in wanted:
+            continue
+        name = image_name(rec)
+        if (images / name).exists():
+            if not rec.get("image_file"):
+                rec["image_file"] = f"var/refs/images/{name}"
+                changed = True
+            continue
+        data = fetcher.fetch(rec["image_url"]) if rec.get("image_url") else None
+        if not data:
+            failed += 1
+            continue
+        images.mkdir(parents=True, exist_ok=True)
+        (images / name).write_bytes(data)
+        restored += 1
+        if not rec.get("image_file"):
+            rec["image_file"] = f"var/refs/images/{name}"
+            changed = True
+    return restored, failed, changed
+
+
+def write_manifest(manifest: Path, records: list[dict]) -> None:
+    """整份回写，先写临时文件再替换，中途出错不会留下半份清单。"""
+    tmp = manifest.with_suffix(".jsonl.tmp")
+    with tmp.open("w", encoding="utf-8", newline="\n") as out:
+        for rec in records:
+            out.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    tmp.replace(manifest)
 
 
 def run(
     args, fetcher: Fetcher, manifest: Path = MANIFEST, images: Path = IMAGES
 ) -> dict:
-    done = load_done(manifest)
+    records = load_manifest(manifest)
+    done = {rec["id"] for rec in records}
     manifest.parent.mkdir(parents=True, exist_ok=True)
-    stats = {"new": 0, "skipped": 0, "rejected": {}}
+    stats = {"new": 0, "skipped": 0, "restored": 0, "rejected": {}}
+    if not args.no_images:
+        wanted = {f"met:{i}" for i in args.ids} if args.ids else None
+        restored, failed, changed = restore_images(records, wanted, fetcher, images)
+        stats["restored"] = restored
+        if failed:
+            stats["rejected"]["补图失败"] = failed
+        if changed:
+            write_manifest(manifest, records)
     if args.limit <= 0:
         return stats
 
@@ -262,11 +327,12 @@ def main(argv=None) -> int:
     stats = run(args, Fetcher(RateLimiter(args.rate)))
     total = len(load_done(MANIFEST))
     print(
-        f"\n新收 {stats['new']} 条，跳过已有 {stats['skipped']} 条，清单共 {total} 条"
+        f"\n新收 {stats['new']} 条，跳过已有 {stats['skipped']} 条，"
+        f"补下本机缺失的图片 {stats['restored']} 张，清单共 {total} 条"
     )
     for reason, n in sorted(stats["rejected"].items(), key=lambda x: -x[1]):
         print(f"  未收：{reason} {n} 条")
-    return 0
+    return 1 if stats["rejected"].get("补图失败") else 0
 
 
 if __name__ == "__main__":
