@@ -28,6 +28,8 @@ console.log(result.wenpu, result.log.rounds);
 
 ## HTTP 适配器
 
+每次运行可新建一个 `AbortController`，通过 `createHttpLlm({ baseUrl, accessCode, signal: controller.signal })` 绑定该次运行的全部请求，调用 `controller.abort()` 后由调用方捕获 `runAgent` 传出的 `AbortError`。
+
 浏览器同源时用 `createHttpLlm({ accessCode })`，Node 调用方传入带协议的服务地址，例如 `createHttpLlm({ baseUrl: "http://127.0.0.1:8000", accessCode })`。只向 A 的 `POST /api/llm/chat` 发送请求，有访问码时加 `X-Access-Code`。请勿把模型供应商的密钥交给前端。
 
 请求携带模型位 `text`、消息数组和 `response_format: { type: "json_object" }`。服务需返回 `choices[0].message.content`，有实际模型名和用量时由 `model` 与 `usage` 透传。适配器也可单独发送模型位 `vision` 的文本请求。BASE 错误对象的 `error.code`、`error.message` 映射为 `LlmHttpError.code` 和 `.message`，`.status` 是 HTTP 状态。网关错误缺少标准对象时使用 `HTTP_状态码`，成功状态但响应结构错误时使用 `INVALID_RESPONSE`。网络异常原样抛出。
