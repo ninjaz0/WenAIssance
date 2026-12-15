@@ -6,6 +6,7 @@ import type { Op } from "@wenaissance/contracts";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { applyOps } from "../../../../../packages/wenpu/src/index";
+import * as store from "../../app/design-store";
 import {
   createDesign,
   exportDesign,
@@ -350,6 +351,116 @@ it("知识库不可用仍能修改当前副槽位，不覆盖主纹谱", async (
   await click("采用");
   expect(stored().wenpus.main).toEqual(original.wenpus.main);
   expect(stored().wenpus.border.palette[1].hex).toBe("#A33824");
+});
+
+it("border 在请求和待采用时都允许 main 改动，采用不会覆盖最新主纹", async () => {
+  const request = deferredResponse();
+  const { chat } = service(() => request.pending);
+  const original = await openChat("border");
+  await send();
+  const main = { ...original.wenpus.main, name: "新的主纹" };
+  await act(() => updateWenpu(original.id, "main", main));
+  expect(chat.mock.calls[0][0].signal?.aborted).toBe(false);
+  await act(() => request.resolve(response("border", [recolor])));
+  const latest = applyOps(main, [centered], { actor: "human" });
+  await act(() => updateWenpu(original.id, "main", latest));
+  expect(adopt().disabled).toBe(false);
+  await click("采用");
+  expect(stored().wenpus.main).toEqual(latest);
+  expect(stored().wenpus.border.palette[1].hex).toBe("#A33824");
+  expect(stored().steps).toHaveLength(1);
+});
+
+it("只改主纹名称也不会使待采用的 border 失效", async () => {
+  service(() => response("border", [recolor]));
+  const original = await openChat("border");
+  await send();
+  const main = { ...original.wenpus.main, name: "改名后的主纹" };
+  await act(() => updateWenpu(original.id, "main", main));
+  expect(screen.queryByText(/原稿已经变化/)).toBeNull();
+  await click("采用");
+  expect(stored().wenpus.main).toEqual(main);
+  expect(stored().wenpus.border.provenance.ai).toHaveLength(1);
+});
+
+it("设计改名并重新解析快照后，仍能采用 border 的候选", async () => {
+  service(() => response("border", [recolor]));
+  const original = await openChat("border");
+  await send();
+  // 存储尚无改名入口，模拟同一设计仅名称变化的新快照。
+  const read = store.useDesign;
+  const renamed = vi.spyOn(store, "useDesign").mockImplementation((id) => {
+    const design = read(id);
+    return design && { ...structuredClone(design), name: "改名后的设计" };
+  });
+  try {
+    await open(`${original.id}?slot=border`);
+    expect(screen.getByRole("heading", { name: "改名后的设计" })).toBeTruthy();
+    expect(adopt().disabled).toBe(false);
+    await click("采用");
+    expect(stored().wenpus.border.provenance.ai).toHaveLength(1);
+    expect(stored().wenpus.main).toEqual(original.wenpus.main);
+  } finally {
+    renamed.mockRestore();
+  }
+});
+
+it.each(["编辑 border", "切换槽位", "切换设计"])(
+  "%s 后在途的 border 请求不能写回",
+  async (action) => {
+    const request = deferredResponse();
+    const { chat } = service(() => request.pending);
+    const original = await openChat("border");
+    await send();
+    if (action === "编辑 border") {
+      const latest = { ...original.wenpus.border, name: "新裙边" };
+      await act(() => updateWenpu(original.id, "border", latest));
+      expect(screen.getByRole("alert").textContent).toContain("原稿已经变化");
+      expect(stored().wenpus.border).toEqual(latest);
+    } else if (action === "切换槽位") {
+      await change("纹谱槽位", "main");
+    } else {
+      await act(() => {
+        fireEvent.click(screen.getByRole("link", { name: "创纹工作台" }));
+      });
+    }
+    const latest = stored();
+    expect(chat.mock.calls[0][0].signal?.aborted).toBe(true);
+    await act(() => request.resolve(response("late", [recolor])));
+    expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+    expect(stored()).toEqual(latest);
+  },
+);
+
+it.each(["切换槽位", "切换设计"])(
+  "%s 后不能采用上一个槽位的候选",
+  async (action) => {
+    service(() => response("old", [recolor]));
+    const original = await openChat("border");
+    await send();
+    expect(adopt().disabled).toBe(false);
+    if (action === "切换槽位") await change("纹谱槽位", "main");
+    else
+      await act(() => {
+        fireEvent.click(screen.getByRole("link", { name: "创纹工作台" }));
+      });
+    expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+    expect(stored()).toEqual(original);
+  },
+);
+
+it("采用与同槽位外部编辑发生在同一批事件时，写入前重新读取最新原稿", async () => {
+  service(() => response("stale", [recolor]));
+  const original = await openChat("border");
+  await send();
+  const latest = { ...original.wenpus.border, name: "另一个组件刚保存的裙边" };
+  const button = adopt();
+  await act(() => {
+    updateWenpu(original.id, "border", latest);
+    fireEvent.click(button);
+  });
+  expect(stored().wenpus.border).toEqual(latest);
+  expect(stored().steps).toEqual(original.steps);
 });
 
 it("外部编辑使未采用的候选失效，不能覆盖其他组件刚写入的纹谱", async () => {

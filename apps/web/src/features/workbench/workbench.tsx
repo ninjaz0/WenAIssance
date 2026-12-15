@@ -1,8 +1,8 @@
 import type { Design, Wenpu } from "@wenaissance/contracts";
 import { Button, Panel, Select, Tabs } from "@wenaissance/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { createDesign, useDesign } from "../../app/design-store";
+import { createDesign, exportDesign, useDesign } from "../../app/design-store";
 import { Candidate, Chat } from "./chat";
 import {
   type Command,
@@ -15,7 +15,7 @@ import { Genes } from "./genes";
 import { Icon } from "./icon";
 import { Inspector, Layers, Palette, TextView } from "./panels";
 import { Preview } from "./preview";
-import { useChat } from "./use-chat";
+import { matchesBase, useChat } from "./use-chat";
 import { useImages } from "./use-images";
 
 function Editor({
@@ -36,7 +36,7 @@ function Editor({
   const [error, setError] = useState("");
   const [leaving, setLeaving] = useState(false);
   const [panel, setPanel] = useState<"genes" | "chat">("genes");
-  const chat = useChat(current);
+  const chat = useChat(design, slot);
   const { candidate, locked } = chat;
   const w = candidate && !candidate.original ? candidate.next : current;
   const layer =
@@ -53,7 +53,6 @@ function Editor({
       : undefined;
   const originalImages = useImages(current, attachments);
   const candidateImages = useImages(candidate?.next, attachments, true);
-  const adopted = useRef<Wenpu | null>(null);
   function select(id: string, n = 0) {
     setSelected(id);
     setItem(n);
@@ -81,17 +80,13 @@ function Editor({
   }
   function adopt() {
     const model = candidate?.log.rounds.at(-1)?.model;
-    if (
-      !candidate ||
-      !model ||
-      !candidateImages.ready ||
-      adopted.current === candidate.next
-    )
-      return;
+    if (leaving || !candidate || !model || !candidateImages.ready) return;
     const chars = Array.from(candidate.instruction.replace(/\s+/g, " "));
     const summary =
       chars.length > 40 ? `${chars.slice(0, 40).join("")}…` : chars.join("");
     try {
+      // 同一批事件内存储可能已更新，界面还来不及重绘。也能防止重复采用。
+      if (!matchesBase(candidate.base, exportDesign(design.id), slot)) return;
       setHistory(
         recordEdit(design.id, slot, current, history, candidate.next, {
           actor: "ai",
@@ -101,7 +96,6 @@ function Editor({
           note: null,
         }),
       );
-      adopted.current = candidate.next;
       chat.decide("adopted");
       setFocus(undefined);
       setError("");

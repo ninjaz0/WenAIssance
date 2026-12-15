@@ -1,9 +1,10 @@
 import {
+  type Design,
   type KbEntry,
   validateKbEntry,
   type Wenpu,
 } from "@wenaissance/contracts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   type AgentInput,
   type AgentLog,
@@ -16,14 +17,15 @@ import { diff } from "../../../../../packages/wenpu/src/index";
 const baseUrl = import.meta.env.VITE_API_BASE ?? "";
 type Request = { instruction: string; accessCode: string; scripted: boolean };
 type Message = { instruction: string; missingKb: boolean };
+type Base = { designId: string; slot: string; wenpu: Wenpu };
 type Reply = Message &
   (
-    | { phase: "running"; base: Wenpu; round: number }
+    | { phase: "running"; base: Base; round: number }
     | { phase: "error"; message: string; needsCode: boolean }
     | { phase: "cancelled" }
     | {
         phase: "candidate";
-        base: Wenpu;
+        base: Base;
         next: Wenpu;
         log: AgentLog;
         changes: ReturnType<typeof diff>;
@@ -67,11 +69,25 @@ function failure(error: unknown) {
   };
 }
 
-export function useChat(w: Wenpu) {
+// 存储每次保存都会重新解析整份设计。只有槽位引用变化时才比较完整纹谱，含名称和溯源。
+export function matchesBase(base: Base, design: Design, slot: string) {
+  if (base.designId !== design.id || base.slot !== slot) return false;
+  const current = design.wenpus[slot];
+  return (
+    base.wenpu === current ||
+    JSON.stringify(base.wenpu) === JSON.stringify(current)
+  );
+}
+
+export function useChat(design: Design, slot: string) {
+  const w = design.wenpus[slot];
   const [reply, setReply] = useState<Reply>();
   const active = useRef<AbortController | null>(null);
   const base = reply && "base" in reply ? reply.base : undefined;
-  const stale = !!base && base !== w;
+  const stale = useMemo(
+    () => !!base && !matchesBase(base, design, slot),
+    [base, design, slot],
+  );
   useEffect(
     () => () => {
       active.current?.abort();
@@ -103,8 +119,9 @@ export function useChat(w: Wenpu) {
     active.current = controller;
     const { signal } = controller;
     const message: Message = { instruction, missingKb: false };
+    const base = { designId: design.id, slot, wenpu: w };
     let round = 0;
-    setReply({ ...message, phase: "running", base: w, round });
+    setReply({ ...message, phase: "running", base, round });
     try {
       const kb = await knowledge(signal);
       signal.throwIfAborted();
@@ -119,7 +136,7 @@ export function useChat(w: Wenpu) {
         kb: kb ?? [],
         llm(request) {
           signal.throwIfAborted();
-          setReply({ ...message, phase: "running", base: w, round: ++round });
+          setReply({ ...message, phase: "running", base, round: ++round });
           return model(request);
         },
       });
@@ -131,7 +148,7 @@ export function useChat(w: Wenpu) {
         setReply({
           ...message,
           phase: "candidate",
-          base: w,
+          base,
           next: result.wenpu,
           log,
           original: false,
