@@ -19,6 +19,7 @@ export async function runAgent({
   kb = [],
   llm,
   maxRounds = 4,
+  onRound,
 }: AgentInput): Promise<AgentResult> {
   if (!Number.isSafeInteger(maxRounds) || maxRounds < 1) {
     throw new RangeError("maxRounds 必须为正整数");
@@ -84,6 +85,7 @@ export async function runAgent({
       }
     } finally {
       round.elapsedMs = performance.now() - start;
+      onRound?.(structuredClone(round));
     }
   }
 

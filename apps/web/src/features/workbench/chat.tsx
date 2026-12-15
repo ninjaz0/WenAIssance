@@ -139,6 +139,12 @@ function rollback(log: Extract<AgentLog, { status: "rolled_back" }>) {
 }
 
 function Answer({ reply }: { reply: NonNullable<ChatSession["reply"]> }) {
+  const rounds =
+    "log" in reply
+      ? reply.log.rounds
+      : reply.phase === "error"
+        ? reply.rounds
+        : undefined;
   return (
     <>
       <p className="wb-request">{reply.instruction}</p>
@@ -146,17 +152,19 @@ function Answer({ reply }: { reply: NonNullable<ChatSession["reply"]> }) {
         {reply.phase === "running" &&
           (reply.round ? `正在生成第 ${reply.round} 轮…` : "正在读取知识库…")}
         {reply.phase === "cancelled" && "已取消"}
-        {"log" in reply && (
+        {!!rounds?.length && (
           <>
             <span className="wb-ai">AI</span>
-            {reply.phase === "rolled_back"
-              ? "已回滚"
-              : reply.phase === "adopted"
-                ? "已采用"
-                : reply.phase === "discarded"
-                  ? "已放弃"
-                  : "通过 · 等待采用"}
-            <span className="wb-muted">共 {reply.log.rounds.length} 轮</span>
+            {reply.phase === "error"
+              ? "请求中断"
+              : reply.phase === "rolled_back"
+                ? "已回滚"
+                : reply.phase === "adopted"
+                  ? "已采用"
+                  : reply.phase === "discarded"
+                    ? "已放弃"
+                    : "通过 · 等待采用"}
+            <span className="wb-muted">共 {rounds.length} 轮</span>
           </>
         )}
       </div>
@@ -164,25 +172,18 @@ function Answer({ reply }: { reply: NonNullable<ChatSession["reply"]> }) {
       {reply.missingKb && (
         <p className="wb-kb-note">知识库不可用，K 类规则仅按空库检查</p>
       )}
-      {"log" in reply && (
-        <>
-          {reply.log.status === "rolled_back" && (
-            <p className="wb-round-error">{rollback(reply.log)}</p>
-          )}
-          {reply.log.rounds.map((round, index) => (
-            <Round
-              // biome-ignore lint/suspicious/noArrayIndexKey: 第几轮就是固定日志的标识。
-              key={index}
-              round={round}
-              number={index + 1}
-              expanded={
-                reply.log.rounds.length <= 2 ||
-                index === reply.log.rounds.length - 1
-              }
-            />
-          ))}
-        </>
+      {"log" in reply && reply.log.status === "rolled_back" && (
+        <p className="wb-round-error">{rollback(reply.log)}</p>
       )}
+      {rounds?.map((round, index) => (
+        <Round
+          // biome-ignore lint/suspicious/noArrayIndexKey: 第几轮就是固定日志的标识。
+          key={index}
+          round={round}
+          number={index + 1}
+          expanded={rounds.length <= 2 || index === rounds.length - 1}
+        />
+      ))}
     </>
   );
 }

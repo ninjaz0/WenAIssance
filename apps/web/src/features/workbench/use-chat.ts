@@ -10,6 +10,7 @@ import {
   type AgentLog,
   createHttpLlm,
   LlmHttpError,
+  type RoundLog,
   runAgent,
 } from "../../../../../packages/agent/src/index";
 import { diff } from "../../../../../packages/wenpu/src/index";
@@ -21,7 +22,12 @@ type Base = { designId: string; slot: string; wenpu: Wenpu };
 type Reply = Message &
   (
     | { phase: "running"; base: Base; round: number }
-    | { phase: "error"; message: string; needsCode: boolean }
+    | {
+        phase: "error";
+        message: string;
+        needsCode: boolean;
+        rounds?: RoundLog[];
+      }
     | { phase: "cancelled" }
     | {
         phase: "candidate";
@@ -120,8 +126,8 @@ export function useChat(design: Design, slot: string) {
     const { signal } = controller;
     const message: Message = { instruction, missingKb: false };
     const base = { designId: design.id, slot, wenpu: w };
-    let round = 0;
-    setReply({ ...message, phase: "running", base, round });
+    const completed: RoundLog[] = [];
+    setReply({ ...message, phase: "running", base, round: 0 });
     try {
       const kb = await knowledge(signal);
       signal.throwIfAborted();
@@ -134,9 +140,18 @@ export function useChat(design: Design, slot: string) {
         wenpu: w,
         instruction,
         kb: kb ?? [],
+        onRound(round) {
+          if (active.current === controller && !signal.aborted)
+            completed.push(round);
+        },
         llm(request) {
           signal.throwIfAborted();
-          setReply({ ...message, phase: "running", base, round: ++round });
+          setReply({
+            ...message,
+            phase: "running",
+            base,
+            round: completed.length + 1,
+          });
           return model(request);
         },
       });
@@ -164,7 +179,13 @@ export function useChat(design: Design, slot: string) {
         (error instanceof Error && error.name === "AbortError")
       )
         setReply({ ...message, phase: "cancelled" });
-      else setReply({ ...message, phase: "error", ...failure(error) });
+      else
+        setReply({
+          ...message,
+          phase: "error",
+          rounds: completed,
+          ...failure(error),
+        });
     } finally {
       if (active.current === controller) active.current = null;
     }

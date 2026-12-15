@@ -488,3 +488,54 @@ it("开发开关只访问知识库，两轮脚本回复由真实检查器触发�
   expect(chat).not.toHaveBeenCalled();
   expect(stored()).toEqual(original);
 });
+
+it.each([429, 503])(
+  "次轮 %i 与首轮模型、操作及 S001 同时显示，不写入设计",
+  async (status) => {
+    const { chat } = service(() =>
+      Response.json(
+        {
+          error: {
+            code: status === 429 ? "budget_exhausted" : "unavailable",
+            message: "测试服务错误",
+          },
+        },
+        { status },
+      ),
+    );
+    chat.mockImplementationOnce(() => response("first-invalid", invalid));
+    const original = await openChat();
+    await send();
+    expect(chat).toHaveBeenCalledTimes(2);
+    expect(String(chat.mock.calls[1][0].body)).toContain("S001");
+    const panel = conversation();
+    expect(panel.getByRole("alert").textContent).toContain(
+      status === 429 ? "额度已用完" : "模型服务暂不可用",
+    );
+    expect(stored()).toEqual(original);
+    expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+    expect(panel.getByText("第 1 轮")).toBeTruthy();
+    expect(panel.getByText("first-invalid")).toBeTruthy();
+    expect(panel.getByText("S001")).toBeTruthy();
+    expect(panel.getByText("图层「main」改用 pg 群")).toBeTruthy();
+    expect(panel.getByText("图层「main」开启带心")).toBeTruthy();
+    expect(panel.queryByText("通过 · 等待采用")).toBeNull();
+  },
+);
+
+it("取消后重发，旧请求的迟到回复和历史都不会混入新对话", async () => {
+  const old = deferredResponse();
+  const { chat } = service(() => response("new", [recolor]));
+  chat
+    .mockImplementationOnce(() => response("old", invalid))
+    .mockImplementationOnce(() => old.pending);
+  const original = await openChat();
+  await send();
+  await click("取消");
+  await click("发送");
+  await act(() => old.resolve(response("late", invalid)));
+  expect(chat).toHaveBeenCalledTimes(3);
+  expect(conversation().getByText("new")).toBeTruthy();
+  expect(conversation().queryByText(/^(old|late|S001)$/)).toBeNull();
+  expect(stored()).toEqual(original);
+});

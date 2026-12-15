@@ -275,3 +275,34 @@ it("遵守自定义轮数，解析失败也回滚，不伪造规则号", async (
   ).rejects.toThrow("正整数");
   expect(llm).toHaveBeenCalledTimes(1);
 });
+
+it("服务中断前已逐轮回传独立的操作和诊断快照，保留原异常", async () => {
+  const invalid: Op[] = [
+    { op: "set_group", layer: "main", group: "pg" },
+    { op: "set_centered", layer: "main", centered: true },
+  ];
+  const unavailable = new Error("503");
+  const onRound = vi.fn();
+  const llm = scripted()
+    .mockResolvedValueOnce({
+      model: "first",
+      choices: [{ message: { content: JSON.stringify({ ops: invalid }) } }],
+    })
+    .mockRejectedValueOnce(unavailable);
+  await expect(runAgent({ wenpu, instruction, llm, onRound })).rejects.toBe(
+    unavailable,
+  );
+  expect(onRound).toHaveBeenCalledTimes(1);
+  expect(onRound.mock.invocationCallOrder[0]).toBeLessThan(
+    llm.mock.invocationCallOrder[1],
+  );
+  expect(onRound.mock.calls[0][0]).toMatchObject({
+    ops: invalid,
+    model: "first",
+    diagnostics: expect.arrayContaining([
+      expect.objectContaining({ rule: "S001" }),
+    ]),
+    elapsedMs: expect.any(Number),
+  });
+  expect(wenpu.provenance.ai).toEqual([]);
+});
