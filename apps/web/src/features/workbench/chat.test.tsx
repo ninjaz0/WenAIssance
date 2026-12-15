@@ -539,3 +539,25 @@ it("取消后重发，旧请求的迟到回复和历史都不会混入新对话"
   expect(conversation().queryByText(/^(old|late|S001)$/)).toBeNull();
   expect(stored()).toEqual(original);
 });
+
+it("示例另存时只复制仍在当前纹谱里的 AI 步骤，保留指令摘要、模型和采用时间", async () => {
+  service(() => response("copy", [recolor]));
+  await open("demo");
+  await act(() => {
+    fireEvent.click(screen.getByRole("tab", { name: "AI 对话" }));
+  });
+  await send();
+  await click("采用");
+  const adopted = exportDesign("demo");
+  await send();
+  await click("采用");
+  await click("撤销");
+  await click("存为新设计");
+  expect(stored().wenpus.main).toEqual(adopted.wenpus.main);
+  expect(stored().steps).toEqual([adopted.steps.at(-1)]);
+  expect(stored().steps[0]).toMatchObject({
+    actor: "ai",
+    model: "copy",
+    action: `对话改纹谱：${instruction}`,
+  });
+});

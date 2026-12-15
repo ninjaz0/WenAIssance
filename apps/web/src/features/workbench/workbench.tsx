@@ -18,6 +18,11 @@ import { Preview } from "./preview";
 import { matchesBase, useChat } from "./use-chat";
 import { useImages } from "./use-images";
 
+// 步骤时间是采用时间，纹谱溯源时间是生成时间。另存时通过备注关联两者。
+function candidateNote(slot: string, generated: string) {
+  return `槽位 ${slot} · 候选生成于 ${generated}`;
+}
+
 function Editor({
   design,
   w: current,
@@ -79,8 +84,8 @@ function Editor({
     }
   }
   function adopt() {
-    const model = candidate?.log.rounds.at(-1)?.model;
-    if (leaving || !candidate || !model || !candidateImages.ready) return;
+    const ai = candidate?.next.provenance.ai.at(-1);
+    if (leaving || !candidate || !ai?.at || !candidateImages.ready) return;
     const chars = Array.from(candidate.instruction.replace(/\s+/g, " "));
     const summary =
       chars.length > 40 ? `${chars.slice(0, 40).join("")}…` : chars.join("");
@@ -91,9 +96,9 @@ function Editor({
         recordEdit(design.id, slot, current, history, candidate.next, {
           actor: "ai",
           at: new Date().toISOString(),
-          model,
+          model: ai.model,
           action: `对话改纹谱：${summary}`,
-          note: null,
+          note: candidateNote(slot, ai.at),
         }),
       );
       chat.decide("adopted");
@@ -105,7 +110,21 @@ function Editor({
   }
   function save() {
     try {
-      const copy = createDesign({ main: current, source: design.source });
+      const steps = design.steps.filter(
+        (step) =>
+          step.actor === "ai" &&
+          current.provenance.ai.some(
+            (ai) =>
+              ai.at &&
+              ai.model === step.model &&
+              step.note === candidateNote(slot, ai.at),
+          ),
+      );
+      const copy = createDesign({
+        main: current,
+        source: design.source,
+        steps,
+      });
       // 路由切换期间地址栏可能已更新，但控件仍属于旧的示例副本。
       setLeaving(true);
       navigate(`/workbench/${copy.id}`);
