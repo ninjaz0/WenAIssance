@@ -13,7 +13,7 @@
     },
     "template": {
       "type": "string",
-      "pattern": "^(scarf|mamian|garmentcode:.+)$"
+      "pattern": "^(scarf|mamian|garmentcode:.+)$(?!\\n)"
     },
     "params": {
       "type": "object"
@@ -88,7 +88,7 @@
                 "properties": {
                   "rule": {
                     "type": "string",
-                    "pattern": "^G[0-9]{3}$"
+                    "pattern": "^G[0-9]{3}$(?!\\n)"
                   }
                 }
               }

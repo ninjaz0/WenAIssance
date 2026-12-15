@@ -47,6 +47,15 @@ def test_endpoints():
         assert client.get(
             qr, params={"origin": "http://127.0.0.1:5174"}
         ).content.startswith(b"\x89PNG")
+        # Python 的 $ 也匹配末尾换行之前，草案用 $(?!\n) 收紧；AI 步骤的模型名不能全是空白。
+        for bad in (
+            {**data, "created": data["created"] + "\n"},
+            {**data, "steps": [{**data["steps"][0], "actor": "ai", "model": " "}]},
+        ):
+            assert (
+                client.post("/api/designs", json=bad, headers=headers).status_code
+                == 422
+            )
         data["outfit"]["patterns"]["main"] = "missing"
         assert (
             client.post("/api/designs", json=data, headers=headers).status_code == 422

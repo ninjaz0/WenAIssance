@@ -9,7 +9,7 @@
     },
     "id": {
       "type": "string",
-      "pattern": "^ds_[A-Za-z0-9_-]+$"
+      "pattern": "^ds_[A-Za-z0-9_-]+$(?!\\n)"
     },
     "name": {
       "type": "string",
@@ -18,13 +18,13 @@
     "created": {
       "type": "string",
       "format": "date-time",
-      "pattern": "Z$",
+      "pattern": "Z$(?!\\n)",
       "description": "UTC 时间，以 Z 结尾。"
     },
     "updated": {
       "type": "string",
       "format": "date-time",
-      "pattern": "Z$",
+      "pattern": "Z$(?!\\n)",
       "description": "UTC 时间，以 Z 结尾。"
     },
     "source": {
@@ -101,7 +101,7 @@
           "at": {
             "type": "string",
             "format": "date-time",
-            "pattern": "Z$",
+            "pattern": "Z$(?!\\n)",
             "description": "UTC 时间，以 Z 结尾。"
           },
           "actor": {
@@ -146,7 +146,7 @@
               "properties": {
                 "model": {
                   "type": "string",
-                  "minLength": 1
+                  "pattern": "\\S"
                 }
               }
             }
