@@ -1,5 +1,23 @@
 # 着纹、设计卡与本机分享
 
+## 快速启动
+
+macOS 用户可在 Finder 中双击 [quick-start.command](../quick-start.command)，浏览器将自动打开着纹工作台。项目位于 `~/Projects/WenAIssance` 时，启动文件也可以放在桌面等其他位置。保持终端窗口开启，按 Ctrl+C 停止。启动器优先使用本机 `var/quick-start/bin` 中的工具，该目录不会提交到 Git。
+
+安装 Node.js 24、pnpm 和 uv。首次克隆先运行 `pnpm setup`，之后在项目根目录执行：
+
+```text
+node deploy/quick-start.mjs
+```
+
+脚本每次重新构建前端，启动本机预览服务，默认打开 http://127.0.0.1:8182/garment/demo 。首次运行时 uv 可能需要联网下载依赖。保持终端开启，按 Ctrl+C 停止。端口占用时可运行 `node deploy/quick-start.mjs 8183`，追加 `--no-open` 可关闭自动打开浏览器。设计保存到 `var/designs.sqlite3`。此模式只提供本机着纹、设计卡及分享预览，修改源码后需重新启动。
+
+## 预览操作
+
+在款式栏选择马面裙、百褶裙、方巾或长披肩，更换款式会保留配色和纹样。拖动旋转，使用滚轮或加减按钮缩放。放大后点击「平移」再拖动，或按住 Shift 拖动。双击布面可恢复默认视角。裙装可调整开合及摆动。分区、尺寸和位置在右侧面板，窄屏下移到预览下方。
+
+百褶裙与长披肩采用自建固定尺寸的数字模板。织物光泽与纱线仅用于 3D 展示，印花文件保留平面纹样。设计卡中方巾展示平面排布，其余款式使用默认视角。
+
 ## 启动与验证
 
 在仓库根目录操作。先执行 `pnpm setup`。如果 B 的引擎还未合入，先执行 `node scripts/e2e-engine.mjs`，再启动 `pnpm dev`。若尚无 A 的视觉服务，在另一个终端运行 `uv run scripts/e2e-preview.py --serve`。它仅监听 127.0.0.1:8000，前端通过 Vite 代理访问。需要访问码时在启动服务的终端设置 ACCESS_CODE 环境变量，独立测试服务不会读取 .env。视觉服务已挂载两个路由后不要同时启动预览 API。
@@ -14,11 +32,11 @@
 |---|---|
 | `pnpm check` | 代码质量、类型、几何、契约与快照往返 |
 | `uv run scripts/e2e-preview.py` | 临时数据库的保存、回读、无效输入和知识库检查 |
-| `node scripts/e2e-garment.mjs http://127.0.0.1:5174` | 将端口改为本地前端端口。需 Node 能加载 Playwright 和已安装的 Edge，可用 E2E_BROWSER 指定通道。向预览库写入两份示例，引擎可用时另写一份方菱位图，比较桌面和窄屏分享画布，并检查下载的实际文件 |
+| `node scripts/e2e-garment.mjs http://127.0.0.1:5174` | 将端口改为本地前端端口。需 Node 能加载 Playwright 和已安装的 Edge，可用 E2E_BROWSER 指定通道。向预览库写入四份示例，引擎可用时另写一份方菱位图，比较桌面和窄屏分享画布，并检查下载的实际文件 |
 | `node scripts/e2e-metadata.mjs 文件.png 文件.svg` | 单独检查导出元数据 |
 | `node data/kb/check.mjs` | 校验知识库草稿并统计核验进度 |
 
-离线构建与 Compose 配置见[本机演示](../deploy/README.md)。浏览器测试拦截非本机 HTTP 请求，检查两套服装、全屏和撤销、调整后的分享回显、二维码图像及三种文件下载。
+离线构建与 Compose 配置见[本机演示](../deploy/README.md)。浏览器测试拦截非本机 HTTP 请求，检查四种款式、全屏和撤销、调整后的分享回显、二维码图像及三种文件下载。
 
 ## 纹谱衔接
 

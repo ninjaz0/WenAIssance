@@ -1,3 +1,4 @@
+import type { Style } from "../../../../../packages/garment/src/styles";
 import { useMemo, useState, useEffect } from "react";
 import samples from "../../../../../data/garments/tiles.json";
 import { palettes } from "../../../../../packages/garment/src/palettes";
@@ -13,7 +14,7 @@ export { palettes, samples };
 
 export function useFabric(
   params: Skirt,
-  scarf: boolean,
+  style: Style,
   color: number,
   repeat: number,
   map: Mapping = matching,
@@ -21,8 +22,8 @@ export function useFabric(
   tiles: TileSet = samples[color],
 ) {
   const sheet = useMemo(
-    () => layout(params, scarf, palettes[color], repeat, tiles, map, placement),
-    [params, scarf, color, repeat, map, placement, tiles],
+    () => layout(params, style, palettes[color], repeat, tiles, map, placement),
+    [params, style, color, repeat, map, placement, tiles],
   );
   const [render, setRender] = useState<{
     sheet: typeof sheet;

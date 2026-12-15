@@ -1,0 +1,7 @@
+{
+  "id": "shawl",
+  "unit": "mm",
+  "defaults": { "width": 560, "length": 1800, "border": 70 },
+  "slots": { "ends": "main", "ground": "ground", "border": "border" },
+  "note": "自建长披肩数字试样，两端对称排花。"
+}

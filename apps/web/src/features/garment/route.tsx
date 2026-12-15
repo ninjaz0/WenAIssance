@@ -1,3 +1,8 @@
+import {
+  styles,
+  styleIds,
+  type Style,
+} from "../../../../../packages/garment/src/styles";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
 import { useParams } from "react-router";
 import {
@@ -64,12 +69,12 @@ function Slider({
 function Sheet({
   cloth,
   params,
-  scarf,
+  style,
   guides,
 }: {
   cloth: HTMLCanvasElement;
   params: Skirt;
-  scarf: boolean;
+  style: Style;
   guides: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -77,7 +82,7 @@ function Sheet({
     const ctx = ref.current?.getContext("2d");
     if (!ctx) return;
     ctx.drawImage(cloth, 0, 0);
-    if (guides && !scarf) {
+    if (guides && style === "mamian") {
       ctx.setLineDash([9, 6]);
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 1.8;
@@ -88,13 +93,13 @@ function Sheet({
         ctx.stroke();
       }
     }
-  }, [params, cloth, scarf, guides]);
+  }, [params, cloth, style, guides]);
   return (
     <figure className="g-sheet">
       <canvas ref={ref} width={cloth.width} height={cloth.height} />
       <figcaption>
         {cloth.width / 2} × {cloth.height / 2} mm　
-        {scarf ? "中心 · 地 · 边饰 · 角隅" : "裙门 · 侧褶 · 后裙门 · 侧褶"}
+        {styles[style].zones}
       </figcaption>
     </figure>
   );
@@ -102,11 +107,27 @@ function Sheet({
 const initial = {
   collection: undefined as Collection | undefined,
   params: skirt,
-  scarf: false,
+  style: "mamian" as Style,
   color: 0,
   repeat: 80,
   map: matching,
   placement: aligned,
+};
+const outlines: Record<Style, string> = {
+  mamian:
+    "M20 5H40L51 50Q30 56 9 50Z M19 10H41 M12 40Q30 45 48 40 M11 45Q30 51 49 45 M24 10L21 52M36 10L39 52 M22 10L15 51M38 10L45 51",
+  pleated:
+    "M19 6H41L54 46Q30 56 6 46Z M18 11H42 M22 11L12 48 M26 11L21 50 M30 11V51 M34 11L39 50 M38 11L48 48 M8 41Q30 50 52 41",
+  scarf:
+    "M8 7H52V51H8Z M13 12H47V46H13Z M30 16L43 29L30 42L17 29Z M30 21L38 29L30 37L22 29Z",
+  shawl:
+    "M30 7C10 7 18 21 8 47L23 51L27 21Q30 13 33 21L37 51L52 47C42 21 50 7 30 7Z M10 41L24 45 M50 41L36 45 M16 49Q24 28 21 21 M44 49Q36 28 39 21",
+};
+const initialAngle = {
+  mamian: -0.48,
+  pleated: -0.22,
+  scarf: -0.2,
+  shawl: -0.14,
 };
 function Studio() {
   const { designId } = useParams();
@@ -114,7 +135,9 @@ function Studio() {
   const [card, setCard] = useState(false);
   const [history, setHistory] = useState([initial]);
   const current = history[history.length - 1];
-  const { params, scarf, color, repeat, map, placement, collection } = current;
+  const { params, style, color, repeat, map, placement, collection } = current;
+  const mamian = style === "mamian";
+  const pleats = mamian || style === "pleated";
   const [failure, setFailure] = useState("");
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
@@ -193,10 +216,17 @@ function Studio() {
   const [play, setPlay] = useState<number | false>(false);
   const [angle, setAngle] = useState(-0.48);
   const [zoom, setZoom] = useState(100);
+  const [move, setMove] = useState(false);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const limit = Math.max(0, (zoom - 100) / 100);
+  const pan = {
+    x: Math.max(-limit, Math.min(limit, offset.x)),
+    y: Math.max(-limit, Math.min(limit, offset.y)),
+  };
   const [tilt, setTilt] = useState(0.18);
   const { sheet, cloth, error } = useFabric(
     params,
-    scarf,
+    style,
     color,
     repeat,
     map,
@@ -211,6 +241,7 @@ function Studio() {
   };
   const [exportError, setExportError] = useState(false);
   const [failed, setFailed] = useState(false);
+  const frameRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const scene = useRef<ReturnType<typeof preview>>(null);
@@ -223,18 +254,18 @@ function Studio() {
     function zoomWheel(e: WheelEvent) {
       if (e.ctrlKey || e.metaKey) return;
       e.preventDefault();
-      setZoom((n) => Math.max(60, Math.min(180, n - Math.sign(e.deltaY) * 5)));
+      setZoom((n) => Math.max(60, Math.min(260, n - Math.sign(e.deltaY) * 5)));
     }
     canvas.addEventListener("wheel", zoomWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", zoomWheel);
   }, [two]);
   const dims = dimensions(params);
-  const issues = checkSkirt(params);
+  const issues = mamian ? checkSkirt(params) : [];
 
   useEffect(() => {
     if (!ref.current || !cloth || two) return;
     try {
-      scene.current = preview(ref.current, cloth);
+      scene.current = preview(ref.current, cloth, frameRef.current);
       if (!scene.current) setFailed(true);
     } catch (error) {
       console.warn(error);
@@ -252,14 +283,16 @@ function Studio() {
       angle,
       zoom / 100,
       tilt,
-      scarf,
+      style,
       phase.current,
+      pan,
     );
   });
   useEffect(() => {
     if (two || !ref.current) return;
     const observer = new ResizeObserver(() => redraw());
     observer.observe(ref.current);
+    if (frameRef.current) observer.observe(frameRef.current);
     return () => observer.disconnect();
   }, [two]);
   useEffect(() => {
@@ -270,12 +303,13 @@ function Studio() {
         angle,
         zoom / 100,
         tilt,
-        scarf,
+        style,
         phase.current,
+        { x: pan.x, y: pan.y },
       );
-  }, [cloth, two, params, angle, open, zoom, tilt, scarf]);
+  }, [cloth, two, params, angle, open, zoom, tilt, style, pan.x, pan.y]);
   useEffect(() => {
-    if (!swing || scarf || two) {
+    if (!swing || !pleats || two) {
       phase.current = null;
       redraw();
       return;
@@ -288,9 +322,9 @@ function Studio() {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [two, swing, scarf]);
+  }, [two, swing, pleats]);
   useEffect(() => {
-    if (play === false || two) return;
+    if (play === false || two || !pleats) return;
     let frame = 0;
     const start = performance.now(),
       phase = Math.acos(1 - play / 50);
@@ -300,21 +334,26 @@ function Studio() {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [play, two]);
+  }, [play, two, pleats]);
+  function centerView() {
+    setOffset({ x: 0, y: 0 });
+    setMove(false);
+    setZoom(100);
+  }
   function camera(a: number) {
     setAngle(a);
     setTilt(0.18);
-    setZoom(100);
+    centerView();
   }
   function reset() {
     request.current++;
     setBusy(false);
     setFailure("");
-    edit({ ...initial, scarf });
+    edit({ ...initial, style });
     setSwing(false);
     setPlay(false);
     setOpen(74);
-    camera(-0.48);
+    camera(initialAngle[style]);
     setGuides(true);
   }
   function adjust(key: keyof Skirt, value: number) {
@@ -325,7 +364,7 @@ function Studio() {
     <div className="garment">
       <div className="g-head">
         <h1>着纹</h1>
-        <span>AI 辅助设计 · 示意纹样</span>
+        <span>AI 辅助设计 · 数字试样</span>
         <button
           className="g-undo"
           type="button"
@@ -342,7 +381,7 @@ function Studio() {
         </button>
         <button
           type="button"
-          disabled={busy || !cloth || (!scarf && issues.length > 0)}
+          disabled={busy || !cloth || issues.length > 0}
           onClick={() => {
             setPlay(false);
             setCard(true);
@@ -369,7 +408,7 @@ function Studio() {
             mapping={map}
             params={params}
             color={color}
-            scarf={scarf}
+            style={style}
             repeat={repeat}
             open={open}
           />
@@ -378,7 +417,7 @@ function Studio() {
           <Share
             sample={{
               params,
-              scarf,
+              style,
               open,
               color,
               repeat,
@@ -401,43 +440,48 @@ function Studio() {
           lastGesture.current = null;
         }}
       >
-        <aside>
-          <h2>服装模板</h2>
+        <aside className="g-styles">
+          <h2>款式</h2>
           <div className="g-options">
-            {["马面裙", "方巾"].map((name, i) => (
+            {styleIds.map((id) => (
               <button
-                key={name}
                 type="button"
-                aria-pressed={scarf === !!i}
+                key={id}
+                aria-pressed={style === id}
                 onClick={() => {
-                  edit({ scarf: !!i });
+                  edit({ style: id });
                   setSwing(false);
-                  camera(i === 1 ? -0.2 : -0.48);
+                  camera(initialAngle[id]);
                   setPlay(false);
                   setFlat(false);
                 }}
               >
                 <svg
                   viewBox="0 0 60 58"
-                  width="54"
+                  width="44"
                   fill="none"
                   stroke="currentColor"
+                  strokeWidth="1.45"
                   aria-hidden="true"
                 >
-                  {i === 0 ? (
-                    <path d="M20 5H40L51 50Q30 56 9 50Z M19 10H41 M12 40Q30 45 48 40 M11 45Q30 51 49 45 M24 10L21 52M36 10L39 52 M22 10L15 51M38 10L45 51" />
-                  ) : (
-                    <path d="M8 7H52V51H8Z M13 12H47V46H13Z M30 16L43 29L30 42L17 29Z M30 21L38 29L30 37L22 29Z" />
-                  )}
+                  <path d={outlines[id]} />
                 </svg>
-                {name}
+                {styles[id].name}
               </button>
             ))}
           </div>
+        </aside>
+        <aside className="g-settings">
+          <h2>{styles[style].name}</h2>
+          <p className="g-intro">
+            {pleats
+              ? "拖动下方滑块，看看裙褶里的纹样。"
+              : "试试更换配色，拖动布面查看另一侧。"}
+          </p>
           {hasEngine && (
             <div className="g-source">
               <label>
-                纹谱来源
+                选择纹样
                 <select
                   aria-label="纹谱来源"
                   value={
@@ -477,7 +521,7 @@ function Studio() {
                 </select>
               </label>
               <label className="g-load">
-                导入纹谱 JSON 和配图
+                导入纹谱和配图
                 <input
                   type="file"
                   multiple
@@ -541,56 +585,181 @@ function Studio() {
               </span>
             </button>
           ))}
-          <h2>分区配套</h2>
-          <div className="g-mapping">
-            {slots
-              .filter((k) => !scarf || k !== "inner")
-              .map((k) => (
-                <label key={k}>
-                  <span>{labels[k]}</span>
-                  <img
-                    alt=""
-                    width="28"
-                    height="28"
-                    src={`data:image/svg+xml,${encodeURIComponent(activeTiles[map[k]].svg)}`}
-                  />
-                  <select
-                    value={map[k]}
-                    onChange={(e) =>
-                      edit({ map: { ...map, [k]: e.target.value as Slot } })
-                    }
-                  >
-                    {slots.map((v) => (
-                      <option key={v} value={v}>
-                        {labels[v]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-            <button type="button" onClick={() => edit({ map: matching })}>
-              一键配套
-            </button>
-          </div>
-          <Slider
-            name="花回宽度"
-            min={40}
-            max={120}
-            step={5}
-            value={repeat}
-            unit=" mm"
-            change={(repeat) => edit({ repeat }, "repeat")}
-          />
-          {collection && (
-            <p className="text-xs">
-              花回尺寸 {repeat} × {Number(sheet.repeatHeight.toFixed(2))} mm
+          <details className="g-pattern">
+            <summary>分区配套与花回</summary>
+            <div className="g-mapping">
+              {slots
+                .filter((k) => mamian || k !== "inner")
+                .map((k) => (
+                  <label key={k}>
+                    <span>{labels[k]}</span>
+                    <img
+                      alt=""
+                      width="28"
+                      height="28"
+                      src={`data:image/svg+xml,${encodeURIComponent(activeTiles[map[k]].svg)}`}
+                    />
+                    <select
+                      value={map[k]}
+                      onChange={(e) =>
+                        edit({ map: { ...map, [k]: e.target.value as Slot } })
+                      }
+                    >
+                      {slots.map((v) => (
+                        <option key={v} value={v}>
+                          {labels[v]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              <button type="button" onClick={() => edit({ map: matching })}>
+                一键配套
+              </button>
+            </div>
+            <Slider
+              name="花回宽度"
+              min={40}
+              max={120}
+              step={5}
+              value={repeat}
+              unit=" mm"
+              change={(repeat) => edit({ repeat }, "repeat")}
+            />
+            {collection && (
+              <p className="text-xs">
+                花回尺寸 {repeat} × {Number(sheet.repeatHeight.toFixed(2))} mm
+              </p>
+            )}
+          </details>
+          <details className="g-size">
+            <summary>
+              尺寸设置 <small>毫米</small>
+            </summary>{" "}
+            {style === "pleated" || style === "shawl" ? (
+              <dl>
+                {Object.entries(styles[style].defaults).map(([key, value]) => (
+                  <div key={key}>
+                    <dt>
+                      {
+                        {
+                          width: "展开宽度",
+                          length: "长度",
+                          waist: "腰围",
+                          folds: "褶数",
+                          border: "边饰宽度",
+                        }[key]
+                      }
+                    </dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : style === "scarf" ? (
+              <dl>
+                {Object.entries({
+                  边长: silk.side,
+                  边饰: silk.border,
+                  中心直径: silk.center,
+                }).map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <>
+                <Slider
+                  name="每侧褶数"
+                  value={params.count}
+                  min={5}
+                  max={9}
+                  change={(v) => adjust("count", v)}
+                />
+                <Slider
+                  name="褶面宽"
+                  value={params.p}
+                  min={24}
+                  max={40}
+                  change={(v) => adjust("p", v)}
+                />
+                <Slider
+                  name="褶深"
+                  value={params.d}
+                  min={12}
+                  max={36}
+                  change={(v) => adjust("d", v)}
+                />
+                <Slider
+                  name="面料幅宽"
+                  value={params.width}
+                  min={1200}
+                  max={2400}
+                  step={50}
+                  change={(v) => adjust("width", v)}
+                />
+                <dl>
+                  {Object.entries({
+                    推算腰围: params.waist,
+                    裙长: params.length,
+                    展开用幅: dims.used,
+                  }).map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p role="status" className={issues.length ? "g-warning" : ""}>
+                  {issues.length
+                    ? issues.map((d) => `${d.rule} · ${d.message}`).join("，")
+                    : "✓ 尺寸检查通过"}
+                </p>
+              </>
+            )}
+          </details>{" "}
+          <details className="g-placement">
+            <summary>{mamian ? "褶面与褶里位置" : "底纹位置"}</summary>
+            <Slider
+              name="旋转"
+              value={placement.rotate}
+              min={-180}
+              max={180}
+              step={5}
+              unit="°"
+              change={(rotate) =>
+                edit({ placement: { ...placement, rotate } }, "rotate")
+              }
+            />
+            <Slider
+              name="水平偏移"
+              value={placement.x}
+              min={-80}
+              max={80}
+              unit=" mm"
+              change={(x) => edit({ placement: { ...placement, x } }, "x")}
+            />
+            <Slider
+              name="垂直偏移"
+              value={placement.y}
+              min={-80}
+              max={80}
+              unit=" mm"
+              change={(y) => edit({ placement: { ...placement, y } }, "y")}
+            />
+          </details>
+          {issues.length > 0 && (
+            <p role="alert" className="g-warning">
+              请在尺寸设置中调整面料参数
             </p>
           )}
         </aside>
         <section
           ref={stage}
-          className={expanded ? "g-stage g-expanded" : "g-stage"}
+          className={`g-stage ${expanded ? "g-expanded" : ""} ${!two && pleats ? "g-folds" : ""}`}
         >
+          <div ref={frameRef} className="g-frame" aria-hidden="true" />
           <div className="g-bar">
             <button
               type="button"
@@ -633,17 +802,16 @@ function Studio() {
               <Sheet
                 cloth={cloth}
                 params={params}
-                scarf={scarf}
+                style={style}
                 guides={guides}
               />
             )
           ) : (
             <canvas
-              className="g-model"
-              aria-label={
-                scarf ? "方巾模型，拖动可旋转" : "马面裙模型，拖动可旋转"
-              }
+              className={move && zoom > 100 ? "g-model g-pan" : "g-model"}
+              aria-label={`${styles[style].name}模型，拖动可旋转`}
               ref={ref}
+              onDoubleClick={() => camera(initialAngle[style])}
               onPointerDown={(e) => {
                 drag.current = { x: e.clientX, y: e.clientY };
                 e.currentTarget.setPointerCapture(e.pointerId);
@@ -654,6 +822,21 @@ function Studio() {
               onPointerMove={(e) => {
                 const old = drag.current;
                 if (!old) return;
+                const frame = frameRef.current;
+                if (zoom > 100 && frame && (e.shiftKey || move)) {
+                  const clamp = (v: number) =>
+                    Math.min(limit, Math.max(-limit, v));
+                  setOffset({
+                    x: clamp(
+                      pan.x + (2 * (e.clientX - old.x)) / frame.clientWidth,
+                    ),
+                    y: clamp(
+                      pan.y + (2 * (e.clientY - old.y)) / frame.clientHeight,
+                    ),
+                  });
+                  drag.current = { x: e.clientX, y: e.clientY };
+                  return;
+                }
                 setAngle((v) => v + (e.clientX - old.x) * 0.012);
                 setTilt((v) =>
                   Math.min(
@@ -665,9 +848,43 @@ function Studio() {
               }}
             />
           )}
+          {!two && (
+            <div className="g-camera">
+              {zoom > 100 && (
+                <button
+                  type="button"
+                  aria-pressed={move}
+                  onClick={() => setMove(!move)}
+                >
+                  平移
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="缩小"
+                onClick={() => setZoom((v) => Math.max(60, v - 10))}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                aria-label="恢复原始大小"
+                onClick={centerView}
+              >
+                {zoom}%
+              </button>
+              <button
+                type="button"
+                aria-label="放大"
+                onClick={() => setZoom((v) => Math.min(260, v + 10))}
+              >
+                ＋
+              </button>
+            </div>
+          )}
           <div className="g-controls">
             {two ? (
-              !scarf && (
+              mamian && (
                 <label>
                   <input
                     type="checkbox"
@@ -697,16 +914,19 @@ function Studio() {
                 >
                   俯视
                 </button>
-                <button type="button" onClick={() => camera(-0.48)}>
+                <button
+                  type="button"
+                  onClick={() => camera(initialAngle[style])}
+                >
                   复位
                 </button>
               </>
             )}
           </div>
-          {!two && !scarf && (
+          {!two && pleats && (
             <div className="g-motion">
               <Slider
-                name="褶间藏纹 · 开合度"
+                name={mamian ? "褶间藏纹 · 开合度" : "裙摆展开"}
                 min={0}
                 max={100}
                 value={open}
@@ -738,13 +958,13 @@ function Studio() {
                 <button
                   key={fmt}
                   type="button"
-                  disabled={busy || !cloth || (!scarf && issues.length > 0)}
+                  disabled={busy || !cloth || issues.length > 0}
                   onClick={() => {
                     setExportError(false);
                     exportSheet(
                       cloth,
                       repeat,
-                      scarf,
+                      style,
                       fmt,
                       sheet.content,
                       sheet.repeatHeight,
@@ -761,115 +981,6 @@ function Studio() {
             </div>
           )}
         </section>
-        <aside>
-          <h2>
-            尺寸 <small>毫米</small>
-          </h2>
-          {scarf ? (
-            <dl>
-              {Object.entries({
-                边长: silk.side,
-                边饰: silk.border,
-                中心直径: silk.center,
-              }).map(([k, v]) => (
-                <div key={k}>
-                  <dt>{k}</dt>
-                  <dd>{v}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <>
-              <Slider
-                name="每侧褶数"
-                value={params.count}
-                min={5}
-                max={9}
-                change={(v) => adjust("count", v)}
-              />
-              <Slider
-                name="褶面宽"
-                value={params.p}
-                min={24}
-                max={40}
-                change={(v) => adjust("p", v)}
-              />
-              <Slider
-                name="褶深"
-                value={params.d}
-                min={12}
-                max={36}
-                change={(v) => adjust("d", v)}
-              />
-              <Slider
-                name="面料幅宽"
-                value={params.width}
-                min={1200}
-                max={2400}
-                step={50}
-                change={(v) => adjust("width", v)}
-              />
-              <dl>
-                {Object.entries({
-                  推算腰围: params.waist,
-                  裙长: params.length,
-                  展开用幅: dims.used,
-                }).map(([k, v]) => (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p role="status" className={issues.length ? "g-warning" : ""}>
-                {issues.length
-                  ? issues.map((d) => `${d.rule} · ${d.message}`).join("，")
-                  : "✓ 尺寸检查通过"}
-              </p>
-              {!two && (
-                <Slider
-                  name="视图缩放"
-                  min={60}
-                  max={180}
-                  step={5}
-                  unit="%"
-                  value={zoom}
-                  change={setZoom}
-                />
-              )}
-            </>
-          )}
-          <details className="g-placement">
-            <summary>{scarf ? "底纹位置" : "褶面与褶里位置"}</summary>
-            <Slider
-              name="旋转"
-              value={placement.rotate}
-              min={-180}
-              max={180}
-              step={5}
-              unit="°"
-              change={(rotate) =>
-                edit({ placement: { ...placement, rotate } }, "rotate")
-              }
-            />
-            <Slider
-              name="水平偏移"
-              value={placement.x}
-              min={-80}
-              max={80}
-              unit=" mm"
-              change={(x) => edit({ placement: { ...placement, x } }, "x")}
-            />
-            <Slider
-              name="垂直偏移"
-              value={placement.y}
-              min={-80}
-              max={80}
-              unit=" mm"
-              change={(y) => edit({ placement: { ...placement, y } }, "y")}
-            />
-          </details>
-        </aside>
       </div>
       <footer>
         数字样衣 · {two ? "平面示意" : "拖动样衣旋转视角"} · 不代表实物打褶效果

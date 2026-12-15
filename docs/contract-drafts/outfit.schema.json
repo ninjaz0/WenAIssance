@@ -13,7 +13,7 @@
     },
     "template": {
       "type": "string",
-      "pattern": "^(scarf|mamian|garmentcode:.+)$"
+      "pattern": "^(scarf|mamian|pleated|shawl|garmentcode:.+)$"
     },
     "params": {
       "type": "object"
@@ -215,6 +215,54 @@
           "assign": {
             "type": "object",
             "required": ["center", "ground", "border", "corner"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "template": {
+            "const": "pleated"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "const": {
+              "width": 2160,
+              "length": 780,
+              "waist": 720,
+              "folds": 36,
+              "border": 58
+            }
+          },
+          "assign": {
+            "required": ["motif", "ground", "hem"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "template": {
+            "const": "shawl"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "const": {
+              "width": 560,
+              "length": 1800,
+              "border": 70
+            }
+          },
+          "assign": {
+            "required": ["ends", "ground", "border"]
           }
         }
       }

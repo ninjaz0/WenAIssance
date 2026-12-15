@@ -1,3 +1,4 @@
+import { styles } from "../../../../../packages/garment/src/styles";
 import { matching } from "../../../../../packages/garment/src/layout";
 import { palettes } from "../../../../../packages/garment/src/palettes";
 import { dimensions, silk } from "../../../../../packages/garment/src/pleat";
@@ -5,7 +6,7 @@ import type { Sample } from "../../../../../packages/garment/src/sample";
 import { download, markedPng } from "../garment/export";
 
 export function describe({
-  scarf,
+  style,
   params,
   open,
   color,
@@ -22,19 +23,27 @@ export function describe({
         inner: "五瓣团花",
         border: "六瓣回纹花带",
       };
-  const title = `${palette.name} · ${scarf ? "方巾" : "马面裙"}`;
-  const dimensionsText = scarf
-    ? `边长 ${silk.side} mm · 边饰 ${silk.border} mm`
-    : `展开 ${dimensions(params).used} × ${params.length} mm · 褶深 ${params.d} mm`;
-  const details = scarf
-    ? `中心直径 ${silk.center} mm，四角与中心使用同一母题。`
-    : `每侧 ${params.count} 褶，推算腰围 ${params.waist} mm，开合度 ${open}%。`;
+  const title = `${palette.name} · ${styles[style].name}`;
+  const dimensionsText =
+    style === "pleated" || style === "shawl"
+      ? `展开 ${styles[style].defaults.width} × ${styles[style].defaults.length} mm`
+      : style === "scarf"
+        ? `边长 ${silk.side} mm · 边饰 ${silk.border} mm`
+        : `展开 ${dimensions(params).used} × ${params.length} mm · 褶深 ${params.d} mm`;
+  const details =
+    style === "pleated"
+      ? `全围 ${styles.pleated.defaults.folds} 褶，开合度 ${open}%。`
+      : style === "shawl"
+        ? "两端对称排花，沿长边垂落。"
+        : style === "scarf"
+          ? `中心直径 ${silk.center} mm，四角与中心使用同一母题。`
+          : `每侧 ${params.count} 褶，推算腰围 ${params.waist} mm，开合度 ${open}%。`;
   const slots = [
     `主纹 · ${motif[mapping.main]}`,
     `地纹 · ${motif[mapping.ground]}`,
     `边饰 · ${motif[mapping.border]}`,
   ];
-  if (!scarf) slots.push(`里纹 · ${motif[mapping.inner]}`);
+  if (style === "mamian") slots.push(`里纹 · ${motif[mapping.inner]}`);
   const colors = [
     palette.base,
     palette.light,

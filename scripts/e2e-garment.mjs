@@ -39,12 +39,27 @@ try {
       const canvas = document.querySelector(sel);
       if (!canvas || canvas.width === 300) return false;
       const probe = document.createElement("canvas");
-      probe.width = probe.height = 1;
+      // 披肩的中心是空的，分区采样以免漏掉两侧的布面。
+      probe.width = probe.height = 32;
       const ctx = probe.getContext("2d");
-      ctx.drawImage(canvas, 0, 0, 1, 1);
-      return ctx.getImageData(0, 0, 1, 1).data[3] > 0;
+      ctx.drawImage(canvas, 0, 0, 32, 32);
+      return ctx
+        .getImageData(0, 0, 32, 32)
+        .data.some((v, i) => i % 4 === 3 && v > 0);
     }, selector);
   await painted(page, ".g-model");
+  const model = page.locator(".g-model");
+  const bounds = await model.boundingBox();
+  assert(bounds.width >= page.viewportSize().width * 0.95);
+  await click("放大");
+  await click("平移");
+  await page.mouse.move(bounds.width * 0.45, bounds.y + bounds.height * 0.45);
+  const beforeMove = await model.screenshot();
+  await page.mouse.down();
+  await page.mouse.move(bounds.width * 0.45, bounds.y + bounds.height * 0.52);
+  await page.mouse.up();
+  assert(!beforeMove.equals(await model.screenshot()), "平移未改变模型");
+  await click("复位");
   await click("全屏");
   await click("退出全屏");
   await click("侧面");
@@ -63,13 +78,24 @@ try {
   const fixture = (name) =>
     resolve(import.meta.dirname, "../contracts/fixtures/wenpu", name);
   const diamond = await readFile(fixture("diamond.png"));
-  const dataUrl = "data:image/png;base64," + diamond.toString("base64");
-  for (const test of ["马面裙", "方巾", ...(live ? ["方菱位图"] : [])]) {
+  const dataUrl = `data:image/png;base64,${diamond.toString("base64")}`;
+  for (const test of [
+    "马面裙",
+    "百褶裙",
+    "长披肩",
+    "方巾",
+    ...(live ? ["方菱位图"] : []),
+  ]) {
     const raster = test === "方菱位图";
     const name = raster ? "方巾" : test;
     await click(name);
     if (process.argv.includes("--engine"))
       assert(live, "请先运行 node scripts/e2e-engine.mjs 并重新构建");
+    for (const selector of [".g-pattern", ".g-size"]) {
+      const panel = page.locator(selector);
+      if (!(await panel.evaluate((el) => el.open)))
+        await panel.locator("summary").click();
+    }
     if (raster) {
       const file = page.locator(".g-load input");
       await file.setInputFiles(fixture("minimal-raster.json"));
@@ -165,7 +191,7 @@ try {
     if (raster) {
       const id = new URL(link).pathname.split("/").at(-1);
       const record = await (
-        await page.request.get(new URL("/api/designs/" + id, base).href)
+        await page.request.get(new URL(`/api/designs/${id}`, base).href)
       ).json();
       assert.deepEqual(record.preview.attachments, { "diamond.png": dataUrl });
       assert.equal(record.wenpus.original.motifs.diamond.href, "diamond.png");

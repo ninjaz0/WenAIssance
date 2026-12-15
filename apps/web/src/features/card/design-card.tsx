@@ -7,7 +7,7 @@ import "./style.css";
 
 export function DesignCard({
   params,
-  scarf,
+  style,
   color,
   repeat,
   open,
@@ -18,7 +18,7 @@ export function DesignCard({
   const ref = useRef<HTMLCanvasElement>(null);
   const { cloth, error } = useFabric(
     params,
-    scarf,
+    style,
     color,
     repeat,
     mapping,
@@ -27,7 +27,7 @@ export function DesignCard({
   );
   const sample = {
     params,
-    scarf,
+    style,
     color,
     repeat,
     open,
@@ -43,11 +43,11 @@ export function DesignCard({
     if (!target || !c) return;
     if (!cloth) return;
     let model: ReturnType<typeof preview> = null;
-    if (!scarf) {
+    if (style !== "scarf") {
       try {
         model = preview(target.ownerDocument.createElement("canvas"), cloth);
         if (model) {
-          const scene = model.snapshot(params, open / 100);
+          const scene = model.snapshot(params, open / 100, style);
           c.clearRect(0, 0, target.width, target.height);
           c.drawImage(scene, 0, 0);
           return;
@@ -64,7 +64,7 @@ export function DesignCard({
       h = scale * cloth.height;
     c.clearRect(0, 0, target.width, target.height);
     c.drawImage(cloth, (target.width - w) / 2, (target.height - h) / 2, w, h);
-  }, [params, scarf, open, cloth]);
+  }, [params, style, open, cloth]);
   return (
     <article className="design-card">
       <div className="dc-hero">

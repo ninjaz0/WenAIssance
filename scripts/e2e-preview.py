@@ -69,6 +69,7 @@ def test_endpoints():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--serve", action="store_true")
+    parser.add_argument("--open", action="store_true", help="启动后打开着纹工作台")
     parser.add_argument("--built", action="store_true")
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
@@ -77,6 +78,19 @@ if __name__ == "__main__":
 
         if args.built:
             mount_built_frontend()
-        uvicorn.run(app, host="127.0.0.1", port=args.port)
+
+        class PreviewServer(uvicorn.Server):
+            async def startup(self, sockets=None):
+                await super().startup(sockets)
+                if self.started and args.built:
+                    url = f"http://127.0.0.1:{args.port}/garment/demo"
+                    print(f"着纹工作台 {url}（按 Ctrl+C 停止）", flush=True)
+                    if args.open:
+                        import webbrowser
+                        from threading import Thread
+
+                        Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+
+        PreviewServer(uvicorn.Config(app, host="127.0.0.1", port=args.port)).run()
     else:
         test_endpoints()

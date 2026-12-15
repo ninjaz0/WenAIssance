@@ -1,3 +1,4 @@
+import { styles, type Style } from "./styles";
 import { slots, type Slot } from "./derive";
 import type { Colors } from "./derive";
 import { dimensions, silk, strips, type Skirt } from "./pleat";
@@ -38,15 +39,19 @@ function pattern(
 }
 export function layout(
   params: Skirt,
-  scarf: boolean,
+  style: Style,
   colors: Colors,
   repeat: number,
   tiles: TileSet,
   map: Mapping,
   placement = aligned,
 ) {
-  const w = scarf ? silk.side : dimensions(params).used,
-    h = scarf ? silk.side : params.length;
+  const { w, h } =
+    style === "mamian"
+      ? { w: dimensions(params).used, h: params.length }
+      : style === "scarf"
+        ? { w: silk.side, h: silk.side }
+        : { w: styles[style].defaults.width, h: styles[style].defaults.length };
   const { gold, base } = colors;
   const defs = slots.map((k) => symbol(k, tiles[k]));
   const ratio = (k: Slot) => tiles[k].heightMm / tiles[k].widthMm;
@@ -69,7 +74,24 @@ export function layout(
   function main(size: number, x: number, y: number) {
     return `<use href="#${map.main}" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}"/>`;
   }
-  if (scarf) {
+  if (style === "pleated") {
+    const { border, folds } = styles.pleated.defaults;
+    body.push(
+      rect(0, 0, w, h, "url(#face-print)"),
+      rect(0, 0, w, 42, base),
+      rect(0, 36, w, 2, gold),
+      band("hem", h - border - 16, border, w),
+      rect(0, h - 7, w, 2, gold),
+    );
+    const step = (6 * w) / folds;
+    for (let x = step / 2; x < w; x += step) body.push(main(174, x, h - 195));
+  } else if (style === "shawl") {
+    const { border } = styles.shawl.defaults;
+    body.push(rect(0, 0, w, h, "url(#face-print)"));
+    const end = band("ends", 12, border, w) + main(290, w / 2, 260);
+    body.push(end, `<g transform="rotate(180 ${w / 2} ${h / 2})">${end}</g>`);
+    for (const x of [6, 12, w - 14, w - 8]) body.push(rect(x, 0, 2, h, gold));
+  } else if (style === "scarf") {
     const { side, border, center } = silk;
     body.push(rect(0, 0, w, h, "url(#face-print)"));
     const edge = band("border-print", 0, border, side);

@@ -1,5 +1,4 @@
-import mamian from "../../../data/garments/mamian.json";
-import scarfTemplate from "../../../data/garments/scarf.json";
+import { styles, isStyle, type Style } from "./styles";
 import tiles from "../../../data/garments/tiles.json";
 import { slots, type Slot } from "./derive";
 import { matching, type Mapping, type Placement } from "./layout";
@@ -10,7 +9,7 @@ import type { Collection } from "./collection";
 export interface Sample {
   collection?: Collection;
   params: Skirt;
-  scarf: boolean;
+  style: Style;
   color: number;
   repeat: number;
   open: number;
@@ -21,7 +20,7 @@ export interface Sample {
 export function snapshot(
   {
     params,
-    scarf,
+    style,
     color,
     repeat,
     open,
@@ -32,7 +31,7 @@ export function snapshot(
   at: string,
   id: string,
 ) {
-  const template = scarf ? scarfTemplate : mamian;
+  const template = styles[style];
   const assign = Object.fromEntries(
     Object.entries(template.slots).map(([region, slot]) => [
       region,
@@ -50,7 +49,7 @@ export function snapshot(
   return {
     version: "0.1",
     id,
-    name: `${palettes[color].name} · ${scarf ? "方巾" : "马面裙"}`,
+    name: `${palettes[color].name} · ${template.name}`,
     created: at,
     updated: at,
     source: {
@@ -66,7 +65,7 @@ export function snapshot(
       version: "0.1",
       id: `of_${template.id}`,
       template: template.id,
-      params: scarf ? scarfTemplate.defaults : params,
+      params: style === "mamian" ? params : template.defaults,
       patterns: mapping,
       assign,
       placement: null,
@@ -127,7 +126,7 @@ export function restore(
   const mapping = Object.fromEntries(
     slots.map((k) => [k, patterns[k]]),
   ) as Record<Slot, Slot>;
-  const face = outfit.assign?.[template === "scarf" ? "ground" : "pleat_face"];
+  const face = outfit.assign?.[template === "mamian" ? "pleat_face" : "ground"];
   if (!face) return;
   const { offset, rotate } = face;
   const placement =
@@ -141,9 +140,10 @@ export function restore(
       !numberIn(placement.rotate, -180, 180))
   )
     return;
-  if (template === "scarf")
+  if (!isStyle(template)) return;
+  if (template !== "mamian")
     return {
-      scarf: true,
+      style: template,
       collection,
       params: skirt,
       color,
@@ -152,7 +152,7 @@ export function restore(
       mapping,
       placement,
     };
-  if (template !== "mamian" || !("count" in params)) return;
+  if (!("count" in params)) return;
   if (
     !numberIn(params.count, 5, 9) ||
     !numberIn(params.p, 24, 40) ||
@@ -175,7 +175,7 @@ export function restore(
   )
     return;
   return {
-    scarf: false,
+    style: template,
     collection,
     params: safe,
     color,

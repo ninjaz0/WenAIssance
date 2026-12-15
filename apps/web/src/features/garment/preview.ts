@@ -1,5 +1,8 @@
+import type { Style } from "../../../../../packages/garment/src/styles";
 import {
   drape,
+  accordionSection,
+  shawlSection,
   scarfSection,
   silk,
   section,
@@ -7,7 +10,11 @@ import {
 } from "../../../../../packages/garment/src/pleat";
 
 // 面料在 CPU 端折叠，深度测试处理折板遮挡。切换视角不重新生成纹理。
-export function preview(canvas: HTMLCanvasElement, cloth: HTMLCanvasElement) {
+export function preview(
+  canvas: HTMLCanvasElement,
+  cloth: HTMLCanvasElement,
+  frame?: HTMLElement | null,
+) {
   const gl = canvas.getContext("webgl2", {
     alpha: true,
     antialias: true,
@@ -45,15 +52,37 @@ export function preview(canvas: HTMLCanvasElement, cloth: HTMLCanvasElement) {
  in float light; in float ridge;
  uniform sampler2D fabric;
  out vec4 color;
+ // 面料坐标以毫米计，纱线随布面运动。视距较远时滤掉无法分辨的纱线。
+ float hash(vec2 p){
+   vec3 p3=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+   p3+=dot(p3,p3.yzx+33.33);
+   return fract((p3.x+p3.y)*p3.z);
+ }
+ float noise(vec2 p){
+   vec2 i=floor(p),f=fract(p);
+   f=f*f*(3.-2.*f);
+   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+     mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y)-.5;
+ }
  void main(){
- vec3 dye=texture(fabric,coord).rgb;
- float grain=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.545);
- float crease=abs(ridge);
- float highlight=pow(max(0.,1.-abs(ridge+.24)),3.);
- float woven=.018*sin(coord.y*3050.)+.016*cos(coord.x*3730.);
- float occlusion=1.-.24*pow(crease,3.);
- float sheen=.058*highlight*step(.01,crease);
- color=vec4(dye*(light*occlusion+woven+.061*(grain-.5))+sheen*light,1.);
+   vec3 dye=texture(fabric,coord).rgb;
+   vec2 mm=coord*vec2(textureSize(fabric,0))*.5;
+   vec2 footprint=fwidth(mm);
+   vec2 visible=1.-smoothstep(vec2(.46),vec2(1.25),footprint);
+   float warp=noise(mm*vec2(.83,.065))*visible.x;
+   float weft=noise(mm*vec2(.075,.89))*visible.y;
+   vec2 phase=mm*vec2(2.95,3.12)+vec2(weft,warp)*.28;
+   vec2 yarn=cos(phase)*visible;
+   float over=.5+.5*cos(phase.x*.5)*cos(phase.y*.5);
+   float thread=mix(yarn.x,yarn.y,over);
+   float slub=noise(mm*vec2(.29,.024))+.65*noise(mm*vec2(.02,.25));
+   float crease=abs(ridge);
+   float occlusion=1.-.24*pow(crease,3.);
+   float ripple=sin(mm.x*.057+sin(mm.y*.009))+.36*sin(mm.x*.13+mm.y*.012);
+   float highlight=pow(max(0.,1.-abs(ridge+.24)),3.)*smoothstep(.0,.18,crease);
+   float sheen=.049*highlight+.045*pow(smoothstep(.83,1.24,light+.052*ripple),2.);
+   float fiber=.058*(warp+weft)+.041*thread+.056*slub;
+   color=vec4(dye*(light*occlusion+.021*ripple+fiber)+sheen*light*(1.+fiber*3.),1.);
  }`,
   );
   gl.linkProgram(program);
@@ -77,12 +106,31 @@ export function preview(canvas: HTMLCanvasElement, cloth: HTMLCanvasElement) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cloth);
   for (const param of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
     gl.texParameteri(gl.TEXTURE_2D, param, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(
+    gl.TEXTURE_2D,
+    gl.TEXTURE_MIN_FILTER,
+    gl.LINEAR_MIPMAP_LINEAR,
+  );
+  const filter = gl.getExtension("EXT_texture_filter_anisotropic");
+  if (filter)
+    gl.texParameterf(
+      gl.TEXTURE_2D,
+      filter.TEXTURE_MAX_ANISOTROPY_EXT,
+      Math.min(4, gl.getParameter(filter.MAX_TEXTURE_MAX_ANISOTROPY_EXT)),
+    );
   gl.generateMipmap(gl.TEXTURE_2D);
   return {
-    snapshot(params: Skirt, open: number) {
+    snapshot(params: Skirt, open: number, style: Style) {
       canvas.width = 840;
       canvas.height = 1000;
-      this.draw(params, open, -0.48, 1, 0.18);
+      this.draw(
+        params,
+        open,
+        style === "shawl" ? -0.14 : -0.48,
+        1,
+        0.18,
+        style,
+      );
       return canvas;
     },
     draw(
@@ -91,8 +139,9 @@ export function preview(canvas: HTMLCanvasElement, cloth: HTMLCanvasElement) {
       angle: number,
       zoom: number,
       tilt: number,
-      scarf = false,
+      style: Style,
       phase: number | null = null,
+      pan = { x: 0, y: 0 },
     ) {
       const ratio = Math.min(2, window.devicePixelRatio);
       const w = canvas.isConnected
@@ -112,39 +161,67 @@ export function preview(canvas: HTMLCanvasElement, cloth: HTMLCanvasElement) {
         sin = Math.sin(angle),
         ct = Math.cos(tilt),
         st = Math.sin(tilt);
-      const length = scarf ? silk.side : params.length;
-      const width = scarf
-        ? silk.side
-        : Math.max(
-            590,
-            params.door +
-              (2 * params.count * (params.p + 2 * params.d)) / Math.PI,
-          );
-      const scale = zoom * Math.min(1.79 / length, (1.86 * w) / h / width);
+      const length = cloth.height / 2;
+      const soft = style === "scarf" || style === "shawl";
+      const mamian = style === "mamian";
+      const width =
+        style === "shawl"
+          ? 650
+          : style === "scarf"
+            ? silk.side
+            : mamian
+              ? Math.max(
+                  590,
+                  params.door +
+                    (2 * params.count * (params.p + 2 * params.d)) / Math.PI,
+                )
+              : 735;
+      const height =
+        style === "shawl" ? 995 : style === "pleated" ? length * 1.06 : length;
+      // 以悬浮控件之间的净空取景，但让 WebGL 在整张画布上绘制。
+      const fw = frame ? frame.clientWidth * ratio : w;
+      const fh = frame ? frame.clientHeight * ratio : h;
+      const cx = frame ? (2 * frame.offsetLeft * ratio + fw) / w - 1 : 0;
+      const cy = frame ? 1 - (2 * frame.offsetTop * ratio + fh) / h : 0;
+      const scale =
+        zoom *
+        Math.min(
+          ((frame ? 1.92 : 1.79) * fh) / h / height,
+          (1.86 * fw) / h / width,
+        );
       const vertices: number[] = [];
-      const levels = 22;
+      const levels = style === "shawl" ? 84 : 22;
       function row(t: number) {
-        const points = scarf ? scarfSection(t) : section(params, t, open);
-        return points.map((point) => {
-          const { u } = point;
-          const { x, z, lift } = scarf
-            ? { ...point, lift: 0 }
-            : drape(point.x, point.z, t, phase);
-          const a = x * cos + z * sin,
-            b = z * cos - x * sin,
-            y = (0.5 - t) * length + lift;
-          return {
-            a,
-            b,
-            vertex: [
-              (a * scale * h) / w,
-              (y * ct - b * st) * scale,
-              -(b * ct + y * st) / 1200,
-              (u * 2) / cloth.width,
-              t,
-            ],
-          };
-        });
+        const points =
+          style === "scarf"
+            ? scarfSection(t)
+            : style === "shawl"
+              ? shawlSection(t)
+              : mamian
+                ? section(params, t, open)
+                : accordionSection(t, open);
+        return points.map(
+          (point: { x: number; z: number; u: number; y?: number }) => {
+            const { u } = point;
+            const { x, z, lift } = soft
+              ? { ...point, lift: 0 }
+              : drape(point.x, point.z, t, phase);
+            const a = x * cos + z * sin,
+              b = z * cos - x * sin,
+              y = point.y ?? (0.5 - t) * length + lift;
+            return {
+              a,
+              b,
+              vertex: [
+                cx + (pan.x * fw) / w + (a * scale * h) / w,
+                cy - (pan.y * fh) / h + (y * ct - b * st) * scale,
+                -(b * ct + y * st) / 1200,
+                (u * 2) / cloth.width,
+                t,
+              ],
+            };
+          },
+        );
       }
       let top = row(0);
       for (let j = 1; j <= levels; j++) {
@@ -155,14 +232,19 @@ export function preview(canvas: HTMLCanvasElement, cloth: HTMLCanvasElement) {
           const dx = right.a - left.a,
             dz = right.b - left.b;
           const norm = Math.hypot(dx, dz) || 1;
-          const facing = (dx * 0.86 + dz * 0.5) / norm;
+          const dy = right.vertex[1] - left.vertex[1];
+          const facing =
+            style === "shawl"
+              ? (Math.hypot(dx, dy / scale) * 0.86 + dz * 0.5) /
+                (Math.hypot(norm, dy / scale) || 1)
+              : (dx * 0.86 + dz * 0.5) / norm;
           const light =
-            0.53 + 0.65 * (scarf ? Math.abs(facing) : Math.max(0, facing));
+            0.53 + 0.65 * (soft ? Math.abs(facing) : Math.max(0, facing));
           const local = i % (1 + params.count * 3);
-          const inner = !scarf && local > 0 && local % 3 !== 1;
+          const inner = mamian && local > 0 && local % 3 !== 1;
           const tint = inner ? 0.64 + (0.4 * open * j) / levels : 1;
           const l = light * tint;
-          const edge = scarf ? 0 : local === 0 ? 0.5 : 1;
+          const edge = soft ? 0 : mamian && local === 0 ? 0.5 : 1;
           vertices.push(
             ...top[i].vertex,
             l,

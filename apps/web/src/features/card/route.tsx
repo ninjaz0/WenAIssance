@@ -61,7 +61,7 @@ function CardRoute() {
         <>
           <DesignCard
             params={skirt}
-            scarf={false}
+            style="mamian"
             open={74}
             color={0}
             repeat={80}

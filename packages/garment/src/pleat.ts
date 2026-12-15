@@ -1,3 +1,4 @@
+import { styles } from "./styles";
 import mamian from "../../../data/garments/mamian.json";
 import scarf from "../../../data/garments/scarf.json";
 export const skirt = mamian.defaults;
@@ -161,4 +162,47 @@ export function drape(x: number, z: number, t: number, phase: number | null) {
     z: dz,
     lift: t * t * (0.00029 * x * x + 0.00012 * z * z) + 0.047 * x * bend,
   };
+}
+
+// 一圈等宽风琴褶。沿折板量取每半褶的宽度，展开时用径向褶深补足弦长。
+export function accordionSection(t: number, open: number) {
+  const { width, waist, folds } = styles.pleated.defaults;
+  const step = width / (2 * folds),
+    angle = Math.PI / folds;
+  const span =
+    (waist + (width * 0.94 - waist) * t * (0.37 + 0.63 * open)) / (2 * folds);
+  const radius = span / (2 * Math.sin(angle / 2));
+  const inset = Math.sqrt(step * step - span * span) / Math.cos(angle / 2);
+  return Array.from({ length: 2 * folds + 1 }, (_, i) => {
+    const a = i * angle,
+      r = radius + ((i % 2 === 0 ? 1 : -1) * inset) / 2;
+    return { x: Math.sin(a) * r, z: Math.cos(a) * r, u: step * i };
+  });
+}
+
+// 以长边弧长从一端走到另一端，中间绕肩，横向收拢成柔软的波纹。
+export function shawlSection(t: number) {
+  const { width, length } = styles.shawl.defaults;
+  const radius = 158,
+    s = (t - 0.536) * length;
+  const a = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, s / radius));
+  const drop = Math.max(0, Math.abs(s) - (Math.PI * radius) / 2);
+  const f = drop / ((length - Math.PI * radius) / 2);
+  return Array.from({ length: 65 }, (_, i) => {
+    const u = i / 64;
+    const fold = Math.sin(
+      u * Math.PI * 9 + 1.3 * Math.sin(t * 8) + 0.68 * Math.sin(13 * u + 4 * t),
+    );
+    const r = radius + (u - 0.5) * (155 + 115 * f) + 18 * f * f + 4 * fold;
+    return {
+      x: Math.sin(a) * r + 24 * Math.sin(f * 5) * Math.sign(s),
+      y: 263 + Math.cos(a) * r - drop + f * f * (9 * fold + 18 * (u - 0.5)),
+      z:
+        22 * fold -
+        96 * Math.cos(a) +
+        30 * Math.sin(4 * f) +
+        f * 22 * Math.sign(s),
+      u: u * width,
+    };
+  });
 }

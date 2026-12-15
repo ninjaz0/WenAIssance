@@ -1,0 +1,13 @@
+{
+  "id": "pleated",
+  "unit": "mm",
+  "defaults": {
+    "width": 2160,
+    "length": 780,
+    "waist": 720,
+    "folds": 36,
+    "border": 58
+  },
+  "slots": { "motif": "main", "ground": "ground", "hem": "border" },
+  "note": "自建百褶裙数字试样，展开尺寸不含缝份。"
+}

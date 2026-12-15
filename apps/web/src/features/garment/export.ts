@@ -1,3 +1,4 @@
+import { styles, type Style } from "../../../../../packages/garment/src/styles";
 const label = "AI 辅助设计";
 
 // PNG iTXt：关键字、压缩标记、压缩方式、语言、翻译关键字、UTF-8 正文。
@@ -18,14 +19,14 @@ function internationalText(text: string) {
 export async function exportSheet(
   cloth: HTMLCanvasElement,
   repeat: number,
-  scarf: boolean,
+  style: Style,
   format: "png" | "svg",
   content: string,
   repeatHeight = repeat,
 ) {
   const w = cloth.width,
     h = cloth.height;
-  const note = `${scarf ? "方巾" : "马面裙"} · 示意图　${w / 2} × ${h / 2} mm　花回 ${repeat} × ${Number(repeatHeight.toFixed(2))} mm`;
+  const note = `${styles[style].name} · 示意图　${w / 2} × ${h / 2} mm　花回 ${repeat} × ${Number(repeatHeight.toFixed(2))} mm`;
   const info = `${note} · ${label}`;
   let blob: Blob;
   if (format === "png") {
@@ -54,7 +55,7 @@ export async function exportSheet(
  <text x="${w - 32}" y="${h + 60}" text-anchor="end" fill="#a33824">${label}</text></g></svg>`;
     blob = new Blob([svg], { type: "image/svg+xml" });
   }
-  download(blob, `${scarf ? "scarf" : "mamian"}-demo.${format}`);
+  download(blob, `${style}-demo.${format}`);
 }
 
 export async function markedPng(canvas: HTMLCanvasElement, info: string) {
