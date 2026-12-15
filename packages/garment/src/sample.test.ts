@@ -101,6 +101,12 @@ it("回读说明本页无法复现的方案，仍列出来源和步骤", async (
     outfit: { ...square.outfit, params: { ...silk, side: 900 } },
   };
   expect(reason(await restore(load, json(wide)))).toContain("边长 880 mm");
+  // 已读出分区指派时只列被引用的纹谱的来源。
+  const unused = await restore(
+    load,
+    json({ ...wide, wenpus: { ...wide.wenpus, extra: derived } }),
+  );
+  expect(unused).toMatchObject({ ok: false, refs: [], scope: "used" });
   const corner = {
     ...square,
     outfit: {
@@ -129,6 +135,7 @@ it("回读说明本页无法复现的方案，仍列出来源和步骤", async (
     reason: "设计还没有服装方案",
     name: "草稿",
     refs: derived.sources,
+    scope: "record",
     steps: demo.steps,
   });
   expect(await restore(noEngine, null)).toMatchObject({
@@ -205,7 +212,11 @@ it("记录写明的分区变换与本页排布不一致时说明原因", async (
     ],
     [
       { pleat_inner: { slot: "inner", scale: 1.5 } },
-      "褶里与褶面的花回宽须相同",
+      "褶里花回宽 120 mm，须与褶面相同（80 mm）",
+    ],
+    [
+      { knee_band: { slot: "border", scale: 0.77501 } },
+      "膝襕的缩放须为模板值 0.775，记录为 0.77501",
     ],
     [
       { pleat_face: { slot: "ground", offset: [1] } },
@@ -237,6 +248,90 @@ it("记录写明的分区变换与本页排布不一致时说明原因", async (
     ground: { slot: "ground", scale: 1.5 },
   });
   expect(ok(await restore(noEngine, square)).sample.repeat).toBe(120);
+});
+
+it("极小倍率也按实际花回宽比较", async () => {
+  // 1e8 mm 见方的纹谱：倍率 0.0000008 是 80 mm，0.0000016 是 160 mm。
+  const huge = {
+    ...generators,
+    repeat: { ...generators.repeat, w: 1e8, h: 1e8 },
+    layers: generators.layers.map((layer) => ({
+      ...layer,
+      items: layer.items.map((item) => ({ ...item, size: item.size * 1.25e6 })),
+    })),
+  };
+  const withInner = (scale: number) =>
+    json({
+      ...demo,
+      wenpus: { ...demo.wenpus, huge },
+      outfit: {
+        ...demo.outfit,
+        patterns: { ...demo.outfit.patterns, inner: "huge" },
+        assign: {
+          ...demo.outfit.assign,
+          pleat_inner: { slot: "inner", scale },
+        },
+      },
+    });
+  expect(reason(await restore(load, withInner(0.0000016)))).toBe(
+    "褶里花回宽 160 mm，须与褶面相同（80 mm）",
+  );
+  ok(await restore(load, withInner(0.0000008)));
+});
+
+it("长宽比超限时写明实际比例，未放置的位图不要求附图", async () => {
+  const thin = json(demo);
+  thin.wenpus.main.repeat.h = 4;
+  expect(reason(await restore(load, thin))).toBe(
+    "纹谱「main」的花回长宽比为 20:1，超出演示范围（不超过 16:1）",
+  );
+  const unplaced = json(demo);
+  Object.assign(unplaced.wenpus.main.motifs, {
+    diamond: raster.motifs.diamond,
+  });
+  ok(await restore(load, unplaced));
+  const placed = json({ ...demo, wenpus: { main: raster } });
+  expect(reason(await restore(load, placed))).toContain("diamond.png");
+});
+
+it("另存了原谱的记录按派生关系展示来源和换色", async () => {
+  // 内置记录由 generators 派生：另存原谱后不走内置捷径，原谱的署名保留下来。
+  const square = snapshot(
+    { params: skirt, scarf: true, color: 2, repeat: 80, open: 50 },
+    at,
+    "ds_demo",
+  );
+  const credit = {
+    id: "own:gen",
+    title: "原谱独有来源",
+    holder: "甲",
+    license: "own",
+  };
+  const original = { ...generators, sources: [credit] };
+  const kept = ok(
+    await restore(
+      load,
+      json({ ...square, wenpus: { ...square.wenpus, original } }),
+    ),
+  ).sample;
+  expect(kept.collection).toMatchObject({
+    derived: true,
+    origin: { sources: [credit] },
+  });
+  // 名为 original 的键被当作普通纹谱引用、主纹也不是它派生的：不算派生。
+  const other = json({
+    ...demo,
+    wenpus: { ...demo.wenpus, original: derived },
+    outfit: {
+      ...demo.outfit,
+      patterns: { ...demo.outfit.patterns, border: "original" },
+    },
+  });
+  const plain = ok(await restore(load, other)).sample;
+  expect(plain.collection).toMatchObject({
+    derived: false,
+    origin: { id: generators.id },
+  });
 });
 
 it("回读对引用的纹谱运行检查，错误写进 issues", async () => {

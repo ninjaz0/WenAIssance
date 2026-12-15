@@ -31,6 +31,24 @@ it("换色清空原色名并重置近似标记，色号多于配色时提示", a
   }
 });
 
+it("完全透明的底色层不算底色，线色避开布底", async () => {
+  const clear = {
+    ...generators,
+    palette: [...generators.palette, { id: "clear", hex: "#FFFFFF" }],
+    layers: [
+      { id: "clear", type: "fill", color: "clear", opacity: 0 },
+      ...generators.layers,
+    ],
+  };
+  for (const palette of palettes) {
+    const { records } = await coordinate(engine, clear, palette);
+    for (const record of Object.values(records)) {
+      const inks = record.palette.filter((c) => c.id !== "clear");
+      expect(inks.map((c) => c.hex)).not.toContain(palette.base.toUpperCase());
+    }
+  }
+});
+
 it("四个槽位的线色都避开底色层，没有底色层时避开透出的布底", async () => {
   for (const palette of palettes)
     for (const input of [rosette, generators, derived]) {

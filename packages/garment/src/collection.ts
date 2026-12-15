@@ -23,12 +23,19 @@ export function colorChanges(engine: PatternEngine, from: Wenpu, to: Wenpu) {
     .map((d) => d.text);
 }
 
-// 花回宽高须为正数，长宽比不超过 16，否则排布无法演示。
-export function tileFits({ widthMm, heightMm }: TileSet[Slot]) {
-  return (
-    [widthMm, heightMm].every((n) => Number.isFinite(n) && n > 0) &&
-    Math.max(widthMm / heightMm, heightMm / widthMm) <= 16
-  );
+// 花回宽高须为正数，长宽比不超过 16:1，否则排布无法演示。没有问题时返回 undefined。
+export function tileProblem({ widthMm, heightMm }: TileSet[Slot]) {
+  if (![widthMm, heightMm].every((n) => Number.isFinite(n) && n > 0))
+    return "花回宽高须为正数";
+  const ratio = Math.max(widthMm / heightMm, heightMm / widthMm);
+  if (ratio > 16)
+    return `花回长宽比为 ${Number(ratio.toFixed(2))}:1，超出演示范围（不超过 16:1）`;
+}
+
+type Layer = Wenpu["layers"][number];
+// 完全透明的底色层不遮挡布底，不算底色。
+function visibleFill(layer: Layer): layer is Extract<Layer, { type: "fill" }> {
+  return layer.type === "fill" && (layer.opacity ?? 1) > 0;
 }
 
 // 保留原谱的群、图层、实例和色号引用。四个槽位分别选择一组同色系的色值。
@@ -51,7 +58,7 @@ export async function coordinate(
   const records = {} as Record<Slot, Wenpu>;
   const warnings = new Set<string>();
   const changes = {} as Record<Slot, string[]>;
-  const background = origin.layers.find((l) => l.type === "fill")?.color;
+  const background = origin.layers.find(visibleFill)?.color;
   const inks = origin.palette.filter((c) => c.id !== background);
   // 有底色层时底色用配方第一色，线色避开它；没有时透出布底，线色避开布底。
   const choices = Object.fromEntries(
@@ -96,7 +103,8 @@ export async function coordinate(
       if (d.level === "warning") warnings.add(`${d.rule} · ${d.message}`);
     }
     const tile = engine.renderTile(next);
-    if (!tileFits(tile)) throw Error("花回长宽比超出演示范围");
+    const problem = tileProblem(tile);
+    if (problem) throw Error(problem);
     records[slot] = next;
     tiles[slot] = { ...tile, svg: await engine.inlineImages(tile.svg, load) };
     changes[slot] = colorChanges(engine, origin, next);

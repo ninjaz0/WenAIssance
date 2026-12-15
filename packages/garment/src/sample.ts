@@ -2,7 +2,7 @@ import mamian from "../../../data/garments/mamian.json";
 import scarfTemplate from "../../../data/garments/scarf.json";
 import tiles from "../../../data/garments/tiles.json";
 import type { Source, Wenpu } from "../../../contracts/index.ts";
-import { colorChanges, tileFits, type Collection } from "./collection";
+import { colorChanges, tileProblem, type Collection } from "./collection";
 import { slots, type PatternEngine, type Slot } from "./derive";
 import { checkBands } from "./fit";
 import { prepareImages, type Attachments } from "./images";
@@ -40,7 +40,11 @@ export interface Sample {
 
 type Transform = { scale?: number; rotate?: number; offset?: number[] };
 // 印花分区按花回宽缩放，记录省略 scale 时为 1；其余分区按模板适配带高或尺寸。
-const printRegions = new Set(["pleat_face", "pleat_inner", "ground"]);
+const printRoles: Record<string, Slot> = {
+  pleat_face: "ground",
+  pleat_inner: "inner",
+  ground: "ground",
+};
 const regionNames: Record<string, string> = {
   skirt_door: "裙门",
   pleat_face: "褶面",
@@ -160,9 +164,20 @@ function integer(v: unknown, min: number, max: number): v is number {
 function finite(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
 }
-const near = (a: number, b: number) =>
-  Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
+// 缩放按相对误差比较，极小或极大的倍率也分得开；旋转和偏移按绝对误差比较。
+const sameScale = (a: number, b: number) =>
+  Math.abs(a - b) <= 1e-6 * Math.abs(b);
+const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6;
 const short = (n: number) => Number(n.toFixed(4));
+// 两个数在四位小数内相同时逐位加精度，提示里看得出差别。
+function pair(a: number, b: number) {
+  for (let digits = 4; digits <= 15; digits++) {
+    const x = Number(a.toFixed(digits));
+    const y = Number(b.toFixed(digits));
+    if (x !== y) return [x, y];
+  }
+  return [a, b];
+}
 
 // 本页排布不了的记录抛出 Unsupported，分享页展示原因、来源和步骤。
 class Unsupported extends Error {}
@@ -199,6 +214,16 @@ function rawSources(record: unknown) {
   return isObject(record) && Array.isArray(record.sources)
     ? record.sources.filter(isSource)
     : [];
+}
+// 主纹的 provenance.parent 指向原谱时才算由原谱派生。
+function derivedFrom(record: unknown, original: unknown) {
+  return (
+    isObject(record) &&
+    isObject(record.provenance) &&
+    isObject(original) &&
+    typeof original.id === "string" &&
+    record.provenance.parent === original.id
+  );
 }
 
 // 界面只能调褶数、褶面宽、褶深、幅宽和两条横襕的带高，其余尺寸须为模板默认值。
@@ -255,9 +280,19 @@ function readTransform(entry: Raw, name: string) {
   return { scale, rotate, offset: offset as [number, number] };
 }
 
+// 排布不了时，scope 为 used 表示 refs 只含被分区引用的纹谱的来源；
+// 为 record 表示还没读出分区指派，refs 是记录内登记的全部来源。
 export type Restored =
   | { ok: true; sample: Sample; issues: string[] }
-  | { ok: false; reason: string; name?: string; refs: Source[]; steps: Step[] };
+  | {
+      ok: false;
+      reason: string;
+      name?: string;
+      refs: Source[];
+      scope: "used" | "record";
+      steps: Step[];
+    };
+type Progress = { keys?: string[]; main?: string };
 
 // 按 assign[区域].slot → patterns[槽位] → wenpus[键] 取纹谱（契约草案 README）。
 // 本页的排布要求同一角色的分区共用一份纹谱：方巾中心与角隅、马面裙两条横襕。
@@ -273,20 +308,29 @@ export async function restore(
     isObject(design.source) && Array.isArray(design.source.refs)
       ? design.source.refs.filter(isSource)
       : [];
+  const progress: Progress = {};
   try {
     need(isObject(input), "文件不是设计记录");
-    return { ok: true, ...(await read(loadEngine, design, refs, steps)) };
+    return {
+      ok: true,
+      ...(await read(loadEngine, design, refs, steps, progress)),
+    };
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
-    const { name, wenpus } = design;
+    const { name } = design;
+    const wenpus = isObject(design.wenpus) ? design.wenpus : {};
+    // 读出分区指派后只列被引用的纹谱及主纹原谱的来源，否则列记录内登记的全部来源。
+    const lists = (progress.keys ?? Object.keys(wenpus)).map((key) =>
+      rawSources(wenpus[key]),
+    );
+    if (progress.main && derivedFrom(wenpus[progress.main], wenpus.original))
+      lists.push(rawSources(wenpus.original));
     return {
       ok: false,
       reason: error.message,
       ...(typeof name === "string" ? { name } : {}),
-      refs: mergeSources(
-        refs,
-        ...Object.values(isObject(wenpus) ? wenpus : {}).map(rawSources),
-      ),
+      refs: mergeSources(refs, ...lists),
+      scope: progress.keys ? "used" : "record",
       steps,
     };
   }
@@ -297,6 +341,7 @@ async function read(
   design: Raw,
   refs: Source[],
   steps: Step[],
+  progress: Progress,
 ) {
   const { outfit, wenpus } = design;
   need(isObject(outfit), "设计还没有服装方案");
@@ -307,13 +352,12 @@ async function read(
     `本页暂不支持服装模板「${String(outfit.template)}」`,
   );
   const template = scarf ? scarfTemplate : mamian;
-  const params = readParams(outfit.params, scarf);
-  need((outfit.placement ?? null) === null, "本页暂不支持服装方案的定位点");
+  const regions = Object.keys(template.slots);
   const { patterns, assign } = outfit;
   need(isObject(patterns) && isObject(assign), "服装方案缺少槽位或分区指派");
+  // 先读出各分区引用的纹谱，之后排布不了时也只列这些纹谱的来源。
   const keys: Record<string, string> = {};
-  const entries: Record<string, ReturnType<typeof readTransform>> = {};
-  for (const region of Object.keys(template.slots)) {
+  for (const region of regions) {
     const name = regionNames[region];
     const entry = assign[region];
     need(
@@ -326,8 +370,17 @@ async function read(
       `${name}的槽位「${entry.slot}」没有对应的纹谱`,
     );
     keys[region] = key;
-    entries[region] = readTransform(entry, name);
   }
+  progress.keys = [...new Set(Object.values(keys))];
+  progress.main = keys[scarf ? "center" : "skirt_door"];
+  const entries = Object.fromEntries(
+    regions.map((region) => [
+      region,
+      readTransform(assign[region] as Raw, regionNames[region]),
+    ]),
+  );
+  const params = readParams(outfit.params, scarf);
+  need((outfit.placement ?? null) === null, "本页暂不支持服装方案的定位点");
   need(
     scarf ? keys.corner === keys.center : keys.hem_band === keys.knee_band,
     scarf
@@ -365,8 +418,10 @@ async function read(
   // 键都是槽位名时按原键和原映射回读，排布与保存前逐字一致；否则按角色取纹谱。
   const direct = used.every(isSlot);
   const mapping = direct ? (roles as Mapping) : matching;
+  // 另存了原谱的记录要读原谱说明派生和来源，不走内置示例的捷径。
   const builtin =
     direct &&
+    !Object.hasOwn(wenpus, "original") &&
     used.every(
       (key) =>
         JSON.stringify(wenpus[key]) ===
@@ -401,11 +456,13 @@ async function read(
       set[slot] = done.tile;
     }
     for (const [key, { record, tile }] of rendered) {
-      need(tileFits(tile), `纹谱「${key}」的花回长宽比超出演示范围`);
+      const problem = tileProblem(tile);
+      need(!problem, `纹谱「${key}」的${problem}`);
       for (const d of engine.check(record))
         if (d.level === "error") issues.add(`${d.rule} · ${d.message}`);
     }
-    // 保存了原谱时按原谱与各槽位纹谱的色值差异说明派生；原谱读不出时按未派生的纹谱展示。
+    // 主纹由保存的原谱派生时，按原谱与各槽位纹谱的色值差异说明换色。
+    // 原谱读不出或与主纹没有派生关系时，按纹谱原有配色展示。
     let origin = records[mapping.main];
     let derived = false;
     const changes = Object.fromEntries(
@@ -414,11 +471,13 @@ async function read(
     if (Object.hasOwn(wenpus, "original")) {
       try {
         const parsed = engine.parse(wenpus.original);
-        for (const slot of slots)
-          if (!placeholder(slot))
-            changes[slot] = colorChanges(engine, parsed, records[slot]);
-        origin = parsed;
-        derived = true;
+        if (records[mapping.main].provenance.parent === parsed.id) {
+          for (const slot of slots)
+            if (!placeholder(slot))
+              changes[slot] = colorChanges(engine, parsed, records[slot]);
+          origin = parsed;
+          derived = true;
+        }
       } catch {
         for (const slot of slots) changes[slot] = [];
       }
@@ -470,27 +529,33 @@ async function read(
   };
   // 记录里写明的变换都要与本页的排布一致，否则如实说明暂不支持。
   const expected = transforms(sample, (role) => set[mapping[role]]);
-  for (const region of Object.keys(template.slots)) {
+  for (const region of regions) {
     const name = regionNames[region];
     const got = entries[region];
     const want = expected[region];
-    const print = printRegions.has(region);
-    const scale = got.scale ?? (print ? 1 : want.scale);
+    const role = Object.hasOwn(printRoles, region) ? printRoles[region] : null;
+    const scale = got.scale ?? (role ? 1 : want.scale);
     if (want.scale === undefined)
       need(scale === undefined, `${name}按模板摆放主纹，不支持写明缩放`);
-    else
-      need(
-        scale !== undefined && near(scale, want.scale),
-        print
-          ? `${name}与${faceName}的花回宽须相同（${short(repeat)} mm）`
-          : `${name}的缩放须为模板值 ${short(want.scale)}，记录为 ${short(scale ?? 1)}`,
+    else if (scale === undefined || !sameScale(scale, want.scale)) {
+      const actual = scale ?? 1;
+      if (role) {
+        const [width, face] = pair(actual * set[mapping[role]].widthMm, repeat);
+        throw new Unsupported(
+          `${name}花回宽 ${width} mm，须与${faceName}相同（${face} mm）`,
+        );
+      }
+      const [template, record] = pair(want.scale, actual);
+      throw new Unsupported(
+        `${name}的缩放须为模板值 ${template}，记录为 ${record}`,
       );
+    }
     const [wx, wy] = want.offset ?? [0, 0];
     need(
       near(got.rotate, want.rotate ?? 0) &&
         near(got.offset[0], wx) &&
         near(got.offset[1], wy),
-      print
+      role
         ? `${name}的旋转和偏移须与${faceName}相同`
         : `${name}按模板摆放，不支持旋转或偏移`,
     );

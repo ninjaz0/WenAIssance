@@ -36,19 +36,21 @@ export function checkBands(
     record.repeat.w /
     friezes.reduce((n, layer) => gcd(n, (layer.div ?? [1, 1])[0]), 0);
   // 在带高下限和可用空间内，取与当前带高最接近、两位小数后复查 S005 仍通过的段数。
+  // 理想带高略超出范围时先取边界值，S005 允许的误差内仍可排成整数段。
   function suggest(band: Band) {
     const exact = boundEdge(band, tile) / period;
+    const max = band.max ?? Number.POSITIVE_INFINITY;
+    if (max < bandMin) return;
     let best: number | undefined;
     for (
       let count = Math.max(1, Math.floor(exact) - 1);
       count <= Math.ceil(exact) + 1;
       count++
     ) {
-      const height =
+      const ideal =
         Math.round((band.length * tile.heightMm * 100) / (count * period)) /
         100;
-      if (height < bandMin || height > (band.max ?? Number.POSITIVE_INFINITY))
-        continue;
+      const height = Math.min(max, Math.max(bandMin, ideal));
       if (s005({ ...band, height }).length) continue;
       if (
         best === undefined ||

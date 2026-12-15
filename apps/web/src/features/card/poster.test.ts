@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import derived from "../../../../../contracts/fixtures/wenpu/derived.json";
+import generators from "../../../../../contracts/fixtures/wenpu/generators.json";
+import tiles from "../../../../../data/garments/tiles.json";
 import demo from "../../../../../docs/contract-drafts/fixtures/design/demo.json";
 import type { PatternEngine } from "../../../../../packages/garment/src/derive";
 import { restore } from "../../../../../packages/garment/src/sample";
@@ -26,4 +28,23 @@ it("设计卡合并设计级来源与所用纹谱的来源，未派生的纹谱�
   expect(sources).toEqual([other, ...derived.sources]);
   expect(colors).toEqual(derived.palette.map((c) => c.hex.toUpperCase()));
   expect(slots[0]).toBe(`主纹 · ${derived.name}`);
+});
+
+it("内置记录另存了原谱时，设计卡列出原谱的署名", async () => {
+  const credit = {
+    id: "own:gen",
+    title: "原谱独有来源",
+    holder: "甲",
+    license: "own",
+  };
+  const data = {
+    ...demo,
+    wenpus: {
+      main: tiles[0].main.record,
+      original: { ...generators, sources: [credit] },
+    },
+  };
+  const result = await restore(async () => engine, structuredClone(data));
+  if (!result.ok) throw Error(result.reason);
+  expect(card(result.sample).sources).toEqual([credit]);
 });

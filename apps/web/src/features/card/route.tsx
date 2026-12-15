@@ -15,6 +15,7 @@ function Unsupported({
   reason,
   name,
   refs,
+  scope,
   steps,
 }: Extract<Restored, { ok: false }>) {
   return (
@@ -23,13 +24,13 @@ function Unsupported({
       <p role="alert" className="dc-issues">
         本页暂不能排布此设计：{reason}
       </p>
-      <h3>来源与许可</h3>
+      <h3>{scope === "used" ? "来源与许可" : "记录内登记的来源与许可"}</h3>
       {refs.length ? (
         refs.map((source) => (
           <p key={JSON.stringify(source)}>{credit(source)}</p>
         ))
       ) : (
-        <p>设计没有登记来源与许可。</p>
+        <p>设计和所用纹谱都没有登记来源与许可。</p>
       )}
       <Steps steps={steps} />
     </article>

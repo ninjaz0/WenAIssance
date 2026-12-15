@@ -74,3 +74,37 @@ it("建议带高不低于下限，也不与下一条带或裙摆重叠", async (
   expect(issues.map((d) => d.fit)).toEqual([undefined, undefined]);
   expect(issues[0].message).toContain("20 mm 到 180 mm 之间没有合适的带高");
 });
+
+it("理想带高略超出范围时取边界值，复查 S005 后仍可用", async () => {
+  // 600.4 × 40：一段的理想带高 19.99 mm，取 20 mm 时与周期只差 0.4 mm，在 S005 容差内。
+  const near = await banded(600.4, 40);
+  const narrow = { ...skirt, count: 5, p: 24 };
+  narrow.waist = dimensions(narrow).waist;
+  const fits = checkBands(
+    engine,
+    near.records.border,
+    near.tiles.border,
+    bands(narrow, false),
+  ).map((d) => d.fit);
+  expect(fits).toEqual([20, 20]);
+  const fitted = { ...narrow, kneeHeight: 20, hemHeight: 20 };
+  expect(
+    checkBands(
+      engine,
+      near.records.border,
+      near.tiles.border,
+      bands(fitted, false),
+    ),
+  ).toEqual([]);
+  expect(checkSkirt(fitted)).toEqual([]);
+  // 155 × 56：底襕一段的理想带高 130.06 mm，取上限 130 mm 比两段的 65.03 mm 更接近 105 mm。
+  const tall = await banded(155, 56);
+  expect(
+    checkBands(
+      engine,
+      tall.records.border,
+      tall.tiles.border,
+      bands(skirt, false),
+    ).map((d) => d.fit),
+  ).toEqual([65.03, 130]);
+});
