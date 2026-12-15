@@ -1,6 +1,6 @@
 import type { Design, Wenpu } from "@wenaissance/contracts";
 import { Button, Panel, Select, Tabs } from "@wenaissance/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { createDesign, useDesign } from "../../app/design-store";
 import { Candidate, Chat } from "./chat";
@@ -16,6 +16,7 @@ import { Icon } from "./icon";
 import { Inspector, Layers, Palette, TextView } from "./panels";
 import { Preview } from "./preview";
 import { useChat } from "./use-chat";
+import { useImages } from "./use-images";
 
 function Editor({
   design,
@@ -50,6 +51,9 @@ function Editor({
     preview && typeof preview === "object" && "attachments" in preview
       ? preview.attachments
       : undefined;
+  const originalImages = useImages(current, attachments);
+  const candidateImages = useImages(candidate?.next, attachments, true);
+  const adopted = useRef<Wenpu | null>(null);
   function select(id: string, n = 0) {
     setSelected(id);
     setItem(n);
@@ -77,7 +81,13 @@ function Editor({
   }
   function adopt() {
     const model = candidate?.log.rounds.at(-1)?.model;
-    if (!candidate || !model) return;
+    if (
+      !candidate ||
+      !model ||
+      !candidateImages.ready ||
+      adopted.current === candidate.next
+    )
+      return;
     const chars = Array.from(candidate.instruction.replace(/\s+/g, " "));
     const summary =
       chars.length > 40 ? `${chars.slice(0, 40).join("")}…` : chars.join("");
@@ -91,6 +101,7 @@ function Editor({
           note: null,
         }),
       );
+      adopted.current = candidate.next;
       chat.decide("adopted");
       setFocus(undefined);
       setError("");
@@ -203,12 +214,16 @@ function Editor({
           <Inspector w={w} highlight={highlight} />
         </div>
         <div className="wb-center">
-          <Candidate chat={chat} adopt={adopt} />
+          <Candidate chat={chat} adopt={adopt} assets={candidateImages} />
           <Preview
             w={w}
             layer={layer}
             focus={focus?.source === w ? focus.target : undefined}
-            attachments={attachments}
+            assets={
+              candidate && !candidate.original
+                ? candidateImages
+                : originalImages
+            }
           />
           <TextView w={w} />
         </div>

@@ -8,30 +8,17 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  inlineImages,
-  renderRegion,
-} from "../../../../../packages/wenpu/src/index";
+import { renderRegion } from "../../../../../packages/wenpu/src/index";
 import type { Location } from "./editor";
 import { Icon } from "./icon";
+import { attachment, type Images } from "./use-images";
 
 export function region(w: Wenpu, attachments?: unknown) {
   return renderRegion(
     w,
     { widthMm: 2 * w.repeat.w, heightMm: 2 * w.repeat.h },
     {
-      resolveHref(href) {
-        if (
-          attachments &&
-          typeof attachments === "object" &&
-          Object.hasOwn(attachments, href)
-        ) {
-          const image = Reflect.get(attachments, href);
-          if (typeof image === "string" && image.startsWith("data:image/"))
-            return image;
-        }
-        return href;
-      },
+      resolveHref: (href) => attachment(attachments, href) ?? href,
     },
   );
 }
@@ -42,48 +29,6 @@ function image(svg: string) {
     .replaceAll("(", "%28")
     .replaceAll(")", "%29");
   return `url("data:image/svg+xml,${uri}")`;
-}
-
-// SVG 作为独立图片平铺，既不插入外部标记，也不与同页其他 SVG 共用定义编号。
-function usePattern(w: Wenpu, attachments: unknown) {
-  const source = useMemo(() => region(w, attachments), [w, attachments]);
-  const external =
-    source.includes("<image ") && /<image [^>]*href="(?!data:)/.test(source);
-  const [loaded, setLoaded] = useState<{
-    source: string;
-    svg?: string;
-    error?: string;
-  }>();
-  useEffect(() => {
-    if (!external) return;
-    const controller = new AbortController();
-    inlineImages(source, async (href) => {
-      const url = new URL(href, window.location.href);
-      if (url.origin !== window.location.origin) throw Error("只支持本站图片");
-      const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok || !res.headers.get("Content-Type")?.startsWith("image/"))
-        throw Error(`无法读取配图 ${href}，请确认图片地址或随设计提供附件。`);
-      return res.blob();
-    })
-      .then((svg) => {
-        if (!controller.signal.aborted) setLoaded({ source, svg });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setLoaded({ source, error: error.message });
-      });
-    return () => controller.abort();
-  }, [source, external]);
-  const svg = external
-    ? loaded?.source === source
-      ? loaded.svg
-      : undefined
-    : source;
-  const background = useMemo(() => svg && image(svg), [svg]);
-  return {
-    background,
-    error: external && loaded?.source === source ? loaded.error : undefined,
-  };
 }
 
 function Marks({
@@ -154,14 +99,18 @@ export function Preview({
   w,
   layer,
   focus,
-  attachments,
+  assets,
 }: {
   w: Wenpu;
   layer: Layer;
   focus: Location;
-  attachments?: unknown;
+  assets: Images;
 }) {
-  const { background, error } = usePattern(w, attachments);
+  const { images, ready, error } = assets;
+  const background = useMemo(
+    () => (ready ? image(region(w, images)) : undefined),
+    [w, images, ready],
+  );
   const [zoom, setZoom] = useState(1);
   const [frames, setFrames] = useState(false);
   const [grid, setGrid] = useState(false);

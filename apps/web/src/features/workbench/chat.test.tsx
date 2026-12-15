@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { fireEvent, screen, within } from "@testing-library/dom";
 import type { Op } from "@wenaissance/contracts";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
+import { applyOps } from "../../../../../packages/wenpu/src/index";
 import {
   createDesign,
   exportDesign,
@@ -29,24 +32,60 @@ function response(model: string, ops: Op[]) {
   });
 }
 
+function deferredResponse() {
+  let resolve!: (response: Response) => void;
+  const pending = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { pending, resolve };
+}
+
+function bitmap(motif: string, href: string): Op {
+  return {
+    op: "replace_motif",
+    motif,
+    def: { kind: "raster", href, px: [800, 800] },
+  };
+}
+const missing = bitmap("flower", "/files/cells/missing.png");
+async function png() {
+  const data = await readFile(
+    resolve(
+      import.meta.dirname,
+      "../../../../../contracts/fixtures/analysis/met-69767-cell.png",
+    ),
+  );
+  return new Response(new Uint8Array(data), {
+    headers: { "Content-Type": "image/png" },
+  });
+}
+
 // 只替换 HTTP 边界，保留 runAgent 的解析、真实检查、重试和溯源。
 function service(
   post: (options: RequestInit) => Response | Promise<Response>,
   kb: unknown = [],
 ) {
   const chat = vi.fn(post);
+  const image = vi.fn(
+    async (_url: URL, _options: RequestInit) =>
+      new Response(null, { status: 404 }),
+  );
   const fetcher = vi.fn<typeof fetch>(async (url, options = {}) => {
     if (String(url).endsWith("/api/kb")) return Response.json(kb);
     if (String(url).endsWith("/api/llm/chat") && options.method === "POST")
       return chat(options);
+    if (url instanceof URL && url.pathname.startsWith("/files/"))
+      return image(url, options);
     throw Error("意外请求");
   });
   vi.stubGlobal("fetch", fetcher);
-  return { chat, fetcher };
+  return { chat, fetcher, image };
 }
 
-async function openChat(slot = "main") {
-  const main = exportDesign("demo").wenpus.main;
+async function openChat(
+  slot = "main",
+  main = exportDesign("demo").wenpus.main,
+) {
   const { id } = createDesign({ main });
   if (slot !== "main") updateWenpu(id, slot, { ...main, name: "裙边副纹" });
   await open(`${id}?slot=${slot}`);
@@ -61,6 +100,104 @@ async function send() {
 }
 const conversation = () =>
   within(screen.getByRole("tabpanel", { name: "AI 对话" }));
+
+const adopt = () =>
+  screen.getByRole<HTMLButtonElement>("button", { name: "采用" });
+
+it("候选等齐所有配图才能采用，重试只补失败的图片，连点也只写一次", async () => {
+  const { image } = service(() =>
+    response("art", [missing, bitmap("fret", "/files/cells/ok.png")]),
+  );
+  const decode = vi.fn(async () => {});
+  vi.stubGlobal(
+    "Image",
+    class {
+      decode = decode;
+    },
+  );
+  const first = deferredResponse();
+  const retry = deferredResponse();
+  const ok = await png();
+  let attempts = 0;
+  image.mockImplementation(async (url) => {
+    if (url.pathname.endsWith("ok.png")) return ok.clone();
+    if (++attempts === 1) return first.pending;
+    return attempts === 2 ? retry.pending : ok.clone();
+  });
+  const original = await openChat();
+  await send();
+  expect(image).toHaveBeenCalledTimes(2);
+  expect(adopt().disabled).toBe(true);
+  await click("采用");
+  expect(stored()).toEqual(original);
+  await act(() => first.resolve(new Response(null, { status: 404 })));
+  expect(screen.getByRole("alert").textContent).toContain("missing.png");
+  expect(adopt().disabled).toBe(true);
+  await click("采用");
+  expect(stored()).toEqual(original);
+  await click("重试配图");
+  expect(adopt().disabled).toBe(true);
+  expect(image).toHaveBeenCalledTimes(3);
+  await act(async () => {
+    retry.resolve(await png());
+    await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(2));
+  });
+  expect(adopt().disabled).toBe(false);
+  expect(decodeURIComponent(background())).toContain("data:image/png;base64,");
+  const button = adopt();
+  await act(() => {
+    fireEvent.click(button);
+    fireEvent.click(button);
+  });
+  expect(stored().steps).toHaveLength(1);
+  expect(stored().wenpus.main.provenance.ai).toHaveLength(1);
+  expect(stored().wenpus.main.motifs.flower).toMatchObject({
+    href: "/files/cells/missing.png",
+  });
+});
+
+it("404 后成功加载原稿也不能采用失败的候选，切回仍能重试", async () => {
+  const { image } = service(() => response("art", [missing]));
+  const originalImage = await png();
+  image.mockImplementation(async (url) =>
+    url.pathname.endsWith("original.png")
+      ? originalImage.clone()
+      : new Response(null, { status: 404 }),
+  );
+  const original = await openChat(
+    "main",
+    applyOps(
+      exportDesign("demo").wenpus.main,
+      [bitmap("flower", "/files/cells/original.png")],
+      { actor: "human" },
+    ),
+  );
+  await send();
+  expect(screen.getByRole("alert").textContent).toContain("missing.png");
+  await click("对照原稿");
+  expect(decodeURIComponent(background())).toContain("data:image/png;base64,");
+  expect(adopt().disabled).toBe(true);
+  await click("采用");
+  expect(stored()).toEqual(original);
+  await click("查看候选");
+  expect(adopt().disabled).toBe(true);
+  expect(screen.getByRole("button", { name: "重试配图" })).toBeTruthy();
+});
+
+it("放弃后同一地址的新候选不受旧配图迟到成功的影响", async () => {
+  const { image } = service(() => response("art", [missing]));
+  const old = deferredResponse();
+  image.mockImplementationOnce(() => old.pending);
+  const original = await openChat();
+  await send();
+  await click("放弃");
+  await send();
+  expect(screen.getByRole("alert").textContent).toContain("missing.png");
+  await act(async () => old.resolve(await png()));
+  expect(image.mock.calls[0][1].signal?.aborted).toBe(true);
+  expect(adopt().disabled).toBe(true);
+  expect(stored()).toEqual(original);
+});
 
 it("逐轮展示 S001、修复操作和差异，采用才保存最终模型的一次 AI 溯源，可撤销、重做", async () => {
   const { chat, fetcher } = service(({ body }) =>

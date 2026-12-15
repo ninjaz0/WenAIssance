@@ -9,6 +9,7 @@ import type { Change } from "../../../../../packages/wenpu/src/index";
 import { Icon } from "./icon";
 import { Diagnostics } from "./panels";
 import type { ChatSession } from "./use-chat";
+import type { Images } from "./use-images";
 import "./chat.css";
 
 const codeKey = "wenaissance:workbench:access-code";
@@ -363,9 +364,11 @@ export function Chat({ chat, steps }: { chat: ChatSession; steps: Step[] }) {
 export function Candidate({
   chat,
   adopt,
+  assets,
 }: {
   chat: ChatSession;
   adopt: () => void;
+  assets: Images;
 }) {
   const { candidate } = chat;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -394,11 +397,17 @@ export function Candidate({
           <Button variant="outline" onClick={() => chat.decide("discarded")}>
             放弃
           </Button>
-          <Button variant="primary" onClick={adopt}>
+          {assets.retry && <Button onClick={assets.retry}>重试配图</Button>}
+          <Button variant="primary" disabled={!assets.ready} onClick={adopt}>
             采用
           </Button>
         </div>
       </div>
+      {original && !assets.ready && (
+        <p role={assets.error ? "alert" : "status"}>
+          {assets.error ?? "正在载入候选配图…"}
+        </p>
+      )}
       {changes.length ? (
         <ul>
           {changes.map((change) => (
