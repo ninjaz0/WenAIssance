@@ -11,5 +11,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["apps", "packages", "contracts/*.ts"]
+  "include": ["apps", "packages", "contracts/*.ts", "eval/e4"]
 }
