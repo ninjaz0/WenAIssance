@@ -77,6 +77,48 @@ it("通过检查但没有执行用户指令，不得分", async () => {
   expect(feedback.detail).toContain("/palette/1/hex");
 });
 
+it("试跑分组记录用量、模型、耗时和失败原文，不记录请求或成功轮原文", async () => {
+  const task = getTask("structure-06");
+  const record = vi.fn();
+  const usage = { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 };
+  const llm = mockLlm(task.id);
+  const row = await evaluate(
+    task,
+    async (request) => ({
+      ...(await llm(request)),
+      usage: { ...usage, extra: "不应保存" },
+    }),
+    record,
+  );
+  expect(record).toHaveBeenCalledTimes(2);
+  const [on, off] = record.mock.calls.map(([entry]) => entry);
+  expect(on).toMatchObject({
+    id: task.id,
+    group: "feedback",
+    passed: true,
+    status: "passed",
+  });
+  expect(on.rounds).toHaveLength(2);
+  expect(on.rounds[0]).toMatchObject({
+    model: "mock",
+    usage,
+    errors: [expect.objectContaining({ rule: "S001" })],
+    raw: expect.stringContaining("set_group"),
+  });
+  expect(on.rounds[0].elapsedMs).toBeGreaterThanOrEqual(0);
+  expect(on.rounds[1].raw).toBeUndefined();
+  expect(off).toMatchObject({
+    group: "control",
+    passed: false,
+    status: "rolled_back",
+  });
+  expect(off.rounds).toHaveLength(4);
+  expect(JSON.stringify([on, off])).not.toMatch(/request|不应保存/);
+  const { markdown, csv } = report([row], "mock", true);
+  expect(markdown).toContain("子集试跑（1 条）");
+  expect(csv).toContain("子集试跑（1 条）");
+});
+
 it("负例只认实际 error 的规则、路径和建议值，包括 false，拒绝仅在说明里提到规则", async () => {
   const task = getTask("invalid-02");
   const input = {

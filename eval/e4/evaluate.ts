@@ -3,6 +3,7 @@ import {
   isCheckerMessage,
   runAgent,
   type AgentInput,
+  type AgentLog,
   type AgentResult,
 } from "@wenaissance/agent";
 import type { Wenpu } from "@wenaissance/wenpu";
@@ -94,30 +95,60 @@ export function score(task: Instruction, result: AgentResult): Score {
   };
 }
 
+type Group = "feedback" | "control";
+
+function trialEntry(
+  id: string,
+  group: Group,
+  log: AgentLog,
+  { passed, detail }: Score,
+) {
+  return {
+    id,
+    group,
+    passed,
+    detail,
+    status: log.status,
+    rounds: log.rounds.map(
+      ({ elapsedMs, model, usage, diagnostics, error, raw }) => {
+        const errors = diagnostics.filter((d) => d.level === "error");
+        return {
+          elapsedMs,
+          model,
+          usage: usage && {
+            prompt_tokens: usage.prompt_tokens,
+            completion_tokens: usage.completion_tokens,
+            total_tokens: usage.total_tokens,
+          },
+          errors,
+          error,
+          raw: !passed || error || errors.length ? raw : undefined,
+        };
+      },
+    ),
+  };
+}
+
 export async function evaluate(
   task: Instruction,
   llm: AgentInput["llm"],
+  record?: (entry: ReturnType<typeof trialEntry>) => void,
 ): Promise<Row> {
   const input = { wenpu: loadFixture(task), instruction: task.instruction };
-  const feedback = await runAgent({ ...input, llm });
-  const control = await runAgent({
-    ...input,
-    llm: (request) =>
-      llm({
-        ...request,
-        messages: request.messages.filter((m) => !isCheckerMessage(m)),
-      }),
-  });
-  return {
-    task,
-    feedback: score(task, feedback),
-    control: score(task, control),
-    models: [
-      ...new Set(
-        [...feedback.log.rounds, ...control.log.rounds].map(
-          (round) => round.model,
-        ),
-      ),
-    ],
-  };
+  const models = new Set<string>();
+  async function run(group: Group, call: AgentInput["llm"]) {
+    const result = await runAgent({ ...input, llm: call });
+    for (const round of result.log.rounds) models.add(round.model);
+    const outcome = score(task, result);
+    record?.(trialEntry(task.id, group, result.log, outcome));
+    return outcome;
+  }
+  const feedback = await run("feedback", llm);
+  const control = await run("control", (request) =>
+    llm({
+      ...request,
+      messages: request.messages.filter((m) => !isCheckerMessage(m)),
+    }),
+  );
+  return { task, feedback, control, models: [...models] };
 }

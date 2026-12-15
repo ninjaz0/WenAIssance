@@ -37,12 +37,13 @@ function outcome(score: Score) {
   return `${score.passed ? "通过" : "失败"}，修复 ${score.repairs} 轮，${score.detail}`;
 }
 
-export function report(rows: Row[], mode: "mock" | "http") {
+export function report(rows: Row[], mode: "mock" | "http", trial = false) {
   const models = [...new Set(rows.flatMap((row) => row.models))].join("、");
-  const condition =
+  const source =
     mode === "mock"
       ? "mock 仅验证流水线，数字不代表真实模型表现。测试指令由 AI 辅助编写。"
       : `http 模型代理（${models}）。测试指令由 AI 辅助编写，候选操作由 AI 生成。`;
+  const condition = trial ? `子集试跑（${rows.length} 条）。${source}` : source;
   const summary: string[][] = [];
   const detail: string[][] = [];
   const csv = [
