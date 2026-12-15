@@ -112,6 +112,7 @@ def test_env_example_keys_known():
         "LLM_API_KEY",
         "LLM_VISION_MODEL",
         "LLM_TEXT_MODEL",
+        "LLM_TIMEOUT",
         "ACCESS_CODE",
         "DAILY_BUDGET",
     }
