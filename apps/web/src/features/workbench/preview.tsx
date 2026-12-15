@@ -37,7 +37,11 @@ export function region(w: Wenpu, attachments?: unknown) {
 }
 
 function image(svg: string) {
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  // CSS 的 url() 也用圆括号，转义 SVG 内的 matrix() 与 url(#frame)。
+  const uri = encodeURIComponent(svg)
+    .replaceAll("(", "%28")
+    .replaceAll(")", "%29");
+  return `url("data:image/svg+xml,${uri}")`;
 }
 
 // SVG 作为独立图片平铺，既不插入外部标记，也不与同页其他 SVG 共用定义编号。
@@ -203,7 +207,10 @@ export function Preview({
     pan(shift.current.x * factor, shift.current.y * factor);
   }, [scale, pan]);
   useEffect(() => {
-    if (focus) pan(0, 0);
+    if (focus) {
+      pan(0, 0);
+      viewport.current?.scrollIntoView?.({ block: "nearest" });
+    }
   }, [focus, pan]);
   const texture: CSSProperties = {
     inset: `${-y}px ${-x}px`,
@@ -303,7 +310,7 @@ export function Preview({
       <div className="wb-line wb-view-footer">
         <span className="wb-tools wb-muted">
           <Icon name="move" size={15} />
-          拖动平移 · 滚轮缩放
+          拖动平移<span> · 滚轮缩放</span>
         </span>
         <div className="wb-tools">
           <Button

@@ -1,11 +1,7 @@
 import type { Diagnostic, Layer, Wenpu } from "@wenaissance/contracts";
 import { Button, ColorField, colorSets, Panel, Select } from "@wenaissance/ui";
-import { useMemo, useRef } from "react";
-import {
-  check,
-  renderTile,
-  toText,
-} from "../../../../../packages/wenpu/src/index";
+import { useRef } from "react";
+import { renderTile, toText } from "../../../../../packages/wenpu/src/index";
 import {
   type Edit,
   type Location,
@@ -14,6 +10,7 @@ import {
   newLayer,
 } from "./editor";
 import { Icon } from "./icon";
+import { useDiagnostics } from "./use-diagnostics";
 
 function Thumbnail({ w, layer }: { w: Wenpu; layer: Layer }) {
   if (layer.type === "fill")
@@ -76,8 +73,13 @@ export function Layers({
                 添加图层
               </option>
               {Object.entries(layerNames).map(([type, name]) => (
-                <option key={type} value={type}>
+                <option
+                  key={type}
+                  value={type}
+                  disabled={type === "fill" && w.palette.length === 0}
+                >
                   {name}
+                  {type === "fill" && !w.palette.length && "（需要色卡）"}
                 </option>
               ))}
             </Select>
@@ -237,7 +239,7 @@ export function Inspector({
   w: Wenpu;
   highlight: (target: Location) => void;
 }) {
-  const diagnostics = useMemo(() => check(w), [w]);
+  const diagnostics = useDiagnostics(w);
   return (
     <Panel compact className="wb-inspector">
       <h2>
@@ -245,15 +247,16 @@ export function Inspector({
         检查器
       </h2>
       <div aria-live="polite">
-        {!diagnostics.length && (
+        {!diagnostics && <p className="wb-muted">正在检查…</p>}
+        {diagnostics?.length === 0 && (
           <p className="wb-ok">
             <Icon name="check" />
             检查通过
           </p>
         )}
         {(Object.keys(levels) as Diagnostic["level"][]).map((level) => {
-          const group = diagnostics.filter((d) => d.level === level);
-          if (!group.length) return null;
+          const group = diagnostics?.filter((d) => d.level === level);
+          if (!group?.length) return null;
           return (
             <div key={level} data-level={level}>
               <h3>
@@ -263,7 +266,9 @@ export function Inspector({
                 const target = locate(w, d.path);
                 const content = (
                   <>
-                    <b>{d.rule}</b> {d.message}
+                    <b>{d.rule}</b>{" "}
+                    {target?.item !== undefined && `实例 ${target.item + 1} · `}
+                    {d.message}
                     {d.suggest != null && (
                       <small>建议值 {suggestion(d.suggest)}</small>
                     )}

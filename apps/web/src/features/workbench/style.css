@@ -384,6 +384,12 @@
 .wb-genes h2 {
   border-bottom: 1px solid var(--line);
 }
+.wb-genes .wb-generator {
+  font-size: 13px;
+  width: auto;
+  min-height: 30px;
+  padding: 4px 8px;
+}
 .wb-block {
   display: grid;
   gap: 12px;
@@ -507,7 +513,7 @@
   .wb-viewport {
     height: clamp(310px, 47dvh, 470px);
   }
-  .wb-view-footer .wb-tools:first-child svg,
+  .wb-view-footer .wb-tools:first-child span,
   .wb-view-tools h2 svg {
     display: none;
   }
@@ -522,9 +528,6 @@
   }
   .wb-view-footer .ui-button:last-child {
     margin-left: 0;
-  }
-  .wb-view-footer .wb-tools:first-child {
-    font-size: 11px;
   }
   .wb-fold .wb-pair {
     gap: 16px;

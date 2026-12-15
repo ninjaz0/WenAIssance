@@ -171,7 +171,30 @@ function Generator({
   return (
     <div className="wb-block">
       <h3>
-        生成器参数 <span>{generatorNames[gen]}</span>
+        生成器参数
+        {motif.source || motif.kb ? (
+          <span>{generatorNames[gen]}</span>
+        ) : (
+          <Select
+            className="wb-generator"
+            aria-label="生成器类型"
+            title="切换后会重置这个母题的参数，所有同名实例一起更新"
+            value={gen}
+            onChange={(e) =>
+              edit({
+                op: "replace_motif",
+                motif: id,
+                def: { ...motif, gen: e.currentTarget.value, params: {} },
+              })
+            }
+          >
+            {Object.entries(generatorNames).map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        )}
       </h3>
       <div className="wb-pair">
         {numeric[gen as keyof typeof numeric].map(
@@ -180,7 +203,11 @@ function Generator({
               key={key}
               label={label}
               unit={unit}
-              value={Number(params[key] ?? fallback)}
+              value={
+                typeof params[key] === "number" && Number.isFinite(params[key])
+                  ? Math.min(max, Math.max(min, Math.round(params[key])))
+                  : fallback
+              }
               step={1}
               min={min}
               max={max}
@@ -192,7 +219,7 @@ function Generator({
       {gen === "wan" && (
         <Select
           aria-label="旋向"
-          value={String(params.direction ?? "left")}
+          value={params.direction === "right" ? "right" : "left"}
           onChange={(e) => set("direction", e.currentTarget.value)}
         >
           <option value="left">左旋</option>
@@ -208,7 +235,7 @@ function Generator({
           />
           <Select
             aria-label="中心装饰"
-            value={String(params.ornament ?? "none")}
+            value={params.ornament === "dot" ? "dot" : "none"}
             onChange={(e) => set("ornament", e.currentTarget.value)}
           >
             <option value="none">无装饰</option>
