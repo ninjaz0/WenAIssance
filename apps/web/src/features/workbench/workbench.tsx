@@ -207,6 +207,8 @@ function Editor({
           <Preview
             w={w}
             layer={layer}
+            index={index}
+            edit={panel === "genes" && !locked ? edit : undefined}
             focus={focus?.source === w ? focus.target : undefined}
             attachments={attachments}
           />

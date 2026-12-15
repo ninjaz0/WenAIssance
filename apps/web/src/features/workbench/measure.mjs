@@ -1,6 +1,7 @@
 // 仅供 pnpm dev 下从示例页的控制台显式调用，不进入应用入口。
 import demo from "../../../../../contracts/fixtures/design/demo.json";
-import { createDesign } from "../../app/design-store";
+import { symmetry } from "../../../../../packages/wenpu/src/index";
+import { createDesign, exportDesign } from "../../app/design-store";
 
 function frame() {
   return new Promise((resolve) => requestAnimationFrame(resolve));
@@ -24,7 +25,7 @@ function report(times) {
   };
 }
 
-export async function measure(count = 500, group = "p2") {
+async function sample(count, group, run) {
   if (
     location.pathname !== "/workbench/demo" ||
     document.visibilityState !== "visible"
@@ -45,10 +46,10 @@ export async function measure(count = 500, group = "p2") {
     main: {
       ...main,
       repeat: { w: 80, h: 80 },
-      layers: [{ type: "wallpaper", group: "p1", id: "main", items }],
+      layers: [{ type: "wallpaper", group, id: "main", items }],
     },
   });
-  const times = { color: [], group: [] };
+
   try {
     navigate(`/workbench/${id}`);
     for (
@@ -61,6 +62,18 @@ export async function measure(count = 500, group = "p2") {
       throw Error("测试设计未载入");
     await frame();
     const sheet = document.querySelector(".wb-sheet");
+    return await run(sheet, id);
+  } finally {
+    navigate(original);
+    localStorage.removeItem(`wenaissance:v0.1:design:${id}`);
+    await frame();
+    await frame();
+  }
+}
+
+export async function measure(count = 500, group = "p2") {
+  return sample(count, "p1", async (sheet) => {
+    const times = { color: [], group: [] };
     // 交替使用两个值。覆盖控件事件、落盘、React 提交、SVG 解码和后续绘制机会。
     for (let i = 0; i < 24; i++) {
       for (const key of ["color", "group"]) {
@@ -99,10 +112,115 @@ export async function measure(count = 500, group = "p2") {
       color: report(times.color),
       group: report(times.group),
     };
-  } finally {
-    navigate(original);
-    localStorage.removeItem(`wenaissance:v0.1:design:${id}`);
-    await frame();
-    await frame();
+  });
+}
+
+// 每次 rAF 发送一个输入事件，直到下次回调才能记入该帧耗时。
+// 先完成图像解码和检查，单独记录按下、松手，不将加载算进连续拖动。
+async function gesture(kind, n, view, id) {
+  document.querySelector('[aria-label="复位画布"]').click();
+  await frame();
+  await frame();
+  const target =
+    kind === "move" ? view.querySelector('[data-handle="move"]') : view;
+  if (!target) throw Error("没有可拖动的实例");
+  const rect = target.getBoundingClientRect();
+  function pointer(type, i) {
+    const angle = (i * Math.PI) / 24;
+    (type === "pointerdown" ? target : view).dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: 1,
+        pointerType: "mouse",
+        bubbles: true,
+        cancelable: true,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: rect.x + rect.width / 2 + 40 * Math.sin(angle),
+        clientY: rect.y + rect.height / 2 + 18 * (1 - Math.cos(angle)),
+      }),
+    );
   }
+  const start = performance.now();
+  if (kind !== "zoom") pointer("pointerdown", 0);
+  await frame();
+  const down = performance.now() - start;
+  const samples = [];
+  const warmup = 12;
+  const previous = view.querySelector(".wb-sheet").style.transform;
+  const zoom = document.querySelector('[aria-label="缩放比例"]');
+  let changed = false;
+  let last = performance.now();
+  for (let i = 1; i <= warmup + n; i++) {
+    if (kind === "zoom") {
+      view.dispatchEvent(
+        new WheelEvent("wheel", {
+          bubbles: true,
+          cancelable: true,
+          deltaY: Math.floor((i + 3) / 8) % 2 ? 80 : -80,
+        }),
+      );
+    } else pointer("pointermove", i);
+    await frame();
+    const now = performance.now();
+    if (i > warmup) samples.push(now - last);
+    last = now;
+    if (
+      kind === "zoom"
+        ? zoom.textContent !== "100%"
+        : view.querySelector(".wb-sheet").style.transform !== previous
+    )
+      changed = true;
+  }
+  if (kind !== "zoom") {
+    pointer("pointerup", warmup + n);
+    pointer("lostpointercapture", warmup + n);
+  }
+  await frame();
+  await frame();
+  const release = performance.now() - last;
+  if (kind === "move") {
+    const ops = exportDesign(id).wenpus.main.provenance.ops;
+    if (ops.length !== 1 || ops[0].op !== "transform_item")
+      throw Error("未提交一次实例变换");
+  } else if (!changed) throw Error("画布未响应输入");
+  const { p50, p95, max } = report(samples);
+  return {
+    fps: Number(
+      ((1000 * n) / samples.reduce((sum, x) => sum + x, 0)).toFixed(1),
+    ),
+    p50,
+    p95,
+    max,
+    down: Math.round(down),
+    release: Math.round(release),
+  };
+}
+
+export function measureFrames(
+  count = 250,
+  group = "p4m",
+  frames = 90,
+  actions = ["pan", "zoom", "move"],
+) {
+  return sample(count, group, async (sheet, id) => {
+    const view = sheet.parentElement;
+    const img = new Image();
+    img.src = sheet.style.backgroundImage.slice(5, -2);
+    await img.decode();
+    const start = performance.now();
+    while (
+      document
+        .querySelector(".wb-inspector")
+        ?.textContent.includes("正在检查") &&
+      performance.now() - start < 5000
+    )
+      await frame();
+    for (let i = 0; i < 8; i++) await frame();
+    const spec = symmetry.groups[group];
+    const expanded =
+      count * spec.ops.length * (spec.centered === "implicit" ? 2 : 1);
+    const result = { count, group, expanded, frames };
+    for (const kind of actions)
+      result[kind] = await gesture(kind, frames, view, id);
+    return result;
+  });
 }

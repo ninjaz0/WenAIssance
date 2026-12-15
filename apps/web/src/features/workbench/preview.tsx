@@ -12,7 +12,15 @@ import {
   inlineImages,
   renderRegion,
 } from "../../../../../packages/wenpu/src/index";
-import type { Location } from "./editor";
+import type { Edit, Location } from "./editor";
+import {
+  type Handle,
+  Handles,
+  type ItemDrag,
+  nudge,
+  type Transform,
+  transform,
+} from "./handles";
 import { Icon } from "./icon";
 
 export function region(w: Wenpu, attachments?: unknown) {
@@ -153,25 +161,78 @@ const constrain = (zoom: number) => Math.min(3, Math.max(0.3, zoom));
 export function Preview({
   w,
   layer,
+  index,
+  edit,
   focus,
   attachments,
 }: {
   w: Wenpu;
   layer: Layer;
+  index: number;
+  edit?: Edit;
   focus: Location;
   attachments?: unknown;
 }) {
-  const { background, error } = usePattern(w, attachments);
+  const [draft, setDraft] = useState<Transform>();
+  const [showHandles, setShowHandles] = useState(true);
+  const anchor = useRef<HTMLDivElement>(null);
+  const active =
+    edit && layer.type !== "fill" && layer.opacity !== 0 && layer.items[index]
+      ? layer
+      : undefined;
+  const preview = useMemo<Wenpu>(
+    () =>
+      draft && active
+        ? {
+            ...w,
+            layers: w.layers.map((l) =>
+              l === active
+                ? {
+                    ...active,
+                    items: active.items.map((item, i) =>
+                      i === index ? { ...item, ...draft } : item,
+                    ),
+                  }
+                : l,
+            ) as Wenpu["layers"],
+          }
+        : w,
+    [draft, active, w, index],
+  );
+  const { background, error } = usePattern(preview, attachments);
   const [zoom, setZoom] = useState(1);
   const [frames, setFrames] = useState(false);
   const [grid, setGrid] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number }>(null);
+  const drag = useRef<
+    { kind: "pan"; id: number; x: number; y: number } | ItemDrag
+  >(null);
   const shift = useRef({ x: 0, y: 0 });
   const scale = zoom * 2.5;
   const x = w.repeat.w * scale,
     y = w.repeat.h * scale;
+  const cancel = useCallback(() => {
+    drag.current = null;
+    setDraft(undefined);
+  }, []);
+  useEffect(() => {
+    const current = drag.current;
+    if (
+      current &&
+      current.kind !== "pan" &&
+      (current.w !== w || current.index !== index || current.layer !== active)
+    )
+      cancel();
+  }, [w, index, active, cancel]);
+  function commit(change?: Transform) {
+    if (active && change)
+      edit?.({ op: "transform_item", layer: active.id, index, ...change });
+  }
+  function step(kind: Handle, delta: number, vertical: boolean) {
+    if (!active || drag.current) return;
+    commit(nudge(active.items[index], kind, delta, vertical));
+  }
   const pan = useCallback(
     (left: number, top: number) => {
       const dx = left - Math.round(left / x) * x,
@@ -192,6 +253,7 @@ export function Preview({
     function wheel(e: WheelEvent) {
       if (e.ctrlKey || e.metaKey) return;
       e.preventDefault();
+      if (drag.current) return;
       setZoom((level) =>
         constrain(level * Math.exp(-Math.sign(e.deltaY) * 0.1)),
       );
@@ -245,12 +307,38 @@ export function Preview({
         tabIndex={0}
         onPointerDown={(e) => {
           if (e.button !== 0 || drag.current) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          const start = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          const handle = (e.target as Element).closest<HTMLElement>(
+            "[data-handle]",
+          )?.dataset.handle;
+          if (
+            active &&
+            anchor.current &&
+            (handle === "move" || handle === "scale" || handle === "rotate")
+          ) {
+            e.preventDefault();
+            e.currentTarget.focus({ preventScroll: true });
+            const { left, top } = anchor.current.getBoundingClientRect();
+            drag.current = {
+              ...start,
+              kind: handle,
+              centerX: left,
+              centerY: top,
+              w,
+              layer: active,
+              index,
+              scale,
+            };
+          } else drag.current = { ...start, kind: "pan" };
         }}
         onPointerMove={(e) => {
           const last = drag.current;
           if (!last || last.id !== e.pointerId) return;
+          if (last.kind !== "pan") {
+            setDraft(transform(last, e.clientX, e.clientY));
+            return;
+          }
           pan(
             shift.current.x + e.clientX - last.x,
             shift.current.y + e.clientY - last.y,
@@ -258,10 +346,29 @@ export function Preview({
           last.x = e.clientX;
           last.y = e.clientY;
         }}
-        onLostPointerCapture={() => {
-          drag.current = null;
+        onPointerUp={(e) => {
+          const last = drag.current;
+          if (!last || last.id !== e.pointerId) return;
+          cancel();
+          if (
+            last.kind !== "pan" &&
+            last.w === w &&
+            last.layer === active &&
+            last.index === index
+          )
+            commit(transform(last, e.clientX, e.clientY));
+        }}
+        onPointerCancel={(e) => {
+          if (e.pointerId === drag.current?.id) cancel();
+        }}
+        onLostPointerCapture={(e) => {
+          if (e.pointerId === drag.current?.id) cancel();
         }}
         onKeyDown={(event) => {
+          if (drag.current) {
+            if (event.key === "Escape") cancel();
+            return;
+          }
           const { x, y } = shift.current;
           switch (event.key) {
             case "ArrowLeft":
@@ -302,6 +409,17 @@ export function Preview({
             grid={grid}
             focus={focus}
           />
+          {active && showHandles && (
+            <Handles
+              anchor={anchor}
+              item={{ ...active.items[index], ...draft }}
+              layer={active}
+              x={x}
+              y={y}
+              scale={scale}
+              step={step}
+            />
+          )}
         </div>
         {!background && (
           <p role={error ? "alert" : "status"}>{error ?? "正在载入配图…"}</p>
@@ -309,8 +427,18 @@ export function Preview({
       </div>
       <div className="wb-line wb-view-footer">
         <span className="wb-tools wb-muted">
-          <Icon name="move" size={15} />
-          拖动平移<span> · 滚轮缩放</span>
+          {active ? (
+            <Button
+              aria-pressed={showHandles}
+              onClick={() => setShowHandles(!showHandles)}
+            >
+              <Icon name="move" size={15} />
+              实例手柄
+            </Button>
+          ) : (
+            "拖动平移"
+          )}
+          <span>{active ? "拖空白平移" : "滚轮缩放"}</span>
         </span>
         <div className="wb-tools">
           <Button

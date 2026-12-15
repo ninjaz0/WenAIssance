@@ -1,0 +1,147 @@
+import type { Item, Wenpu } from "@wenaissance/contracts";
+import { Button } from "@wenaissance/ui";
+import type { Ref } from "react";
+import type { Pattern } from "./editor";
+import { Icon } from "./icon";
+
+export type Handle = "move" | "scale" | "rotate";
+export type Transform = Partial<Pick<Item, "at" | "size" | "rotate">>;
+export type ItemDrag = {
+  id: number;
+  x: number;
+  y: number;
+  kind: Handle;
+  w: Wenpu;
+  layer: Pattern;
+  index: number;
+  scale: number;
+  centerX: number;
+  centerY: number;
+};
+const round = (n: number) => Math.round(n * 1e6) / 1e6;
+function wrap(n: number) {
+  const value = round(n);
+  return round(value - Math.floor(value));
+}
+
+export function nudge(
+  item: Item,
+  kind: Handle,
+  delta: number,
+  vertical: boolean,
+): Transform {
+  if (kind === "rotate") return { rotate: (item.rotate ?? 0) + delta };
+  if (kind === "scale")
+    return { size: Math.max(0.01, round(item.size + delta * 0.1)) };
+  const at: Item["at"] = [...item.at];
+  const axis = vertical ? 1 : 0;
+  at[axis] = wrap(at[axis] + delta * 0.01);
+  return { at };
+}
+
+export function transform(
+  drag: ItemDrag,
+  x: number,
+  y: number,
+): Transform | undefined {
+  const { w, layer, index, scale, centerX, centerY } = drag;
+  const item = layer.items[index];
+  const dx = x - drag.x,
+    dy = y - drag.y;
+  if (dx === 0 && dy === 0) return;
+  if (drag.kind === "move") {
+    const [nx, ny] = layer.div ?? [1, 1];
+    const at: Item["at"] = [
+      wrap(item.at[0] + (dx * nx) / (w.repeat.w * scale)),
+      wrap(item.at[1] + (dy * ny) / (w.repeat.h * scale)),
+    ];
+    if (at[0] !== item.at[0] || at[1] !== item.at[1]) return { at };
+    return;
+  }
+  const a = drag.x - centerX,
+    b = drag.y - centerY;
+  const radius = Math.hypot(a, b);
+  if (!radius) return;
+  if (drag.kind === "scale") {
+    const size = Math.max(
+      0.01,
+      round((item.size * Math.hypot(a + dx, b + dy)) / radius),
+    );
+    if (size !== item.size) return { size };
+    return;
+  }
+  const angle = Math.atan2(a * dy - b * dx, a * (a + dx) + b * (b + dy));
+  const rotate = round((item.rotate ?? 0) + (angle * 180) / Math.PI);
+  if (rotate !== (item.rotate ?? 0)) return { rotate };
+}
+
+export function Handles({
+  anchor,
+  item,
+  layer,
+  x,
+  y,
+  scale,
+  step,
+}: {
+  anchor: Ref<HTMLDivElement>;
+  item: Item;
+  layer: Pattern;
+  x: number;
+  y: number;
+  scale: number;
+  step: (kind: Handle, delta: number, vertical: boolean) => void;
+}) {
+  const [nx, ny] = layer.div ?? [1, 1];
+  const cx = (item.at[0] / nx - 0.5) * x,
+    cy = (item.at[1] / ny - 0.5) * y;
+  const radius = Math.max(37, Math.min(136, (item.size * scale) / 2 + 8));
+  return (
+    <div
+      className="wb-handles"
+      ref={anchor}
+      style={{ transform: `translate3d(${cx}px,${cy}px,0)` }}
+    >
+      <div
+        className="wb-ring"
+        style={{
+          width: 2 * radius,
+          height: 2 * radius,
+          transform: `translate(-50%,-50%) rotate(${item.rotate ?? 0}deg)`,
+        }}
+      >
+        {(
+          [
+            ["scale", "缩放实例"],
+            ["rotate", "旋转实例"],
+            ["move", "移动实例"],
+          ] as const
+        ).map(([kind, title]) => (
+          <Button
+            key={kind}
+            data-handle={kind}
+            aria-label={title}
+            title={`${title}（可用方向键微调）`}
+            onKeyDown={(e) => {
+              if (
+                !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(
+                  e.key,
+                )
+              )
+                return;
+              e.preventDefault();
+              e.stopPropagation();
+              const vertical = e.key === "ArrowUp" || e.key === "ArrowDown";
+              const positive =
+                e.key === "ArrowRight" ||
+                (kind === "move" ? e.key === "ArrowDown" : e.key === "ArrowUp");
+              step(kind, positive ? 1 : -1, vertical);
+            }}
+          >
+            <Icon name={kind} size={15} />
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
