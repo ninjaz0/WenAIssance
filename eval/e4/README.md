@@ -2,14 +2,33 @@
 
 在仓库根目录执行 `pnpm setup`，然后运行 `pnpm eval:e4 --llm mock`（默认）或 `pnpm eval:e4 --llm http`。终端打印每组进度和汇总。单元测试用 `pnpm exec vitest run eval/e4`。全仓 `pnpm check` 不启动评测命令。
 
+## 复现 2026-12-15 全量评测
+
+[gpt-6.3-astra 结果与复核](results/2026-12-15-gpt-6.3-astra.md) · [逐条 CSV](results/2026-12-15-gpt-6.3-astra.csv)
+
+当日全量使用 [#23](https://github.com/ninjaz0/WenAIssance/pull/23) 的超时设置和 [#24](https://github.com/ninjaz0/WenAIssance/pull/24) 的新提示词。评测程序可单独运行。要重建当日的运行代码，可在单独的干净克隆中取出以下三个版本。两条 `git restore` 只替换本次使用的代理和提示词文件。
+
+```sh
+git fetch origin b6740a2278e3c3d11702fe0e0effed6b58c6f54e f578d0aec2524d6330ccbcd76d4d83d24d862a03 19234191736c80314f2e27ca2fd987e04a909f6f
+git switch --detach b6740a2278e3c3d11702fe0e0effed6b58c6f54e
+git restore --source=f578d0aec2524d6330ccbcd76d4d83d24d862a03 -- services/vision/app/core/llm.py services/vision/app/core/settings.py
+git restore --source=19234191736c80314f2e27ca2fd987e04a909f6f -- packages/agent/src/prompt.ts
+pnpm setup
+```
+
+1. 按根目录 `.env.example` 在本机配置模型服务地址与密钥。设置 `LLM_TEXT_MODEL=gpt-6.3-astra`、`LLM_TIMEOUT=180`、`DAILY_BUDGET=600`，本地同机运行时留空 `VITE_API_BASE` 和 `ACCESS_CODE`。不要提交 `.env`。
+2. 在仓库根目录启动服务，执行 `uv run --directory services/vision uvicorn app.main:app --host 127.0.0.1 --port 8000`。可在另一终端执行 `uv run --directory services/vision python -m app.ping` 检查 text 通道。连通检查还会调用 vision，单独计费。
+3. 在另一终端从同一仓库根目录执行下方试跑或全量命令。真实模型结果会波动。全量用单独的空前缀开始，勿混入子集或旧提示词结果。长任务可交给后台进程运行，保存标准输出和错误到 `var/e4/` 下的日志。
+4. 已有完整 `var/e4/full.jsonl` 时，重跑 `pnpm eval:e4 --llm http --out full --resume` 即可离线重建 `full.md`、`full.csv`，无需启动服务。若有缺组，会请求模型补齐。只有仓库内的结果 CSV 时可核对逐条得分，无法还原原始响应。
+
 ## 子集试跑
 
 ```sh
 pnpm eval:e4 --llm mock --limit 3
-pnpm eval:e4 --llm http --only structure-08,color-06,motif-06,craft-04,invalid-02 --out trial --resume
+pnpm eval:e4 --llm http --only structure-08,color-06,motif-06,craft-04,invalid-02 --out trial2 --resume
 ```
 
-`--only` 按逗号分隔的编号顺序选择指令。编号为空、重复或不存在时，在请求模型前报错。`--limit N` 取前 N 条，N 必须为正整数。两者同时使用时先选编号再截取，超出可用条数时取全部已选指令。每条仍跑开启和关闭反馈两组，选 5 条需 10 至 40 次请求，连通性检查另计。
+`--only` 按逗号分隔的编号顺序选择指令。编号为空、重复或不存在时，在请求模型前报错。`--limit N` 取前 N 条，N 必须为正整数。两者同时使用时先选编号再截取，超出可用条数时取全部已选指令。每条仍跑开启和关闭反馈两组，选 5 条需 10 至 40 次请求，故障重试和连通性检查另计。
 
 ## 结果与断点续跑
 
@@ -17,7 +36,7 @@ pnpm eval:e4 --llm http --only structure-08,color-06,motif-06,craft-04,invalid-0
 pnpm eval:e4 --llm http --out full --resume
 ```
 
-- `--out` 指定 `var/e4/` 下的文件名前缀，省略时全量用 `<模式>`，指定任一筛选参数时用 `<模式>-trial`。**不带 `--resume` 会清空同名前缀的 JSONL，重新评测。** 同一前缀只供一个进程写入，换模型、提示词或指令集请换前缀。
+- `--out` 指定 `var/e4/` 下的文件名前缀，使用字母或数字开头，可含连字符和下划线，不带路径和扩展名。省略时全量用 `<模式>`，指定任一筛选参数时用 `<模式>-trial`。**不带 `--resume` 会清空同名前缀的 JSONL，重新评测。** 同一前缀只供一个进程写入，换模型、提示词或指令集请换前缀。
 - 每条指令先开反馈（`feedback`）再关反馈（`control`），每完成一组立即向 `<前缀>.jsonl` 追加一行。首次运行即可带 `--resume`，中断后重跑同一命令。按编号和组别跳过已有结果（包括 `infra_error`），只重做未完成的组。末尾写到一半的 JSON 行会丢弃并提示，发现重复分组、模式不符或中间行损坏则停止。
 - 结束时从 JSONL 读取本次所选指令的两组结果，生成同名前缀的 `.md` 与 `.csv`。全部已完成时用同一命令加 `--resume` 可离线重新汇总。
 - 每行包含模式、编号、组别、计分字段、提交或回滚状态、重试次数 `retries`。每轮记录轮号、模型、耗时（毫秒）、用量和错误。仅保留出错轮或未达预期组的 AI 原文，不保存请求体和请求头。文件供本地排查。
@@ -40,6 +59,6 @@ pnpm eval:e4 --llm http --out full --resume
 | 平均修复轮数 | 每条实际调用轮数减一，再按本组全部指令求平均。失败和回滚的重试也算入。 |
 | 违规输出率 | 含 error 的候选数除以实际完成检查的候选数。一个候选触发多条规则只计一次。解析或应用失败没有可检查候选，不计入分母。 |
 
-报告同时列出整体、普通指令和故意违规三组，以便单独查看编辑成功率和拦截效果。负例的得分只说明检查器识别到预期违规。普通指令只判定列明的字段，不评判未列出的副作用或美观程度。
+报告同时列出整体、普通指令和故意违规三组，以便单独查看编辑成功率和拦截效果。负例需实际命中预期诊断。模型用 `ops: []` 保留原谱时，候选仍计入检查数量，仅在说明里指出冲突不得分。普通指令只判定列明的字段，不评判未列出的副作用或美观程度。
 
 CSV 先按整体、普通指令和故意违规汇总，跳过空组，接着是每条指令的结果。比例列使用 0 到 1 的数值，无可检查候选时违规输出率留空。Markdown 显示百分比和分子、分母。

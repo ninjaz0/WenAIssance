@@ -52,15 +52,23 @@ it("对照移除原谱诊断，但仍保留格式纠错，坏 JSON 不计入已�
     }
     return mockLlm(task.id)(request);
   });
-  for (const group of ["feedback", "control"] as const) {
-    expect(await evaluateGroup(task, group, llm)).toMatchObject({
-      passed: true,
-      repairs: 1,
-      violations: 0,
-      checked: 1,
-      retries: 0,
-    });
+  async function summary(group: "feedback" | "control") {
+    const result = await evaluateGroup(task, group, llm);
+    if (result.status === "infra_error") throw new Error(result.detail);
+    const { passed, first, retries, repairs, violations, checked } = result;
+    return { passed, first, retries, repairs, violations, checked };
   }
+  const feedback = await summary("feedback");
+  const control = await summary("control");
+  expect(feedback).toEqual(control);
+  expect(control).toEqual({
+    retries: 0,
+    first: false,
+    passed: true,
+    repairs: 1,
+    violations: 0,
+    checked: 1,
+  });
   expect(JSON.stringify(llm.mock.calls[0])).toContain("C004");
   expect(JSON.stringify(llm.mock.calls.slice(2))).not.toContain("C004");
   expect(JSON.stringify(llm.mock.calls[3])).toContain("JSON 解析失败");
