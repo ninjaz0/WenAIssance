@@ -25,6 +25,56 @@ function rect(x: number, y: number, w: number, h: number, fill: string) {
   return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
 }
 export const aligned = { x: 0, y: 0, rotate: 0 };
+export type Band = {
+  id: string;
+  region: string;
+  label: string;
+  y: number;
+  height: number;
+  length: number;
+  // 可调的带：对应的模板参数和不与下一条带或裙摆重叠的最大带高。
+  param?: "kneeHeight" | "hemHeight";
+  max?: number;
+};
+// 带高下限，建议带高和回读共用。
+export const bandMin = 20;
+// 带饰沿整条绑定边铺开，花回缩放到带高。排布、S005 和快照都按这里换算。
+export function bands(params: Skirt, scarf: boolean): Band[] {
+  if (scarf)
+    return [
+      {
+        id: "border-print",
+        region: "border",
+        label: "方巾边饰",
+        y: 0,
+        height: silk.border,
+        length: silk.side,
+      },
+    ];
+  const length = params.door + params.count * params.p;
+  return [
+    {
+      id: "knee",
+      region: "knee_band",
+      label: "膝襕",
+      y: params.knee,
+      height: params.kneeHeight,
+      length,
+      param: "kneeHeight",
+      max: params.hem - params.knee,
+    },
+    {
+      id: "hem",
+      region: "hem_band",
+      label: "底襕",
+      y: params.hem,
+      height: params.hemHeight,
+      length,
+      param: "hemHeight",
+      max: params.length - params.hem,
+    },
+  ];
+}
 export type Placement = typeof aligned;
 function pattern(
   name: string,
@@ -48,31 +98,41 @@ export function layout(
   const w = scarf ? silk.side : dimensions(params).used,
     h = scarf ? silk.side : params.length;
   const { gold, base } = colors;
-  const defs = slots.map((k) => symbol(k, tiles[k]));
+  // 只嵌入排布引用的花回，未引用的槽位不进导出文件。方巾没有褶里，不用里纹。
+  const used = new Set([
+    map.main,
+    map.ground,
+    map.border,
+    ...(scarf ? [] : [map.inner]),
+  ]);
+  const defs = slots.filter((k) => used.has(k)).map((k) => symbol(k, tiles[k]));
   const ratio = (k: Slot) => tiles[k].heightMm / tiles[k].widthMm;
   const repeatHeight = repeat * ratio(map.ground);
-  defs.push(
-    pattern("face-print", map.ground, repeat, repeatHeight, placement),
-    pattern(
-      "inner-print",
-      map.inner,
-      repeat,
-      repeat * ratio(map.inner),
-      placement,
-    ),
-  );
-  function band(id: string, y: number, height: number, width: number) {
+  defs.push(pattern("face-print", map.ground, repeat, repeatHeight, placement));
+  if (!scarf)
+    defs.push(
+      pattern(
+        "inner-print",
+        map.inner,
+        repeat,
+        repeat * ratio(map.inner),
+        placement,
+      ),
+    );
+  function band({ id, y, height, length }: Band) {
     defs.push(pattern(id, map.border, height / ratio(map.border), height));
-    return `<g transform="translate(0 ${y})">${rect(0, 0, width, height, `url(#${id})`)}${[1, 5, height - 7, height - 3].map((v) => rect(0, v, width, 1.5, gold)).join("")}</g>`;
+    return `<g transform="translate(0 ${y})">${rect(0, 0, length, height, `url(#${id})`)}${[1, 5, height - 7, height - 3].map((v) => rect(0, v, length, 1.5, gold)).join("")}</g>`;
   }
   const body = [rect(0, 0, w, h, base)];
   function main(size: number, x: number, y: number) {
     return `<use href="#${map.main}" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}"/>`;
   }
   if (scarf) {
-    const { side, border, center } = silk;
+    const { center } = silk;
+    const [edgeBand] = bands(params, true);
+    const border = edgeBand.height;
     body.push(rect(0, 0, w, h, "url(#face-print)"));
-    const edge = band("border-print", 0, border, side);
+    const edge = band(edgeBand);
     for (let i = 0; i < 4; i++)
       body.push(
         `<g transform="rotate(${i * 90} ${w / 2} ${h / 2})">${edge}</g>`,
@@ -87,17 +147,14 @@ export function layout(
       `<g clip-path="url(#medallion)">${main(center, w / 2, h / 2)}</g><circle cx="${w / 2}" cy="${h / 2}" r="${center / 2}" fill="none" stroke="${gold}" stroke-width="4"/>`,
     );
   } else {
-    const { door, knee, kneeHeight, hem, hemHeight, count, p } = params;
-    const closed = door + count * p;
-    const bands =
-      band("knee", knee, kneeHeight, closed) +
-      band("hem", hem, hemHeight, closed);
+    const { door, count, p } = params;
+    const strip = bands(params, false).map(band).join("");
     const doorPrint = [150, 357, 528, 724]
       .map((y) => main(door * (y === 357 ? 0.96 : 0.65), door / 2, y))
       .join("");
     defs.push(`<g id="outer">${rect(0, 0, door, h, base)}${doorPrint}
  <rect x="5" y="0" width="${door - 10}" height="${h}" stroke="${gold}" stroke-width="2" fill="none"/>
- <g transform="translate(${door} 0)">${rect(0, 0, count * p, h, "url(#face-print)")}</g>${bands}</g>`);
+ <g transform="translate(${door} 0)">${rect(0, 0, count * p, h, "url(#face-print)")}</g>${strip}</g>`);
     defs.push(
       `<g id="lining">${rect(0, 0, count * params.d * 2, h, "url(#inner-print)")}</g>`,
     );

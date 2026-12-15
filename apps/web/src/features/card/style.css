@@ -29,3 +29,4 @@
 .dc-card-actions{flex-wrap:wrap;justify-content:space-between}
 .dc-card-actions button{cursor:pointer}
 .dc-card-actions button:disabled{opacity:.5;cursor:wait}
+.dc-issues{color:var(--vermilion);font-weight:600}

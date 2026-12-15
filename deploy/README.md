@@ -2,10 +2,9 @@
 
 ## 单机离线运行
 
-先在有网络时执行 `pnpm setup` 和 `uv run scripts/e2e-preview.py`，准备 Node 依赖和独立演示服务的 Python 环境。按[联调说明](../docs/c-preview.md)确保本机已获取纹谱引擎。下列命令在仓库根目录执行。
+先在有网络时执行 `pnpm setup` 和 `uv run scripts/e2e-preview.py`，准备 Node 依赖和独立演示服务的 Python 环境。下列命令在仓库根目录执行。
 
 ```text
-node scripts/e2e-engine.mjs
 pnpm --filter @wenaissance/web exec vite build
 uv run --offline scripts/e2e-preview.py --serve --built --port 8182
 ```

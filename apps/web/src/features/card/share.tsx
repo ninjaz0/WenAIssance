@@ -4,6 +4,15 @@ import {
   type Sample,
 } from "../../../../../packages/garment/src/sample";
 
+// 服务端会重新分配设计编号。这里的随机串只用于方案编号，
+// 用 getRandomValues 以便在局域网 HTTP 地址上也能运行。
+function randomId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_");
+}
+
 export function Share({ sample }: { sample: Sample }) {
   const [saving, setSaving] = useState(false);
   const [link, setLink] = useState("");
@@ -21,11 +30,7 @@ export function Share({ sample }: { sample: Sample }) {
           ...(code ? { "X-Access-Code": code } : {}),
         },
         body: JSON.stringify(
-          snapshot(
-            sample,
-            new Date().toISOString(),
-            `ds_${crypto.randomUUID()}`,
-          ),
+          snapshot(sample, new Date().toISOString(), `ds_${randomId()}`),
         ),
       });
       if ([401, 403].includes(response.status)) {

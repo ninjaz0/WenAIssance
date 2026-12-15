@@ -9,11 +9,11 @@
     },
     "id": {
       "type": "string",
-      "pattern": "^of_.+"
+      "pattern": "^of_[A-Za-z0-9_-]+$(?!\\n)"
     },
     "template": {
       "type": "string",
-      "pattern": "^(scarf|mamian|garmentcode:.+)$"
+      "pattern": "^(scarf|mamian|garmentcode:[^\\n\\r\\u2028\\u2029]+)$(?!\\n)"
     },
     "params": {
       "type": "object"
@@ -79,13 +79,27 @@
         {
           "type": "array",
           "items": {
-            "$ref": "diagnostic.schema.json"
+            "allOf": [
+              {
+                "$ref": "diagnostic.schema.json"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "rule": {
+                    "type": "string",
+                    "pattern": "^G[0-9]{3}$(?!\\n)"
+                  }
+                }
+              }
+            ]
           }
         },
         {
           "type": "null"
         }
-      ]
+      ],
+      "description": "只收服装类 G 诊断。S005 等纹谱检查结果在页面上展示，不写入方案。"
     }
   },
   "required": [
