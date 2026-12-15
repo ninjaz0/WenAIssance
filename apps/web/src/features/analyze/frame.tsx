@@ -75,7 +75,7 @@ export function Frame({
   };
 
   const shown = mode === "full" ? null : roi;
-  const r = 10 * unit;
+  const r = 12 * unit;
 
   return (
     <div className="az-stage">
@@ -85,6 +85,8 @@ export function Frame({
         draggable={false}
         onLoad={(event) => {
           const img = event.currentTarget;
+          // 角点半径按屏幕像素算，图一载入就换算，不等第一次触碰。
+          if (img.clientWidth > 0) setUnit(img.naturalWidth / img.clientWidth);
           onSize({ width: img.naturalWidth, height: img.naturalHeight });
         }}
       />
