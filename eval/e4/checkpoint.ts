@@ -38,7 +38,12 @@ function complete(entry: Entry) {
     entry.rounds.length > 0 &&
     entry.rounds.length === entry.repairs + 1 &&
     entry.rounds.every(
-      (r, i) => r.round === i + 1 && Number.isFinite(r.elapsedMs),
+      (r, i) =>
+        r.round === i + 1 &&
+        Number.isFinite(r.elapsedMs) &&
+        Array.isArray(r.errors) &&
+        (r.opCount === undefined ||
+          (Number.isSafeInteger(r.opCount) && r.opCount >= 0)),
     )
   );
 }

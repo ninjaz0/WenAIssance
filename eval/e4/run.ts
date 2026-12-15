@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createHttpLlm } from "@wenaissance/agent";
 import { loadInstructions } from "./cases.ts";
 import { runGroups } from "./checkpoint.ts";
+import { checkInvalidCases } from "./invalid.ts";
 import { mockLlm } from "./mock.ts";
 import { parseOptions } from "./options.ts";
 import { report } from "./report.ts";
@@ -20,14 +21,16 @@ function httpLlm() {
 }
 
 async function main() {
-  const options = parseOptions(process.argv.slice(2), loadInstructions());
+  const tasks = loadInstructions();
+  const options = parseOptions(process.argv.slice(2), tasks);
+  const checks = checkInvalidCases(tasks);
   const { llm, trial, stem } = options;
   const http = llm === "http" ? httpLlm() : undefined;
   const dir = join(root, "var", "e4");
   await mkdir(dir, { recursive: true });
   const trace = join(dir, `${stem}.jsonl`);
   const rows = await runGroups(trace, options, (id) => http ?? mockLlm(id));
-  const result = report(rows, llm, trial);
+  const result = report(rows, llm, trial, checks);
   const md = join(dir, `${stem}.md`);
   const csv = join(dir, `${stem}.csv`);
   await writeFile(md, result.markdown, "utf8");

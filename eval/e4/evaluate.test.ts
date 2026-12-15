@@ -127,6 +127,10 @@ it("试跑分组记录用量、模型、耗时和失败原文，不记录请求�
   );
   expect(markdown).toContain("子集试跑（1 条）");
   expect(csv).toContain("子集试跑（1 条）");
+  expect(markdown).toContain("开启检查器反馈 | 无有效样本 | 100.0%（6/6）");
+  expect(csv.split("\n").find((row) => row.includes("故意违规（0）"))).toMatch(
+    /,"","1","","1"$/,
+  );
 });
 
 it("负例只认实际 error 的规则、路径和建议值，包括 false，拒绝仅在说明里提到规则", async () => {
@@ -160,7 +164,7 @@ it("负例只认实际 error 的规则、路径和建议值，包括 false，拒
   expect(score(task, fake).passed).toBe(false);
 });
 
-it("汇总按指令算成功和重试，按可检查的输出算违规，两种报告都说明 mock 条件", () => {
+it("汇总按指令算成功和重试，按可检查的输出算违规", () => {
   const feedback: Score = {
     passed: true,
     first: true,
@@ -175,7 +179,7 @@ it("汇总按指令算成功和重试，按可检查的输出算违规，两种�
     repairs: 3,
     violations: 2,
     checked: 2,
-    detail: '回滚，"错误" | 位置',
+    detail: "回滚",
   };
   expect(metrics([feedback, control])).toEqual([
     "50.0%（1/2）",
@@ -186,8 +190,15 @@ it("汇总按指令算成功和重试，按可检查的输出算违规，两种�
   expect(metrics([{ ...control, checked: 0, violations: 0 }]).at(-1)).toBe(
     "无可检查输出",
   );
+});
+
+it("两种报告都说明 mock 条件并转义诊断原文", async () => {
+  const task = getTask("color-01");
+  const feedback = await evaluateGroup(task, "feedback", mockLlm(task.id));
+  const control = await evaluateGroup(task, "control", mockLlm(task.id));
+  control.detail = '回滚，"错误" | 位置';
   const { markdown, csv } = report(
-    [{ task: getTask("color-01"), feedback, control, models: ["mock"] }],
+    [{ task, feedback, control, models: ["mock"] }],
     "mock",
   );
   for (const output of [markdown, csv]) {

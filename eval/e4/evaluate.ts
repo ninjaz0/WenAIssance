@@ -7,7 +7,7 @@ import {
   type ChatResponse,
   type AgentResult,
 } from "@wenaissance/agent";
-import type { Wenpu } from "@wenaissance/wenpu";
+import type { Diagnostic, Wenpu } from "@wenaissance/wenpu";
 import { type Instruction, loadFixture } from "./cases.ts";
 
 export type Score = {
@@ -23,10 +23,23 @@ export type Outcome = Score | { passed: null; detail: string };
 
 export type Row = {
   task: Instruction;
-  feedback: Outcome;
-  control: Outcome;
+  feedback: GroupResult;
+  control: GroupResult;
   models: string[];
 };
+
+export function hitsExpectedError(
+  diagnostics: Diagnostic[],
+  expected: Extract<Instruction["expect"], { rule: string }>,
+) {
+  return diagnostics.some(
+    (d) =>
+      d.level === "error" &&
+      d.rule === expected.rule &&
+      d.path === expected.path &&
+      isDeepStrictEqual(d.suggest, expected.suggest),
+  );
+}
 
 export function mismatches(
   wenpu: Wenpu,
@@ -64,13 +77,7 @@ export function score(task: Instruction, result: AgentResult): Score {
   if ("rule" in expected) {
     // 拦截证据来自检查器，即使后续修复或最终回滚也保留。
     const hit = log.rounds.findIndex((round) =>
-      round.diagnostics.some(
-        (d) =>
-          d.level === "error" &&
-          d.rule === expected.rule &&
-          d.path === expected.path &&
-          isDeepStrictEqual(d.suggest, expected.suggest),
-      ),
+      hitsExpectedError(round.diagnostics, expected),
     );
     const outcome = log.status === "rolled_back" ? "已回滚" : "已提交";
     return {
@@ -195,6 +202,7 @@ export async function evaluateGroup(
             usage: usageOf(round),
             errors,
             error: round.error,
+            opCount: round.ops.length,
             raw:
               !outcome.passed || round.error || errors.length
                 ? round.raw

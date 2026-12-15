@@ -71,6 +71,41 @@ it("续跑拒绝混用模式、行内损坏、缺少得分或重复分组，不�
   expect(provider).not.toHaveBeenCalled();
 });
 
+it("离线续跑兼容未记录操作数的负例，保留原始严格分和 JSONL", async () => {
+  const selected = loadInstructions().filter((t) => t.id === "invalid-04");
+  const options = { ...trial, tasks: selected };
+  await runGroups(path, options, () => async () => ({
+    choices: [{ message: { content: '{"ops":[],"note":"保留原谱"}' } }],
+  }));
+  const legacy = readFileSync(path, "utf8")
+    .trim()
+    .split("\n")
+    .map(
+      (line) =>
+        JSON.stringify(JSON.parse(line), (key, value) =>
+          key === "opCount" ? undefined : value,
+        ) + "\n",
+    )
+    .join("");
+  writeFileSync(path, legacy);
+  const provider = vi.fn(mockLlm);
+  const rows = await runGroups(path, options, provider);
+  const { summary } = report(rows, "http", true);
+  expect(summary).toContain(
+    "故意违规（1） | 最终通过率 | 0.0%（0/1） | 0.0%（0/1）",
+  );
+  expect(summary).toContain(
+    "100.0%（1/1） | 100.0%（6/6） | 模型保留原谱 1 条",
+  );
+  expect(provider).not.toHaveBeenCalled();
+  expect(readFileSync(path, "utf8")).toBe(legacy);
+  const record = JSON.parse(legacy.split("\n")[0]);
+  delete record.rounds[0].errors;
+  writeFileSync(path, JSON.stringify(record));
+  await expect(runGroups(path, options, provider)).rejects.toThrow("不完整");
+  expect(provider).not.toHaveBeenCalled();
+});
+
 it("修复途中代理超时，从原谱整组重跑，保留中断请求用量，修复轮数只算完成的尝试", async () => {
   const task = tasks[0];
   const call = vi
