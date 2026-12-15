@@ -257,6 +257,27 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
 
+  eval/e4:
+    dependencies:
+      '@wenaissance/agent':
+        specifier: workspace:*
+        version: link:../../packages/agent
+      '@wenaissance/wenpu':
+        specifier: workspace:*
+        version: link:../../packages/wenpu
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+
+  packages/agent:
+    dependencies:
+      '@wenaissance/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@wenaissance/wenpu':
+        specifier: workspace:*
+        version: link:../wenpu
+
   packages/ui:
     devDependencies:
       '@types/react':

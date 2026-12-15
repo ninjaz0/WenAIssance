@@ -2,4 +2,5 @@ packages:
   - apps/*
   - packages/*
   - contracts
+  - eval/e4
 minimumReleaseAge: 10080

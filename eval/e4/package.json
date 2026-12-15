@@ -1,0 +1,10 @@
+{
+  "name": "@wenaissance/e4",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@wenaissance/agent": "workspace:*",
+    "@wenaissance/wenpu": "workspace:*",
+    "yaml": "2.9.1"
+  }
+}
