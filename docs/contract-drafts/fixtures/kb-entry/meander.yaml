@@ -1,0 +1,17 @@
+version: "0.1"
+id: meander
+name: 回纹
+aliases: []
+category: 几何
+definition: 可沿边框连续排列的回折纹饰，见于家具与缂丝册页。
+meaning: ""
+combos: []
+periods: []
+carriers: [家具, 缂丝]
+structures: [边饰]
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/lemmas/245233.html
+  - https://www.dpm.org.cn/collection/embroider/230824.html
+examples: []
+verified: { by: null, date: null, status: draft }

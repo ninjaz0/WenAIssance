@@ -1,0 +1,16 @@
+version: "0.1"
+id: flower-sprig
+name: 折枝花
+aliases: []
+category: 植物
+definition: 取一段带花的枝条入画，省去整株植物的形态。
+meaning: ""
+combos: []
+periods: []
+carriers: [定窑白瓷]
+structures: []
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/collection/ceramic/228040.html
+examples: []
+verified: { by: null, date: null, status: draft }

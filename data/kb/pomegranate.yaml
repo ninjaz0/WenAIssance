@@ -1,0 +1,16 @@
+version: "0.1"
+id: pomegranate
+name: 石榴纹
+aliases: []
+category: 植物
+definition: 以石榴为装饰题材的图案，在陶瓷器上可见。
+meaning: ""
+combos: []
+periods: []
+carriers: [陶瓷]
+structures: []
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/ceramics/talk/207216.html
+examples: []
+verified: { by: null, date: null, status: draft }

@@ -1,0 +1,16 @@
+version: "0.1"
+id: scroll-leaf
+name: 卷草纹
+aliases: []
+category: 植物
+definition: 卷曲枝叶构成的装饰纹样，可用作瓷器上的辅助纹饰。
+meaning: ""
+combos: []
+periods: []
+carriers: [瓷器]
+structures: []
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/collection/ceramic/227145.html
+examples: []
+verified: { by: null, date: null, status: draft }

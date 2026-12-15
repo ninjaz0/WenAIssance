@@ -1,0 +1,32 @@
+.design-card{display:grid;grid-template-columns:44% 1fr;background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--vermilion);border-radius:var(--radius);overflow:hidden;line-height:1.85;font-size:14px}
+.dc-hero{display:grid;place-items:center;background:var(--paper)}
+.dc-hero canvas{width:100%;max-height:550px;object-fit:contain}
+.dc-text{padding:clamp(18px,3vw,48px)}
+.dc-text small{display:block;letter-spacing:.12em;color:var(--vermilion)}
+.dc-text small:last-child{margin-top:26px}
+.dc-text h2{font:600 clamp(26px,3vw,42px) var(--serif);margin:14px 0 24px}
+.dc-text h3{font:600 18px var(--serif);margin:22px 0 8px}
+.dc-colors{display:flex;gap:6px;font-size:clamp(9px,1vw,12px)}
+.dc-colors span{flex:1}
+.dc-colors i{display:block;height:26px}
+@media(max-width:720px){.design-card{grid-template-columns:1fr}.dc-hero canvas{height:330px}}
+.g-dialog{margin:auto;width:min(960px,94vw);max-height:90vh;background:var(--surface);color:var(--ink);border-radius:var(--radius)}
+.g-dialog::backdrop{background:color-mix(in srgb,var(--ink) 40%,transparent)}
+.g-dialog form{display:flex;justify-content:space-between;padding:14px 20px}
+.g-head button+button{margin-left:0;background:var(--ink);color:var(--surface)}
+.g-head button+button:hover{color:var(--paper)}
+@media(max-width:650px){.g-head{flex-wrap:wrap}.g-head span{order:4;width:100%}}
+.dc-share{font-size:13px;padding:16px 20px;overflow-wrap:anywhere}
+.dc-share form{padding:0;gap:12px;align-items:center;flex-wrap:wrap}
+.dc-share button,.dc-share button:hover{border-radius:4px;background:var(--ink);color:var(--paper);padding:8px 14px;margin-left:12px}
+.dc-share input{border:1px solid var(--line);padding:6px}
+.dc-share p{margin-top:8px}
+.dc-qr{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.dc-qr img{width:132px;height:132px;image-rendering:pixelated}
+.dc-card-actions{display:flex;gap:10px;align-items:center;margin-top:16px}
+.dc-card-actions button{color:var(--vermilion);text-decoration:underline;text-underline-offset:4px}
+.dc-slots{margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));font-size:13px;gap:4px}
+.dc-card-actions{flex-wrap:wrap;justify-content:space-between}
+.dc-card-actions button{cursor:pointer}
+.dc-card-actions button:disabled{opacity:.5;cursor:wait}
+.dc-issues{color:var(--vermilion);font-weight:600}

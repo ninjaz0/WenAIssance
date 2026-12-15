@@ -1,0 +1,22 @@
+{
+  "id": "scarf",
+  "unit": "mm",
+  "defaults": {
+    "side": 880,
+    "border": 84,
+    "center": 360
+  },
+  "slots": {
+    "center": "main",
+    "ground": "ground",
+    "border": "border",
+    "corner": "main"
+  },
+  "rules": [
+    {
+      "source": "docs/PLAN.md §7.7, §9.5",
+      "regions": ["center", "ground", "border", "corner"]
+    }
+  ],
+  "note": "自建数字模板，数值为演示参数，非历史形制考证"
+}
