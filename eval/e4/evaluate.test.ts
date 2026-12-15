@@ -1,7 +1,7 @@
 import { runAgent, type ChatRequest } from "@wenaissance/agent";
 import { expect, it, vi } from "vitest";
 import { loadFixture, loadInstructions } from "./cases.ts";
-import { evaluate, score, type Score } from "./evaluate.ts";
+import { evaluateGroup, score, type Score } from "./evaluate.ts";
 import { mockLlm } from "./mock.ts";
 import { metrics, report } from "./report.ts";
 
@@ -16,7 +16,8 @@ function getTask(id: string) {
 it("同一条指令只在开启反馈时收到 S001，关闭时仍执行检查并按上限回滚", async () => {
   const task = getTask("structure-06");
   const llm = vi.fn(mockLlm(task.id));
-  const { feedback, control } = await evaluate(task, llm);
+  const feedback = await evaluateGroup(task, "feedback", llm);
+  const control = await evaluateGroup(task, "control", llm);
   expect(feedback).toMatchObject({
     passed: true,
     first: false,
@@ -51,14 +52,15 @@ it("对照移除原谱诊断，但仍保留格式纠错，坏 JSON 不计入已�
     }
     return mockLlm(task.id)(request);
   });
-  const { feedback, control } = await evaluate(task, llm);
-  expect(feedback).toEqual(control);
-  expect(control).toMatchObject({
-    passed: true,
-    repairs: 1,
-    violations: 0,
-    checked: 1,
-  });
+  for (const group of ["feedback", "control"] as const) {
+    expect(await evaluateGroup(task, group, llm)).toMatchObject({
+      passed: true,
+      repairs: 1,
+      violations: 0,
+      checked: 1,
+      retries: 0,
+    });
+  }
   expect(JSON.stringify(llm.mock.calls[0])).toContain("C004");
   expect(JSON.stringify(llm.mock.calls.slice(2))).not.toContain("C004");
   expect(JSON.stringify(llm.mock.calls[3])).toContain("JSON 解析失败");
@@ -66,7 +68,7 @@ it("对照移除原谱诊断，但仍保留格式纠错，坏 JSON 不计入已�
 
 it("通过检查但没有执行用户指令，不得分", async () => {
   const task = getTask("color-01");
-  const { feedback } = await evaluate(task, async () => ({
+  const feedback = await evaluateGroup(task, "feedback", async () => ({
     choices: [{ message: { content: '{"ops":[]}' } }],
   }));
   expect(feedback).toMatchObject({
@@ -79,19 +81,14 @@ it("通过检查但没有执行用户指令，不得分", async () => {
 
 it("试跑分组记录用量、模型、耗时和失败原文，不记录请求或成功轮原文", async () => {
   const task = getTask("structure-06");
-  const record = vi.fn();
   const usage = { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 };
   const llm = mockLlm(task.id);
-  const row = await evaluate(
-    task,
-    async (request) => ({
-      ...(await llm(request)),
-      usage: { ...usage, extra: "不应保存" },
-    }),
-    record,
-  );
-  expect(record).toHaveBeenCalledTimes(2);
-  const [on, off] = record.mock.calls.map(([entry]) => entry);
+  const withUsage = async (request: ChatRequest) => ({
+    ...(await llm(request)),
+    usage: { ...usage, extra: "不应保存" },
+  });
+  const on = await evaluateGroup(task, "feedback", withUsage);
+  const off = await evaluateGroup(task, "control", withUsage);
   expect(on).toMatchObject({
     id: task.id,
     group: "feedback",
@@ -100,6 +97,7 @@ it("试跑分组记录用量、模型、耗时和失败原文，不记录请求�
   });
   expect(on.rounds).toHaveLength(2);
   expect(on.rounds[0]).toMatchObject({
+    round: 1,
     model: "mock",
     usage,
     errors: [expect.objectContaining({ rule: "S001" })],
@@ -114,7 +112,11 @@ it("试跑分组记录用量、模型、耗时和失败原文，不记录请求�
   });
   expect(off.rounds).toHaveLength(4);
   expect(JSON.stringify([on, off])).not.toMatch(/request|不应保存/);
-  const { markdown, csv } = report([row], "mock", true);
+  const { markdown, csv } = report(
+    [{ task, feedback: on, control: off, models: ["mock"] }],
+    "mock",
+    true,
+  );
   expect(markdown).toContain("子集试跑（1 条）");
   expect(csv).toContain("子集试跑（1 条）");
 });

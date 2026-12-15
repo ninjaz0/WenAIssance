@@ -10,9 +10,28 @@ it("省略筛选时使用全部指令和原文件名", () => {
     tasks,
     trial: false,
     stem: "mock",
+    resume: false,
   });
   expect(parseOptions(["--llm", "http"], tasks).stem).toBe("http");
 });
+
+it("--out 覆盖默认前缀，--resume 不影响筛选", () => {
+  expect(
+    parseOptions(["--out", "trial-2", "--resume", "--limit", "1"], tasks),
+  ).toMatchObject({
+    stem: "trial-2",
+    resume: true,
+    tasks: [tasks[0]],
+    trial: true,
+  });
+});
+
+it.each(["", "..", "../full", "a/b", "a\\b", "C:full"])(
+  "拒绝把 --out 当作路径 %s",
+  (value) => {
+    expect(() => parseOptions([`--out=${value}`], tasks)).toThrow("--out");
+  },
+);
 
 it("--only 按给定顺序选择，--limit 随后截取，兼容 pnpm 的参数分隔符", () => {
   const result = parseOptions(

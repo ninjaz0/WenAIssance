@@ -1,9 +1,9 @@
-import { appendFileSync, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHttpLlm } from "@wenaissance/agent";
 import { loadInstructions } from "./cases.ts";
-import { evaluate, type Row } from "./evaluate.ts";
+import { runGroups } from "./checkpoint.ts";
 import { mockLlm } from "./mock.ts";
 import { parseOptions } from "./options.ts";
 import { report } from "./report.ts";
@@ -20,34 +20,19 @@ function httpLlm() {
 }
 
 async function main() {
-  const { llm, tasks, trial, stem } = parseOptions(
-    process.argv.slice(2),
-    loadInstructions(),
-  );
+  const options = parseOptions(process.argv.slice(2), loadInstructions());
+  const { llm, trial, stem } = options;
   const http = llm === "http" ? httpLlm() : undefined;
   const dir = join(root, "var", "e4");
   await mkdir(dir, { recursive: true });
   const trace = join(dir, `${stem}.jsonl`);
-  if (trial) await writeFile(trace, "", { mode: 0o600 });
-  const rows: Row[] = [];
-  for (const task of tasks) {
-    rows.push(
-      await evaluate(
-        task,
-        http ?? mockLlm(task.id),
-        trial
-          ? (entry) => appendFileSync(trace, `${JSON.stringify(entry)}\n`)
-          : undefined,
-      ),
-    );
-  }
+  const rows = await runGroups(trace, options, (id) => http ?? mockLlm(id));
   const result = report(rows, llm, trial);
   const md = join(dir, `${stem}.md`);
   const csv = join(dir, `${stem}.csv`);
   await writeFile(md, result.markdown, "utf8");
   await writeFile(csv, result.csv, "utf8");
-  console.log(`${result.summary}\n\n${md}\n${csv}`);
-  if (trial) console.log(trace);
+  console.log(`${result.summary}\n\n${md}\n${csv}\n${trace}`);
 }
 
 main().catch((error) => {

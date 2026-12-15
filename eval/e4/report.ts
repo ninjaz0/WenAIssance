@@ -1,12 +1,15 @@
-import type { Row, Score } from "./evaluate.ts";
+import type { Outcome, Row } from "./evaluate.ts";
 
 const labels = ["最终通过率", "平均修复轮数", "首轮通过率", "违规输出率"];
 const groups = ["开启检查器反馈", "关闭检查器反馈"];
 
 export function metrics(
-  scores: Score[],
+  outcomes: Outcome[],
   format: "markdown" | "csv" = "markdown",
 ) {
+  const scores = outcomes.filter((s) => s.passed !== null);
+  if (!scores.length)
+    return labels.map(() => (format === "csv" ? "" : "无有效样本"));
   function rate(count: number, total: number) {
     if (format === "csv") return total ? String(count / total) : "";
     return total
@@ -33,8 +36,13 @@ function table(header: string[], data: string[][]) {
     .join("\n");
 }
 
-function outcome(score: Score) {
+function outcome(score: Outcome) {
+  if (score.passed === null) return score.detail;
   return `${score.passed ? "通过" : "失败"}，修复 ${score.repairs} 轮，${score.detail}`;
+}
+
+function infraCount(outcomes: Outcome[]) {
+  return String(outcomes.filter((s) => s.passed === null).length);
 }
 
 export function report(rows: Row[], mode: "mock" | "http", trial = false) {
@@ -42,7 +50,7 @@ export function report(rows: Row[], mode: "mock" | "http", trial = false) {
   const source =
     mode === "mock"
       ? "mock 仅验证流水线，数字不代表真实模型表现。测试指令由 AI 辅助编写。"
-      : `http 模型代理（${models}）。测试指令由 AI 辅助编写，候选操作由 AI 生成。`;
+      : `http 模型代理（${models || "未返回模型名"}）。测试指令由 AI 辅助编写，候选操作由 AI 生成。`;
   const condition = trial ? `子集试跑（${rows.length} 条）。${source}` : source;
   const summary: string[][] = [];
   const detail: string[][] = [];
@@ -55,7 +63,9 @@ export function report(rows: Row[], mode: "mock" | "http", trial = false) {
       "指令",
       "期望",
       ...groups.flatMap((group) =>
-        [...labels, "结果"].map((label) => `${group}·${label}`),
+        [...labels, "结果", "infra_error 数"].map(
+          (label) => `${group}·${label}`,
+        ),
       ),
     ],
   ];
@@ -75,6 +85,12 @@ export function report(rows: Row[], mode: "mock" | "http", trial = false) {
     for (const [i, label] of labels.entries()) {
       summary.push([title, label, on[i], off[i]]);
     }
+    summary.push([
+      title,
+      "infra_error 数",
+      infraCount(feedback),
+      infraCount(control),
+    ]);
     csv.push([
       condition,
       "汇总",
@@ -84,8 +100,10 @@ export function report(rows: Row[], mode: "mock" | "http", trial = false) {
       "",
       ...metrics(feedback, "csv"),
       "",
+      infraCount(feedback),
       ...metrics(control, "csv"),
       "",
+      infraCount(control),
     ]);
   }
   for (const { task, feedback, control } of rows) {
@@ -106,8 +124,10 @@ export function report(rows: Row[], mode: "mock" | "http", trial = false) {
       JSON.stringify(task.expect),
       ...metrics([feedback], "csv"),
       feedback.detail,
+      infraCount([feedback]),
       ...metrics([control], "csv"),
       control.detail,
+      infraCount([control]),
     ]);
   }
 
@@ -115,6 +135,7 @@ export function report(rows: Row[], mode: "mock" | "http", trial = false) {
     "# E4 纹谱 Agent 闭环",
     condition,
     "普通指令按最终纹谱断言计分。故意违规按检查器命中指定错误、位置和建议值计分，首轮命中也计入首轮通过。修复轮数含回滚前的重试。违规输出率以实际完成检查的候选为分母。",
+    "网络或代理故障最多整组重试 2 次，不增加修复轮数。仍失败的组单列为 infra_error，不参与各项指标计算。",
     table(["样本", "指标", ...groups], summary),
   ].join("\n\n");
   return {

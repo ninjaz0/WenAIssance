@@ -1,9 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   isCheckerMessage,
+  LlmHttpError,
   runAgent,
   type AgentInput,
-  type AgentLog,
+  type ChatResponse,
   type AgentResult,
 } from "@wenaissance/agent";
 import type { Wenpu } from "@wenaissance/wenpu";
@@ -18,10 +19,12 @@ export type Score = {
   detail: string;
 };
 
+export type Outcome = Score | { passed: null; detail: string };
+
 export type Row = {
   task: Instruction;
-  feedback: Score;
-  control: Score;
+  feedback: Outcome;
+  control: Outcome;
   models: string[];
 };
 
@@ -95,60 +98,125 @@ export function score(task: Instruction, result: AgentResult): Score {
   };
 }
 
-type Group = "feedback" | "control";
+export type Group = "feedback" | "control";
 
-function trialEntry(
-  id: string,
-  group: Group,
-  log: AgentLog,
-  { passed, detail }: Score,
-) {
-  return {
-    id,
-    group,
-    passed,
-    detail,
-    status: log.status,
-    rounds: log.rounds.map(
-      ({ elapsedMs, model, usage, diagnostics, error, raw }) => {
-        const errors = diagnostics.filter((d) => d.level === "error");
-        return {
-          elapsedMs,
-          model,
-          usage: usage && {
-            prompt_tokens: usage.prompt_tokens,
-            completion_tokens: usage.completion_tokens,
-            total_tokens: usage.total_tokens,
-          },
-          errors,
-          error,
-          raw: !passed || error || errors.length ? raw : undefined,
-        };
-      },
-    ),
-  };
+function usageOf({ usage }: Pick<ChatResponse, "usage">) {
+  return usage
+    ? {
+        prompt_tokens: usage.prompt_tokens,
+        completion_tokens: usage.completion_tokens,
+        total_tokens: usage.total_tokens,
+      }
+    : null;
 }
 
-export async function evaluate(
-  task: Instruction,
-  llm: AgentInput["llm"],
-  record?: (entry: ReturnType<typeof trialEntry>) => void,
-): Promise<Row> {
-  const input = { wenpu: loadFixture(task), instruction: task.instruction };
-  const models = new Set<string>();
-  async function run(group: Group, call: AgentInput["llm"]) {
-    const result = await runAgent({ ...input, llm: call });
-    for (const round of result.log.rounds) models.add(round.model);
-    const outcome = score(task, result);
-    record?.(trialEntry(task.id, group, result.log, outcome));
-    return outcome;
+type Call = {
+  round: number;
+  elapsedMs: number;
+  model: string;
+  usage: ReturnType<typeof usageOf>;
+};
+
+function transportError(error: unknown) {
+  if (error instanceof LlmHttpError) {
+    if (error.code === "llm_timeout" || error.status === 408) return "timeout";
+    if (error.status >= 500 && error.status < 600)
+      return `HTTP ${error.status}`;
   }
-  const feedback = await run("feedback", llm);
-  const control = await run("control", (request) =>
-    llm({
-      ...request,
-      messages: request.messages.filter((m) => !isCheckerMessage(m)),
-    }),
-  );
-  return { task, feedback, control, models: [...models] };
+  if (error instanceof Error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError")
+      return "timeout";
+    if (error instanceof TypeError && error.message === "fetch failed")
+      return "network";
+    if (
+      "code" in error &&
+      typeof error.code === "string" &&
+      /^(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EPIPE|UND_ERR_.*)$/.test(
+        error.code,
+      )
+    )
+      return "network";
+  }
 }
+
+export async function evaluateGroup(
+  task: Instruction,
+  group: Group,
+  llm: AgentInput["llm"],
+) {
+  const { id, instruction } = task;
+  const failedAttempts: { reason: string; rounds: Call[] }[] = [];
+  for (let retries = 0; ; retries++) {
+    // runAgent 在请求异常时不会返回日志，单独保留被中断尝试的已用轮次和用量。
+    const calls: Call[] = [];
+    const call: AgentInput["llm"] = async (request) => {
+      const started = performance.now();
+      const stat: Call = {
+        round: calls.length + 1,
+        elapsedMs: 0,
+        model: request.model,
+        usage: null,
+      };
+      calls.push(stat);
+      try {
+        const response = await llm(
+          group === "feedback"
+            ? request
+            : {
+                ...request,
+                messages: request.messages.filter((m) => !isCheckerMessage(m)),
+              },
+        );
+        stat.model = response.model || request.model;
+        stat.usage = usageOf(response);
+        return response;
+      } finally {
+        stat.elapsedMs = performance.now() - started;
+      }
+    };
+    const base = { id, group, retries, failedAttempts };
+    try {
+      const result = await runAgent({
+        wenpu: loadFixture(task),
+        instruction,
+        llm: call,
+      });
+      const outcome = score(task, result);
+      return {
+        ...base,
+        ...outcome,
+        status: result.log.status,
+        rounds: result.log.rounds.map((round, i) => {
+          const errors = round.diagnostics.filter((d) => d.level === "error");
+          return {
+            round: i + 1,
+            elapsedMs: round.elapsedMs,
+            model: round.model,
+            usage: usageOf(round),
+            errors,
+            error: round.error,
+            raw:
+              !outcome.passed || round.error || errors.length
+                ? round.raw
+                : undefined,
+          };
+        }),
+      };
+    } catch (error) {
+      const reason = transportError(error);
+      if (!reason) throw error;
+      failedAttempts.push({ reason, rounds: calls });
+      if (retries === 2) {
+        return {
+          ...base,
+          status: "infra_error" as const,
+          passed: null,
+          detail: `infra_error（${reason}，已重试 ${retries} 次）`,
+          rounds: [],
+        };
+      }
+    }
+  }
+}
+
+export type GroupResult = Awaited<ReturnType<typeof evaluateGroup>>;
