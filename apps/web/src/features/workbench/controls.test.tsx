@@ -8,10 +8,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import analysis from "../../../../../contracts/fixtures/analysis/met-69767.json";
 import { parse } from "../../../../../packages/wenpu/src/index";
 import { createDesign, exportDesign } from "../../app/design-store";
 import { Shell } from "../../app/shell";
-import draft from "./fixtures/met-69767-draft.json";
 
 let root: Root;
 beforeEach(() => {
@@ -232,9 +232,12 @@ it("大纹谱的旧诊断即使晚到，也不覆盖最新检查结果", async (
 it("A 的位图草稿载入后，画布用内嵌图片平铺", async () => {
   // jsdom 26 的 Blob 没有 arrayBuffer，使用与 Node Response 配套的实现。
   vi.stubGlobal("Blob", NodeBlob);
-  const main = parse(draft);
+  const main = parse(analysis.wenpu_draft);
   const image = await readFile(
-    resolve(import.meta.dirname, "fixtures/met-69767-cell.png"),
+    resolve(
+      import.meta.dirname,
+      "../../../../../contracts/fixtures/analysis/met-69767-cell.png",
+    ),
   );
   const fetchImage = vi.fn(
     async (_url: URL) =>
@@ -247,7 +250,7 @@ it("A 的位图草稿载入后，画布用内嵌图片平铺", async () => {
     main,
     source: {
       image: null,
-      analysis: { id: "an_met69767" },
+      analysis,
       refs: main.sources,
     },
   });

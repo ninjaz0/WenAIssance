@@ -41,9 +41,7 @@ function openWorkbench() {
 pnpm exec vitest run apps/web/src/features/workbench/
 ```
 
-`fixtures/` 只保留 `a/contract-analysis` 的 `32712ef` 中 `contracts/fixtures/analysis/met-69767.json` 的 `wenpu_draft` 和原配的 `met-69767-cell.png`。它们是 A 手填的联调占位示例，不能视为真实文物分析。测试按每毫米 4 像素渲染，检查四个 280 × 200 区域的像素一致且无透明接缝。
-
-TODO：#6 合入后，测试直接读取 `contracts/fixtures/analysis/met-69767.json` 的 `wenpu_draft` 和同目录的 `met-69767-cell.png`，删除工作台 `fixtures/` 下的两份副本。
+解纹测试读取 `contracts/fixtures/analysis/met-69767.json` 的 `wenpu_draft` 和同目录的 `met-69767-cell.png`。它们是 A 手填的联调占位示例，不能视为真实文物分析。测试按每毫米 4 像素渲染，检查四个 280 × 200 区域的像素一致且无透明接缝。
 
 ## 在浏览器测量预览更新
 
