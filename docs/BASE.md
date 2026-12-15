@@ -495,3 +495,4 @@ exportDesign(id: string): Design
 - v0.1 · 2026-12-14：main 已建分支保护规则。协作流程改为：所有合并请求至少一人批准，不再有"自己目录自己合"。
 - v0.1 · 2026-12-14：不接 CI，因为私有仓库的 Actions 分钟数有限。合并前由作者在本地跑 `pnpm check`；每个里程碑前按 2.2 节在 Windows 和 macOS 上各手动跑一遍。
 - v0.1 · 2026-12-14：冻结前的起草修改，补齐纹谱的位图尺寸、图层语义、原子操作和溯源，更新渲染接口与开发代理，`version` 仍为 `"0.1"`。
+- v0.1 · 2026-12-15 合入 C 起草的 `outfit`、`design`、`kb-entry` 契约和四份示例。`design.source.refs` 复用 `Source`，`source.analysis` 和 `recognition` 暂接受对象或 null。

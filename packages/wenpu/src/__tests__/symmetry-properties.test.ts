@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { renderRegion, renderTile, symmetry } from "../index.ts";
+import { check, parse, renderRegion, renderTile, symmetry } from "../index.ts";
 import { renderPixels } from "../node-raster.ts";
 import { identity, multiply, apply, translate } from "../symmetry/matrix.ts";
 import type { Matrix } from "../symmetry/matrix.ts";
 import type {
+  Wenpu,
   PatternLayer,
   WallpaperGroup,
   FriezeGroup,
@@ -51,6 +52,41 @@ function error(
   expect(ink).toBeGreaterThan(100);
   return difference / ink;
 }
+async function expectSeams(doc: Wenpu, dpi: number) {
+  const { w, h } = doc.repeat;
+  const layer = doc.layers[0] as PatternLayer;
+  const image = await renderPixels(renderTile(doc).svg, dpi);
+  const large = await renderPixels(
+    renderTile({
+      ...doc,
+      repeat: { w: 2 * w, h: 2 * h },
+      layers: [{ ...layer, div: [2, 2] }],
+    }).svg,
+    dpi,
+  );
+  for (const vertical of [true, false]) {
+    let delta = 0,
+      ink = 0;
+    for (let i = -4; i < 4; i++)
+      for (let j = 0; j < 400; j++) {
+        const t = (j + 0.5) / 400;
+        const x = vertical ? (i + 0.5) / image.width : t,
+          y = vertical ? t : (i + 0.5) / image.height;
+        const a = sampleAlpha(image, x, y);
+        const b = sampleAlpha(
+          large,
+          (x + Number(vertical)) / 2,
+          (y + Number(!vertical)) / 2,
+        );
+        ink += a;
+        delta += Math.abs(a - b);
+      }
+    expect(ink).toBeGreaterThan(20);
+    expect(delta / ink).toBeLessThan(0.16);
+  }
+  return image;
+}
+
 const wallpaper: Record<WallpaperGroup, number> = {
   p1: 1,
   p2: 2,
@@ -185,41 +221,7 @@ for (const { layer, order, ops, centered, ratio = 1 } of cases) {
     });
     it("跨界像素带与双倍花回内部接缝一致，区域原点可分数平移", async () => {
       const doc = pattern([0.018, 0.021], 11);
-      const image = await renderPixels(renderTile(doc).svg, dpi);
-      const large = await renderPixels(
-        renderTile({
-          ...doc,
-          repeat: { w: 2 * w, h: 2 * h },
-          layers: [
-            {
-              ...layer,
-              div: [2, 2],
-              items: (doc.layers[0] as PatternLayer).items,
-            },
-          ],
-        }).svg,
-        dpi,
-      );
-      for (const vertical of [true, false]) {
-        let delta = 0,
-          ink = 0;
-        for (let i = -4; i < 4; i++)
-          for (let j = 0; j < 400; j++) {
-            const t = (j + 0.5) / 400;
-            const x = vertical ? (i + 0.5) / image.width : t,
-              y = vertical ? t : (i + 0.5) / image.height;
-            const a = sampleAlpha(image, x, y);
-            const b = sampleAlpha(
-              large,
-              (x + Number(vertical)) / 2,
-              (y + Number(!vertical)) / 2,
-            );
-            ink += a;
-            delta += Math.abs(a - b);
-          }
-        expect(ink).toBeGreaterThan(20);
-        expect(delta / ink).toBeLessThan(0.16);
-      }
+      const image = await expectSeams(doc, dpi);
       const shifted = await renderPixels(
         renderRegion(doc, {
           widthMm: w,
@@ -234,3 +236,140 @@ for (const { layer, order, ops, centered, ratio = 1 } of cases) {
     });
   });
 }
+
+async function continuous({
+  group,
+  gen,
+  params = {},
+  positions,
+  size,
+  crossings,
+}: {
+  group: WallpaperGroup;
+  gen: "wan" | "tortoise";
+  params?: Record<string, unknown>;
+  positions: Point[];
+  size: number;
+  crossings: number[];
+}) {
+  const doc = sample({
+    type: "wallpaper",
+    id: "a",
+    group,
+    items: positions.map((at) => ({ motif: "f", at, size })),
+  });
+  doc.motifs.f = { kind: "gen", gen, params, fills: ["black"] };
+  if (gen === "tortoise") doc.repeat.h = doc.repeat.w * Math.sqrt(3);
+  expect(check(parse(doc)).filter((d) => d.level === "error")).toEqual([]);
+  const image = await expectSeams(doc, 254);
+  const { ops, centered } = symmetry.groups[group];
+  for (const op of ops)
+    expect(error(image, image, (x, y) => apply(op, [x, y]))).toBeLessThan(0.12);
+  if (centered === "implicit")
+    expect(error(image, image, (x, y) => [x + 0.5, y + 0.5])).toBeLessThan(
+      0.12,
+    );
+  // 周期相同仍可能是断纹。在每个预定接头上，沿笔画跨过边界逐像素检查。
+  for (const t of crossings)
+    for (let i = -3; i < 3; i++) {
+      expect(sampleAlpha(image, (i + 0.5) / image.width, t)).toBeGreaterThan(
+        0.95,
+      );
+      expect(sampleAlpha(image, t, (i + 0.5) / image.height)).toBeGreaterThan(
+        0.95,
+      );
+    }
+  return image;
+}
+
+it.each([
+  { direction: "left", arm: 20 },
+  { direction: "right", arm: 14 },
+])(
+  "p4 卍字按臂长 $arm 向 $direction 折，四臂接续",
+  async ({ direction, arm }) => {
+    const image = await continuous({
+      group: "p4",
+      gen: "wan",
+      params: { direction, arm },
+      positions: [[0.25, 0.25]],
+      size: 20,
+      crossings: [0.25, 0.75],
+    });
+    // 从左上字心向上走，第一折只应出现在所选一侧。
+    const length = arm / 200;
+    const dx = direction === "left" ? -length / 2 : length / 2;
+    const y = 0.25 - length;
+    expect(sampleAlpha(image, 0.25 + dx, y)).toBe(1);
+    expect(sampleAlpha(image, 0.25 - dx, y)).toBe(0);
+  },
+);
+
+it("p4 每格一字时长臂细笔也跨过四边中点", async () => {
+  await continuous({
+    group: "p4",
+    gen: "wan",
+    params: { arm: 26, stroke: 3 },
+    positions: [[0.5, 0.5]],
+    size: 40,
+    crossings: [0.5],
+  });
+});
+
+it("p4m 镜像卍字与方格相间，各接头连续", async () => {
+  const image = await continuous({
+    group: "p4m",
+    gen: "wan",
+    positions: [
+      [0.125, 0.125],
+      [0.375, 0.375],
+      [0.125, 0.375],
+    ],
+    size: 10,
+    crossings: [0.125, 0.375, 0.625, 0.875],
+  });
+  // 对角镜轴上的字同时向两侧折，镜轴外只有一侧有墨。
+  expect(sampleAlpha(image, 0.1, 0.075)).toBe(1);
+  expect(sampleAlpha(image, 0.15, 0.075)).toBe(1);
+  expect(sampleAlpha(image, 0.1, 0.325)).toBe(1);
+  expect(sampleAlpha(image, 0.15, 0.325)).toBe(0);
+});
+
+it.each(["p6m", "cmm"] as const)(
+  "%s 龟背错行共边，六条边都接续且格内透底",
+  async (group) => {
+    const decorated = group === "p6m";
+    const params = decorated ? { double: true, ornament: "dot" } : {};
+    const image = await continuous({
+      group,
+      gen: "tortoise",
+      params,
+      positions: [[0.5, 0.5]],
+      size: 40,
+      crossings: [0.5],
+    });
+    for (let k = 0; k < 6; k++) {
+      const angle = (k * Math.PI) / 3;
+      const ink = (distance: number) =>
+        sampleAlpha(
+          image,
+          0.5 + distance * Math.cos(angle),
+          0.5 + (distance * Math.sin(angle)) / Math.sqrt(3),
+        );
+      expect(ink(0.5)).toBeGreaterThan(0.95);
+      expect(ink(0.46)).toBe(0);
+      expect(ink(0.43)).toBe(decorated ? 1 : 0);
+      expect(ink(0.2)).toBe(0);
+      // 三格相交的顶点也不应露底。
+      const corner = angle + Math.PI / 6;
+      expect(
+        sampleAlpha(
+          image,
+          0.5 + Math.cos(corner) / Math.sqrt(3),
+          0.5 + Math.sin(corner) / 3,
+        ),
+      ).toBeGreaterThan(0.95);
+    }
+    expect(sampleAlpha(image, 0.5, 0.5)).toBe(decorated ? 1 : 0);
+  },
+);

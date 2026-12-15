@@ -1,0 +1,16 @@
+version: "0.1"
+id: peony
+name: 牡丹纹
+aliases: []
+category: 植物
+definition: 选取牡丹花形作装饰，可与缠枝构图结合。
+meaning: ""
+combos: []
+periods: []
+carriers: [五彩瓷]
+structures: []
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/collection/ceramic/226865.html
+examples: []
+verified: { by: null, date: null, status: draft }

@@ -1,0 +1,43 @@
+{
+  "version": "0.1",
+  "id": "of_mamian",
+  "template": "mamian",
+  "params": {
+    "waist": 720,
+    "length": 920,
+    "door": 180,
+    "count": 6,
+    "p": 30,
+    "d": 25,
+    "width": 1500,
+    "knee": 610,
+    "kneeHeight": 62,
+    "hem": 790,
+    "hemHeight": 105
+  },
+  "patterns": {
+    "main": "main",
+    "ground": "main",
+    "inner": "main",
+    "border": "main"
+  },
+  "assign": {
+    "skirt_door": {
+      "slot": "main"
+    },
+    "pleat_face": {
+      "slot": "ground"
+    },
+    "pleat_inner": {
+      "slot": "inner"
+    },
+    "knee_band": {
+      "slot": "border"
+    },
+    "hem_band": {
+      "slot": "border"
+    }
+  },
+  "placement": null,
+  "diagnostics": []
+}

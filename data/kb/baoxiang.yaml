@@ -1,0 +1,16 @@
+version: "0.1"
+id: baoxiang
+name: 宝相花
+aliases: []
+category: 植物
+definition: 一种装饰花纹，青釉莲花尊颈部可见塑贴的宝相花。
+meaning: ""
+combos: []
+periods: []
+carriers: [青瓷]
+structures: []
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/collection/ceramic/226778.html
+examples: []
+verified: { by: null, date: null, status: draft }

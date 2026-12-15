@@ -1,0 +1,16 @@
+version: "0.1"
+id: longevity
+name: 寿字纹
+aliases: []
+category: 天象与器物
+definition: 将寿字作为装饰图形，可与仙桃、仙鹤等母题组合。
+meaning: ""
+combos: []
+periods: []
+carriers: [织绣]
+structures: []
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/Uploads/pdf/4634/T00010_00.pdf
+examples: []
+verified: { by: null, date: null, status: draft }

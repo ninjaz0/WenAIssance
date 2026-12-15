@@ -1,0 +1,132 @@
+{
+  "version": "0.1",
+  "id": "ds_demo",
+  "name": "回纹与团花 · 试排",
+  "created": "2026-12-14T04:00:00Z",
+  "updated": "2026-12-14T04:00:00Z",
+  "source": {
+    "image": null,
+    "analysis": null,
+    "refs": []
+  },
+  "wenpus": {
+    "main": {
+      "version": "0.1",
+      "unit": "mm",
+      "sources": [],
+      "palette": [
+        {
+          "id": "paper",
+          "hex": "#F7F5ED"
+        },
+        {
+          "id": "ink",
+          "hex": "#233D39"
+        }
+      ],
+      "repeat": {
+        "w": 80,
+        "h": 80
+      },
+      "provenance": {
+        "parent": null,
+        "ops": [],
+        "ai": [],
+        "human": []
+      },
+      "id": "wp_gen",
+      "name": "回纹与团花",
+      "motifs": {
+        "fret": {
+          "kind": "gen",
+          "gen": "meander",
+          "params": {
+            "turns": 2
+          },
+          "fills": ["ink"]
+        },
+        "flower": {
+          "kind": "gen",
+          "gen": "rosette",
+          "params": {
+            "n": 8,
+            "layers": 2
+          },
+          "fills": ["ink", "paper"]
+        }
+      },
+      "layers": [
+        {
+          "id": "main",
+          "type": "wallpaper",
+          "group": "p1",
+          "items": [
+            {
+              "motif": "flower",
+              "at": [0.5, 0.5],
+              "size": 40
+            },
+            {
+              "motif": "fret",
+              "at": [0.1, 0.1],
+              "size": 12
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "outfit": {
+    "version": "0.1",
+    "id": "of_mamian",
+    "template": "mamian",
+    "params": {
+      "waist": 720,
+      "length": 920,
+      "door": 180,
+      "count": 6,
+      "p": 30,
+      "d": 25,
+      "width": 1500,
+      "knee": 610,
+      "kneeHeight": 62,
+      "hem": 790,
+      "hemHeight": 105
+    },
+    "patterns": {
+      "main": "main",
+      "ground": "main",
+      "inner": "main",
+      "border": "main"
+    },
+    "assign": {
+      "skirt_door": {
+        "slot": "main"
+      },
+      "pleat_face": {
+        "slot": "ground"
+      },
+      "pleat_inner": {
+        "slot": "inner"
+      },
+      "knee_band": {
+        "slot": "border"
+      },
+      "hem_band": {
+        "slot": "border"
+      }
+    },
+    "placement": null,
+    "diagnostics": []
+  },
+  "recognition": null,
+  "steps": [
+    {
+      "at": "2026-12-14T04:00:00Z",
+      "actor": "human",
+      "action": "示例排布",
+      "model": null,
+      "note": "模拟记录，四个槽位共用同一份示例纹谱"
+    }
+  ]
+}
