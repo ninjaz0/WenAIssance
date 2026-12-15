@@ -17,6 +17,43 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
+.ui-tabs {
+  display: flex;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.ui-tabs .ui-button {
+  flex: 1;
+  min-height: 52px;
+  border-radius: 0;
+  color: var(--muted);
+  padding-inline: 4px;
+  font-weight: 500;
+}
+.ui-tabs .ui-button[aria-selected="true"] {
+  color: var(--vermilion);
+  box-shadow: 0 2px var(--vermilion);
+}
+.ui-entry {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  background: var(--control);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  line-height: 1.6;
+  color: var(--ink);
+  resize: vertical;
+}
+.ui-entry::placeholder {
+  color: var(--muted);
+}
+.ui-entry:focus {
+  border-color: var(--focus);
+}
+.ui-entry:disabled {
+  opacity: 0.65;
+}
 .ui-button,
 .ui-select,
 .ui-field {
