@@ -179,3 +179,38 @@ def test_upstream_bad_response(llm_client, reply):
     resp = client.post("/api/llm/chat", json=REQUEST)
     assert resp.status_code == 502
     assert resp.json()["error"]["code"] == "llm_bad_response"
+
+
+def _ping_client(tmp_path, reply, **overrides):
+    from app.core.settings import Settings
+
+    settings = Settings(var_dir=tmp_path, **{**CONFIGURED, **overrides})
+    return LlmClient(settings, httpx.MockTransport(reply))
+
+
+def test_ping_ok(tmp_path):
+    from app.ping import ping
+
+    lines = []
+    client = _ping_client(tmp_path, lambda req: httpx.Response(200, json=REPLY))
+    assert ping(client, out=lines.append) is True
+    assert [line[:6] for line in lines] == ["✓ visi", "✓ text"]
+    assert "real-vision" in lines[0] and "real-text" in lines[1]
+
+
+def test_ping_reports_failures(tmp_path):
+    from app.ping import ping
+
+    lines = []
+    client = _ping_client(tmp_path, lambda req: httpx.Response(401, text="no"))
+    assert ping(client, out=lines.append) is False
+    assert all(line.startswith("✗") and "llm_error" in line for line in lines)
+
+
+def test_ping_not_configured(tmp_path):
+    from app.core.settings import Settings
+    from app.ping import ping
+
+    lines = []
+    assert ping(LlmClient(Settings(var_dir=tmp_path)), out=lines.append) is False
+    assert "llm_not_configured" in lines[0]
