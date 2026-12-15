@@ -2,7 +2,7 @@
 
 每次调用把模型、耗时、用量追加到 `var/logs/llm-usage.jsonl`。
 设置了 `DAILY_BUDGET` 时，当天（UTC）调用次数到上限后拒绝调用。
-`/api/llm/chat` 接口（12/15）在这之上实现。
+`/api/llm/chat` 接口在 `routers/llm.py`，建在这之上。
 """
 
 import json
@@ -67,7 +67,13 @@ class LlmClient:
         if resp.status_code >= 400:
             self._log(alias, model, elapsed, None, resp.status_code)
             raise ApiError(502, "llm_error", f"模型接口返回 {resp.status_code}")
-        data = resp.json()
+        try:
+            data = resp.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            self._log(alias, model, elapsed, None, resp.status_code)
+            raise ApiError(502, "llm_bad_response", "模型接口返回的不是 JSON 对象")
         self._log(alias, model, elapsed, data.get("usage"), resp.status_code)
         return data
 
