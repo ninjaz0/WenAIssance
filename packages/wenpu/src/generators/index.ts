@@ -75,7 +75,74 @@ const rosette: Generator = (params) => {
   });
   return { viewBox: [0, 0, 100, 100], paths };
 };
+
+const wan: Generator = ({ arm, stroke, direction }) => {
+  // 外折距字心 40，第一折离字心和外折都至少 14，最粗的笔画之间仍留 4。
+  const a = count(arm, 20, 14, 26),
+    b = 40,
+    r = count(stroke, 8, 3, 10) / 2;
+  // 右臂从中心向上折，绕回上边中点。正负偏移分别描出这条臂的两侧。
+  function edge(t: number): Point[] {
+    return [
+      [a + t, t],
+      [a + t, -a + t],
+      [b + t, -a + t],
+      [b + t, -b - t],
+      [t, -b - t],
+      [t, -50],
+    ];
+  }
+  // 四臂共用中心转角，连成单一轮廓，换旋向只需左右翻转。
+  let side: Point[] = [[r, r], ...edge(r), ...edge(-r).reverse()];
+  const outline: Point[] = [];
+  for (let k = 0; k < 4; k++) {
+    for (const [x, y] of side)
+      outline.push([direction === "right" ? -x : x, y]);
+    side = side.map(([x, y]) => [y, -x]);
+  }
+  return {
+    viewBox: [-50, -50, 100, 100],
+    paths: [{ d: `M${outline.join("L")}Z`, fillIndex: 0 }],
+  };
+};
+
+// 以中心到边的垂距定正六边形，顶点朝上。内轮廓反向，非零填充下保留格内底色。
+function hexagon(apothem: number, reverse: boolean) {
+  const x = apothem,
+    y = x / Math.sqrt(3);
+  const points: Point[] = [
+    [0, -2 * y],
+    [x, -y],
+    [x, y],
+    [0, 2 * y],
+    [-x, y],
+    [-x, -y],
+  ];
+  if (reverse) points.reverse();
+  return `M${points.join("L")}Z`;
+}
+
+const tortoise: Generator = ({ stroke, double, ornament }) => {
+  const r = count(stroke, 4, 2, 8) / 2;
+  const paths: Geometry["paths"] = [];
+  function ring(outer: number) {
+    paths.push({
+      d: hexagon(outer, false) + hexagon(outer - r, true),
+      fillIndex: 0,
+    });
+  }
+  // 相邻两格各出半笔，共边合成整笔。内框与外框间留一笔空隙。
+  ring(50);
+  if (double === true) ring(50 - 3 * r);
+  if (ornament === "dot")
+    paths.push({ d: "M6 0A6 6 0 1 1 -6 0A6 6 0 1 1 6 0Z", fillIndex: 1 });
+  const radius = 100 / Math.sqrt(3);
+  return { viewBox: [-50, -radius, 100, 2 * radius], paths };
+};
+
 export const generators = new Map<string, Generator>([
   ["meander", meander],
   ["rosette", rosette],
+  ["wan", wan],
+  ["tortoise", tortoise],
 ]);
