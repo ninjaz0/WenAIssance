@@ -172,14 +172,9 @@ def main(argv=None) -> int:
 
 
 def _source(rec: dict) -> dict:
-    return {
-        "id": rec["id"],
-        "title": rec["title"],
-        "period": rec.get("period") or None,
-        "holder": rec.get("holder"),
-        "license": rec["license"],
-        "url": rec["url"],
-    }
+    """按 source 契约组装出处。字段只能是字符串，清单里为空的字段直接省略。"""
+    keys = ("id", "title", "period", "holder", "license", "url")
+    return {k: rec[k] for k in keys if isinstance(rec.get(k), str) and rec[k]}
 
 
 if __name__ == "__main__":
