@@ -12,6 +12,24 @@ if (result.log.status === "rolled_back") console.warn(result.log.reason);
 console.log(result.wenpu, result.log.rounds);
 ```
 
+## 以意生纹
+
+调用 `runWish({ wish, kb, colors, llm, onRound, beforeRender })`。传入祝愿、`GET /api/kb` 返回的数组、依次用作底色、主纹、衬色和点缀的四个大写十六进制色值，以及 `createHttpLlm` 或测试模型。工作台使用公共色卡“朱砂”。可选的 `onRound` 与 `beforeRender` 沿用 `runAgent` 的接口。前者收到每轮结束时的独立快照，后者可在展开前拦截超限候选。传给 `createHttpLlm` 的可选 `signal` 可取消请求。
+
+1. [检索](src/wish-match.ts) 先按知识库契约校验整批数据并检查编号唯一性，只使用 `verified.status === "verified"` 的条目。按名称或别名、寓意中连续两个以上汉字、近义词三档排序，同档按编号排序，最多六项。过滤空白出处、无可引用原文和未绑定图形的条目。近义词只扩展查询，不能直接指定母题。无候选时返回 `blocked` 和原因，不请求模型。
+2. 只向模型提供入围条目的编号、名称、理由、原文和出处。模型返回形如 `{"motifs":[{"id":"候选编号","quote":"完整原文","citation":"一条出处"}],"repeatMm":160}` 的 JSON。可选一到三个不同编号。原文须与该项的 `meaning` 逐字一致。按名称或别名命中且寓意为空时，原文取 `definition`。出处须逐字等于同一条目的一条 `citations`。本地按实际命中词生成理由，拒绝自由说明、操作和额外字段。可选的方形花回边长限 120 至 200 整数毫米，默认 160。
+3. [配方](src/wish-recipe.ts) 用第一项做中心团花，第二项做边饰，第三项做地纹。缺项复用第一项。底色以上依次铺淡色 `wallpaper/p1` 地纹、上下两道 `frieze/p1` 边饰和 `rosette/C1` 团花。中心用十六瓣外圈包围主纹，C1 使寿字保持正立。色带、外瓣和衬圆仅作版式装饰。条目出处是文字依据，不作为图像授权填入 `sources`。
+4. 和编辑模式共用 `applyOps → beforeRender → renderTile → check` 及诊断反馈。每轮从同一张空白底稿重放，圆网周长取 640 毫米。选纹校验失败或检查报错时重试，合计最多四轮。`beforeRender` 返回拦截原因时立即回滚，保留本轮操作、原因和此前诊断，跳过渲染、检查和重试。
+5. 成功返回 `passed`、`wenpu`、`choices` 和 `rounds`。每个入选母题的 `kb` 和 AI 步骤的 `note` 都记录条目编号，步骤另含模型名、时间、操作区间和引文。展开前被拦截或耗尽轮数返回 `rolled_back`、原因和逐轮日志，不交付候选谱。服务异常直接抛出。
+
+知识库契约没有图形绑定。[映射表](src/wish-recipe.ts) 只按编号选图，不用同类纹样代替未支持的母题。
+
+| 条目编号 | 图形 |
+|---|---|
+| `baoxiang` | `rosette` 生成器，八瓣三层 |
+| `meander`、`wan`、`tortoise` | 同名生成器 |
+| `longevity`、`peony`、`pomegranate` | 配方自绘的寿字、牡丹和石榴简化矢量 |
+
 ## 每轮如何处理
 
 1. [中文提示词](src/prompt.ts) 从纹谱契约的 `$defs.op.oneOf` 提取操作名、参数及必选关系。它附上 `toText` 的原谱摘要和 `verified.status === "verified"` 的条目。检查器也只收到这些条目。原谱或候选的诊断用单独的 `user` 消息传递，以 `【检查器诊断】` 开头，保留规则号、位置、级别、原文和建议值。消息不带 `name` 字段，兼容拒绝该字段的代理。E4 对照组用 `isCheckerMessage` 按角色和前缀移除诊断。
