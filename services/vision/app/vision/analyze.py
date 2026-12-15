@@ -6,11 +6,14 @@ import cv2
 import numpy as np
 
 from . import palette as palette_mod
-from .cell import fits, normalize, rotate, stack_cell
+from . import symmetry as sym
+from .cell import fits, normalize, rotate, rotation_affine, stack_cell
 from .lattice import Lattice, search
 
 ASSUMED_PX_PER_MM = 4.0
 MIN_SCORE = 0.25
+ROSETTE_CHECK = 0.5  # 第一候选得分低于它时检验团花
+STRONG_ROSETTE = 0.8  # 团花旋转得分高于它时，不再当四方连续
 
 
 def png(img: np.ndarray) -> bytes:
@@ -70,6 +73,60 @@ def _draft(
     }
 
 
+def _pt(p) -> list[float]:
+    return [round(float(p[0]), 2), round(float(p[1]), 2)]
+
+
+def _ops_out(ops: list[dict], to_work) -> list[dict]:
+    """把操作坐标换成工作图像素，按契约输出。to_work(点, 是否方向)。"""
+    out = []
+    for op in ops:
+        item = {
+            "type": op["type"],
+            "score": round(float(np.clip(op["score"], 0, 1)), 3),
+        }
+        if "center" in op:
+            item["center"] = _pt(to_work(op["center"], False))
+        else:
+            d = to_work(op["axis"]["dir"], True)
+            d = d / max(float(np.hypot(*d)), 1e-9)
+            item["axis"] = {
+                "point": _pt(to_work(op["axis"]["point"], False)),
+                "dir": _pt(d),
+            }
+        out.append(item)
+    return out
+
+
+def wallpaper_symmetry(cell, rc, work_shape, consistency) -> tuple[dict, list[str]]:
+    """在循环单元上判别，再把中心和轴放到工作图中央附近的那个花回里。"""
+    res = sym.wallpaper(cell, rc.kind, consistency)
+    m, (rw, rh) = rotation_affine(work_shape, rc.angle_deg)
+    inv = cv2.invertAffineTransform(m)
+    size = np.array([cell.shape[1], cell.shape[0]], float)
+    center_rot = m @ np.array([work_shape[1] / 2, work_shape[0] / 2, 1.0])
+    shift = np.floor(center_rot / size) * size
+
+    def to_work(p, direction: bool):
+        p = np.asarray(p, float)
+        if direction:
+            return inv[:, :2] @ p
+        return inv @ np.append(p + shift, 1.0)
+
+    warnings = []
+    if res.group is None:
+        warnings.append("对称群判别不出来，只列出通过检验的操作")
+    confidence = res.confidence
+    if not rc.exact:
+        warnings.append("斜格只检验了 2 次旋转")
+        confidence = min(confidence, 0.5)  # 斜格的循环单元只是近似
+    return {
+        "group": res.group,
+        "confidence": confidence,
+        "ops": _ops_out(res.ops, to_work),
+    }, warnings
+
+
 def run(
     work: np.ndarray,
     *,
@@ -90,12 +147,18 @@ def run(
     h, w = work.shape[:2]
     gray = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY)
     mask = np.ones((h, w), np.uint8)
+    ros = None
     if lattices is None:
         lattices, _ = search(gray, mask)
         if not lattices or lattices[0].score < MIN_SCORE:
             lattices = []
         # 切不出合理花回的候选（过窄、超出工作图）直接去掉，不交给用户切换
         lattices = [lat for lat in lattices if fits((h, w), normalize(lat.a, lat.b))]
+        # 晶格很弱时看是不是一朵团花：单朵团花的花瓣也会在自相关里出峰
+        if not lattices or lattices[0].score < ROSETTE_CHECK:
+            ros = sym.rosette(work)
+            if ros is not None and ros.score >= STRONG_ROSETTE:
+                lattices = []
     ppm = px_per_mm or ASSUMED_PX_PER_MM
     if not px_per_mm:
         warnings.append("实物尺寸未知，花回按每毫米 4 像素估算")
@@ -142,12 +205,28 @@ def run(
             an_id, cell_url, (cell.shape[1], cell.shape[0]), swatches, source, ppm
         )
         composition = "wallpaper"
+        symmetry, sym_warnings = wallpaper_symmetry(
+            cell, rc, (h, w), res["consistency"]
+        )
+        warnings.extend(sym_warnings)
     else:
         swatches = palette_mod.extract(work)
         draft = _draft(an_id, work_url, (w, h), swatches, source, ppm)
-        composition = "unknown"
         chosen = None
-        warnings.append("没有找到重复结构，整张图作为一个位图母题。可以缩小框选再试")
+        ros = ros if ros is not None else sym.rosette(work)
+        if ros is not None:
+            composition = "rosette"
+            symmetry = {
+                "group": ros.group,
+                "confidence": ros.confidence,
+                "ops": _ops_out(ros.ops, lambda p, _d: np.asarray(p, float)),
+            }
+        else:
+            composition = "unknown"
+            symmetry = None
+            warnings.append(
+                "没有找到重复结构，整张图作为一个位图母题。可以缩小框选再试"
+            )
 
     warnings.append("传统色名表 12/15 接入，暂无色名")
     return {
@@ -165,7 +244,7 @@ def run(
         "lattices": out_lattices,
         "chosen": chosen if out_lattices else None,
         "cell": cell_info,
-        "symmetry": None,
+        "symmetry": symmetry,
         "palette": swatches,
         "motifs": [],
         "px_per_mm": px_per_mm,
