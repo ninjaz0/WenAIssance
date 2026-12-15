@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { Blob as NodeBlob } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fireEvent, screen } from "@testing-library/dom";
@@ -181,8 +180,6 @@ it("大纹谱的旧诊断即使晚到，也不覆盖最新检查结果", async (
 });
 
 it("A 的位图草稿载入后，画布用内嵌图片平铺", async () => {
-  // jsdom 26 的 Blob 没有 arrayBuffer，使用与 Node Response 配套的实现。
-  vi.stubGlobal("Blob", NodeBlob);
   const main = parse(analysis.wenpu_draft);
   const image = await readFile(
     resolve(

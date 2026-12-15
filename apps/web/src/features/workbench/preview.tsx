@@ -8,10 +8,10 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  inlineImages,
-  renderRegion,
-} from "../../../../../packages/wenpu/src/index";
+import { DragSurface, dragPattern, usePattern } from "./pattern";
+
+export { region } from "./pattern";
+
 import type { Edit, Location } from "./editor";
 import {
   type Handle,
@@ -22,77 +22,6 @@ import {
   transform,
 } from "./handles";
 import { Icon } from "./icon";
-
-export function region(w: Wenpu, attachments?: unknown) {
-  return renderRegion(
-    w,
-    { widthMm: 2 * w.repeat.w, heightMm: 2 * w.repeat.h },
-    {
-      resolveHref(href) {
-        if (
-          attachments &&
-          typeof attachments === "object" &&
-          Object.hasOwn(attachments, href)
-        ) {
-          const image = Reflect.get(attachments, href);
-          if (typeof image === "string" && image.startsWith("data:image/"))
-            return image;
-        }
-        return href;
-      },
-    },
-  );
-}
-
-function image(svg: string) {
-  // CSS 的 url() 也用圆括号，转义 SVG 内的 matrix() 与 url(#frame)。
-  const uri = encodeURIComponent(svg)
-    .replaceAll("(", "%28")
-    .replaceAll(")", "%29");
-  return `url("data:image/svg+xml,${uri}")`;
-}
-
-// SVG 作为独立图片平铺，既不插入外部标记，也不与同页其他 SVG 共用定义编号。
-function usePattern(w: Wenpu, attachments: unknown) {
-  const source = useMemo(() => region(w, attachments), [w, attachments]);
-  const external =
-    source.includes("<image ") && /<image [^>]*href="(?!data:)/.test(source);
-  const [loaded, setLoaded] = useState<{
-    source: string;
-    svg?: string;
-    error?: string;
-  }>();
-  useEffect(() => {
-    if (!external) return;
-    const controller = new AbortController();
-    inlineImages(source, async (href) => {
-      const url = new URL(href, window.location.href);
-      if (url.origin !== window.location.origin) throw Error("只支持本站图片");
-      const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok || !res.headers.get("Content-Type")?.startsWith("image/"))
-        throw Error(`无法读取配图 ${href}，请确认图片地址或随设计提供附件。`);
-      return res.blob();
-    })
-      .then((svg) => {
-        if (!controller.signal.aborted) setLoaded({ source, svg });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setLoaded({ source, error: error.message });
-      });
-    return () => controller.abort();
-  }, [source, external]);
-  const svg = external
-    ? loaded?.source === source
-      ? loaded.svg
-      : undefined
-    : source;
-  const background = useMemo(() => svg && image(svg), [svg]);
-  return {
-    background,
-    error: external && loaded?.source === source ? loaded.error : undefined,
-  };
-}
 
 function Marks({
   w,
@@ -173,33 +102,27 @@ export function Preview({
   focus: Location;
   attachments?: unknown;
 }) {
-  const [draft, setDraft] = useState<Transform>();
+  const [dragging, setDragging] = useState(false);
+  const live = useRef<HTMLDivElement>(null);
+  const original = useRef("");
+  const animation = useRef<number>(0);
   const [showHandles, setShowHandles] = useState(true);
   const anchor = useRef<HTMLDivElement>(null);
   const active =
     edit && layer.type !== "fill" && layer.opacity !== 0 && layer.items[index]
       ? layer
       : undefined;
-  const preview = useMemo<Wenpu>(
-    () =>
-      draft && active
-        ? {
-            ...w,
-            layers: w.layers.map((l) =>
-              l === active
-                ? {
-                    ...active,
-                    items: active.items.map((item, i) =>
-                      i === index ? { ...item, ...draft } : item,
-                    ),
-                  }
-                : l,
-            ) as Wenpu["layers"],
-          }
-        : w,
-    [draft, active, w, index],
+
+  const { background, error, images } = usePattern(w, attachments);
+  // 大图打开手柄时就分层，按下和松手沿用已解码的静止背景。
+  const split =
+    showHandles &&
+    !!background &&
+    (dragging || (active?.items.length ?? 0) > 50);
+  const pattern = useMemo(
+    () => (split && active ? dragPattern(w, active, index, images) : null),
+    [split, active, w, index, images],
   );
-  const { background, error } = usePattern(preview, attachments);
   const [zoom, setZoom] = useState(1);
   const [frames, setFrames] = useState(false);
   const [grid, setGrid] = useState(false);
@@ -212,9 +135,15 @@ export function Preview({
   const scale = zoom * 2.5;
   const x = w.repeat.w * scale,
     y = w.repeat.h * scale;
+  useEffect(() => () => cancelAnimationFrame(animation.current), []);
   const cancel = useCallback(() => {
+    if (drag.current?.kind !== "pan" && live.current && original.current)
+      live.current.style.backgroundImage = original.current;
+    original.current = "";
     drag.current = null;
-    setDraft(undefined);
+    cancelAnimationFrame(animation.current);
+    setDragging(false);
+    if (anchor.current) anchor.current.style.transform = "";
   }, []);
   useEffect(() => {
     const current = drag.current;
@@ -222,8 +151,10 @@ export function Preview({
       current &&
       current.kind !== "pan" &&
       (current.w !== w || current.index !== index || current.layer !== active)
-    )
+    ) {
+      original.current = "";
       cancel();
+    }
   }, [w, index, active, cancel]);
   function commit(change?: Transform) {
     if (active && change)
@@ -276,7 +207,7 @@ export function Preview({
   }, [focus, pan]);
   const texture: CSSProperties = {
     inset: `${-y}px ${-x}px`,
-    backgroundImage: background,
+    backgroundImage: pattern ? undefined : background,
     backgroundSize: `${2 * x}px ${2 * y}px`,
     backgroundPosition: `calc(50% + ${x / 2}px) calc(50% + ${y / 2}px)`,
   };
@@ -320,6 +251,8 @@ export function Preview({
             e.preventDefault();
             e.currentTarget.focus({ preventScroll: true });
             const { left, top } = anchor.current.getBoundingClientRect();
+            original.current = live.current?.style.backgroundImage ?? "";
+            setDragging(true);
             drag.current = {
               ...start,
               kind: handle,
@@ -336,7 +269,29 @@ export function Preview({
           const last = drag.current;
           if (!last || last.id !== e.pointerId) return;
           if (last.kind !== "pan") {
-            setDraft(transform(last, e.clientX, e.clientY));
+            const { clientX, clientY } = e;
+            cancelAnimationFrame(animation.current);
+            animation.current = requestAnimationFrame(() => {
+              if (
+                drag.current !== last ||
+                !pattern ||
+                !live.current ||
+                !anchor.current
+              )
+                return;
+              const change = transform(last, clientX, clientY);
+              const item = last.layer.items[last.index];
+              live.current.style.backgroundImage = pattern.selected({
+                ...item,
+                ...change,
+              });
+              anchor.current.style.transform =
+                last.kind === "move"
+                  ? `translate3d(${clientX - last.x}px,${clientY - last.y}px,0)`
+                  : last.kind === "rotate"
+                    ? `rotate(${(change?.rotate ?? item.rotate ?? 0) - (item.rotate ?? 0)}deg)`
+                    : `scale(${(change?.size ?? item.size) / item.size})`;
+            });
             return;
           }
           pan(
@@ -400,6 +355,13 @@ export function Preview({
         }}
       >
         <div ref={sheet} className="wb-sheet" style={texture}>
+          {pattern && active && (
+            <DragSurface
+              live={live}
+              pattern={pattern}
+              item={active.items[index]}
+            />
+          )}
           <Marks
             w={w}
             layer={layer}
@@ -409,10 +371,10 @@ export function Preview({
             grid={grid}
             focus={focus}
           />
-          {active && showHandles && (
+          {active && showHandles && !!background && (
             <Handles
               anchor={anchor}
-              item={{ ...active.items[index], ...draft }}
+              item={active.items[index]}
               layer={active}
               x={x}
               y={y}

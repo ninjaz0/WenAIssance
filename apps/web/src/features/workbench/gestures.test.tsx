@@ -30,17 +30,24 @@ function point(clientX: number, clientY: number, pointerId = 1) {
 
 it("连续拖动只改变本地预览，松手按最后坐标提交一个操作并可撤销", async () => {
   const view = await editor();
-  const start = stored(),
-    image = background();
+  const start = stored();
   const write = vi.spyOn(Storage.prototype, "setItem");
   await act(() => {
     fireEvent.pointerDown(field("移动实例"), point(100, 100));
   });
+  const live = view.querySelector<HTMLElement>(".wb-live");
+  const before = live?.style.backgroundImage;
+  const rest = view.querySelector<HTMLElement>(".wb-static");
+  const cached = rest?.style.backgroundImage;
+  expect(before).toBeTruthy();
+  expect(cached).toBeTruthy();
   await act(() => {
     for (let i = 1; i <= 30; i++)
       fireEvent.pointerMove(view, point(100 + i, 100 - i));
   });
-  expect(background()).not.toBe(image);
+  await new Promise(requestAnimationFrame);
+  expect(live?.style.backgroundImage).not.toBe(before);
+  expect(rest?.style.backgroundImage).toBe(cached);
   expect(stored()).toEqual(start);
   expect(write).not.toHaveBeenCalled();
   await act(() => {

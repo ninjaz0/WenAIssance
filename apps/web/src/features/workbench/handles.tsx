@@ -100,7 +100,7 @@ export function Handles({
     <div
       className="wb-handles"
       ref={anchor}
-      style={{ transform: `translate3d(${cx}px,${cy}px,0)` }}
+      style={{ left: `calc(50% + ${cx}px)`, top: `calc(50% + ${cy}px)` }}
     >
       <div
         className="wb-ring"

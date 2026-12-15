@@ -71,6 +71,22 @@ async function sample(count, group, run) {
   }
 }
 
+function surfaces(sheet) {
+  return [sheet, ...sheet.querySelectorAll(".wb-static,.wb-live")]
+    .map((el) => el.style.backgroundImage)
+    .filter(Boolean);
+}
+async function decode(sheet) {
+  const urls = surfaces(sheet);
+  if (!urls.length) throw Error("没有可测量的预览");
+  await Promise.all(
+    urls.map(async (url) => {
+      const image = new Image();
+      image.src = url.slice(5, -2);
+      await image.decode();
+    }),
+  );
+}
 export async function measure(count = 500, group = "p2") {
   return sample(count, "p1", async (sheet) => {
     const times = { color: [], group: [] };
@@ -82,7 +98,7 @@ export async function measure(count = 500, group = "p2") {
             ? 'select[aria-label="对称群"]'
             : 'input[aria-label="选取墨"]',
         );
-        const previous = sheet.style.backgroundImage;
+        const previous = surfaces(sheet).join();
         await frame();
         const start = performance.now();
         field.value =
@@ -94,14 +110,12 @@ export async function measure(count = 500, group = "p2") {
               ? "#233d39"
               : "#a33824";
         field.dispatchEvent(new Event("change", { bubbles: true }));
-        while (previous === sheet.style.backgroundImage) {
+        while (previous === surfaces(sheet).join()) {
           if (performance.now() - start > 2000)
             throw Error(`${key} 预览未更新`);
           await frame();
         }
-        const image = new Image();
-        image.src = sheet.style.backgroundImage.slice(5, -2);
-        await image.decode();
+        await decode(sheet);
         await frame();
         if (i >= 4) times[key].push(performance.now() - start);
       }
@@ -145,9 +159,17 @@ async function gesture(kind, n, view, id) {
   const down = performance.now() - start;
   const samples = [];
   const warmup = 12;
-  const previous = view.querySelector(".wb-sheet").style.transform;
   const zoom = document.querySelector('[aria-label="缩放比例"]');
-  let changed = false;
+  const sheet = view.querySelector(".wb-sheet");
+  const live = view.querySelector(".wb-live");
+  const visual = () =>
+    kind === "zoom"
+      ? zoom.textContent
+      : kind === "move"
+        ? (live ?? sheet).style.backgroundImage
+        : sheet.style.transform;
+  let previous = visual();
+  let changes = 0;
   let last = performance.now();
   for (let i = 1; i <= warmup + n; i++) {
     if (kind === "zoom") {
@@ -163,12 +185,9 @@ async function gesture(kind, n, view, id) {
     const now = performance.now();
     if (i > warmup) samples.push(now - last);
     last = now;
-    if (
-      kind === "zoom"
-        ? zoom.textContent !== "100%"
-        : view.querySelector(".wb-sheet").style.transform !== previous
-    )
-      changed = true;
+    const next = visual();
+    if (i > warmup && next !== previous) changes++;
+    previous = next;
   }
   if (kind !== "zoom") {
     pointer("pointerup", warmup + n);
@@ -181,7 +200,8 @@ async function gesture(kind, n, view, id) {
     const ops = exportDesign(id).wenpus.main.provenance.ops;
     if (ops.length !== 1 || ops[0].op !== "transform_item")
       throw Error("未提交一次实例变换");
-  } else if (!changed) throw Error("画布未响应输入");
+  }
+  if (!changes) throw Error("画布未响应输入");
   const { p50, p95, max } = report(samples);
   return {
     fps: Number(
@@ -190,6 +210,7 @@ async function gesture(kind, n, view, id) {
     p50,
     p95,
     max,
+    changes,
     down: Math.round(down),
     release: Math.round(release),
   };
@@ -203,9 +224,7 @@ export function measureFrames(
 ) {
   return sample(count, group, async (sheet, id) => {
     const view = sheet.parentElement;
-    const img = new Image();
-    img.src = sheet.style.backgroundImage.slice(5, -2);
-    await img.decode();
+    await decode(sheet);
     const start = performance.now();
     while (
       document

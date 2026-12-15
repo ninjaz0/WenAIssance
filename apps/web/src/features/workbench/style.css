@@ -592,3 +592,14 @@
     height: 34px;
   }
 }
+.wb-composite,
+.wb-static,
+.wb-live {
+  position: absolute;
+  inset: 0;
+  background-size: inherit;
+  background-position: inherit;
+}
+.wb-static {
+  will-change: transform;
+}
