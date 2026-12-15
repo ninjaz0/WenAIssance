@@ -171,7 +171,7 @@ export function Preview({
   }
   function step(kind: Handle, delta: number, vertical: boolean) {
     if (!active || drag.current) return;
-    commit(nudge(active.items[index], kind, delta, vertical));
+    commit(nudge(active, index, kind, delta, vertical));
   }
   const { cx, cy } =
     active && showHandles

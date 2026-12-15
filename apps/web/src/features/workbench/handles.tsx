@@ -19,24 +19,37 @@ export type ItemDrag = {
   centerY: number;
 };
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
-function wrap(n: number) {
-  const value = round(n);
-  return round(value - Math.floor(value));
+function move(
+  layer: Pattern,
+  [x, y]: Item["at"],
+  dx: number,
+  dy: number,
+): Item["at"] {
+  // 带心带饰每跨一行平移 (半格, 一行)。先算跨行数，向上越界也要向下取整。
+  const nextY = dy ? round(y + dy) : y;
+  const rows = Math.floor(nextY);
+  const offset =
+    layer.type === "frieze" && layer.centered && rows % 2 !== 0 ? 0.5 : 0;
+  const nextX = round(x + dx - offset);
+  return [
+    dx || offset ? round(nextX - Math.floor(nextX)) : x,
+    dy ? round(nextY - rows) : y,
+  ];
 }
 
 export function nudge(
-  item: Item,
+  layer: Pattern,
+  index: number,
   kind: Handle,
   delta: number,
   vertical: boolean,
 ): Transform {
+  const item = layer.items[index];
   if (kind === "rotate") return { rotate: (item.rotate ?? 0) + delta };
   if (kind === "scale")
     return { size: Math.max(0.01, round(item.size + delta * 0.1)) };
-  const at: Item["at"] = [...item.at];
-  const axis = vertical ? 1 : 0;
-  at[axis] = wrap(at[axis] + delta * 0.01);
-  return { at };
+  const step = delta * 0.01;
+  return { at: move(layer, item.at, vertical ? 0 : step, vertical ? step : 0) };
 }
 
 export function transform(
@@ -51,10 +64,12 @@ export function transform(
   if (dx === 0 && dy === 0) return;
   if (drag.kind === "move") {
     const [nx, ny] = layer.div ?? [1, 1];
-    const at: Item["at"] = [
-      dx ? wrap(item.at[0] + (dx * nx) / (w.repeat.w * scale)) : item.at[0],
-      dy ? wrap(item.at[1] + (dy * ny) / (w.repeat.h * scale)) : item.at[1],
-    ];
+    const at = move(
+      layer,
+      item.at,
+      (dx * nx) / (w.repeat.w * scale),
+      (dy * ny) / (w.repeat.h * scale),
+    );
     if (at[0] !== item.at[0] || at[1] !== item.at[1]) return { at };
     return;
   }
