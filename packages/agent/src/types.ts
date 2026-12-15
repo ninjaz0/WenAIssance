@@ -4,7 +4,6 @@ export type ChatRequest = {
   model: "text" | "vision";
   messages: {
     role: "system" | "user" | "assistant";
-    name?: string;
     content: string;
   }[];
   response_format?: { type: "json_object" };

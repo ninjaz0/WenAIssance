@@ -34,7 +34,12 @@ ${toText(wenpu)}
 ${JSON.stringify(kb)}`;
 }
 
-// 诊断独立署名，E4 对照只需在发送前移除这些消息。
+const checkerPrefix = "【检查器诊断】";
+
+export function isCheckerMessage(message: ChatRequest["messages"][number]) {
+  return message.role === "user" && message.content.startsWith(checkerPrefix);
+}
+
 export function makeRequest(
   system: string,
   instruction: string,
@@ -49,8 +54,7 @@ export function makeRequest(
     messages.push({ role: "assistant", content: previous.raw });
   messages.push({
     role: "user",
-    name: "checker",
-    content: `${previous && !previous.error ? "上轮候选" : "原谱"}诊断\n${JSON.stringify(diagnostics)}`,
+    content: `${checkerPrefix}${previous && !previous.error ? "上轮候选" : "原谱"}\n${JSON.stringify(diagnostics)}`,
   });
   if (previous) {
     messages.push({

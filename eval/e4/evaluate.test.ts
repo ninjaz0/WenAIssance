@@ -34,11 +34,12 @@ it("同一条指令只在开启反馈时收到 S001，关闭时仍执行检查�
   expect(control.detail).toMatch(/回滚.*S001/);
   expect(llm).toHaveBeenCalledTimes(6);
   expect(JSON.stringify(llm.mock.calls[1])).toContain("S001");
+  expect(JSON.stringify(llm.mock.calls[1])).toContain("【检查器诊断】");
   for (const [request] of llm.mock.calls.slice(2)) {
     expect(request.messages.some((m) => m.content === task.instruction)).toBe(
       true,
     );
-    expect(JSON.stringify(request)).not.toMatch(/S001|checker/);
+    expect(JSON.stringify(request)).not.toMatch(/S001|【检查器诊断】/);
   }
 });
 

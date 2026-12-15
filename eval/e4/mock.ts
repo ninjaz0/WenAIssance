@@ -1,4 +1,4 @@
-import type { AgentInput } from "@wenaissance/agent";
+import { isCheckerMessage, type AgentInput } from "@wenaissance/agent";
 import type { Craft, Item, Op } from "@wenaissance/wenpu";
 
 const group = (group: string, layer = "main"): Op => ({
@@ -113,7 +113,7 @@ export function mockLlm(id: string): AgentInput["llm"] {
     if (
       repair &&
       messages.some(
-        (m) => m.name === "checker" && m.content.includes(repair.rule),
+        (m) => isCheckerMessage(m) && m.content.includes(repair.rule),
       )
     ) {
       ops.push(repair.op);

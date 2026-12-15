@@ -103,9 +103,10 @@ it("S001 原样回传，第二轮从原谱重放，删除只生效一次，缺�
   expect(error).toMatchObject({ level: "error", suggest: false });
   const messages = llm.mock.calls[1][0].messages;
   expect(messages).toContainEqual({ role: "assistant", content: failure.raw });
-  expect(messages.find((m) => m.name === "checker")?.content).toContain(
-    JSON.stringify(error),
-  );
+  expect(messages.every((m) => !("name" in m))).toBe(true);
+  expect(
+    messages.find((m) => m.content.startsWith("【检查器诊断】"))?.content,
+  ).toContain(JSON.stringify(error));
   expect(success.request.rules).toContain("S001");
   expect(result).toMatchObject({
     rounds: 2,
@@ -120,8 +121,29 @@ it("S001 原样回传，第二轮从原谱重放，删除只生效一次，缺�
   expect(wenpu.provenance.ops).toEqual([]);
 });
 
+it("从 json 代码围栏读取操作并保留原始输出", async () => {
+  const raw = [
+    "```json",
+    JSON.stringify({ ops: [color] }, null, 2),
+    "```",
+  ].join("\n");
+  const result = await runAgent({ wenpu, instruction, llm: scripted(raw) });
+  expect(result).toMatchObject({ passedFirstTry: true, ops: [color] });
+  expect(result.log.rounds[0].raw).toBe(raw);
+});
+
+it("忽略前后说明，只读取第一个完整对象，字符串里的引号和花括号不影响边界", async () => {
+  const note = '墨色改为 "深蓝"，保留 } 和 \\';
+  const raw = `根据要求做了修改。\n${JSON.stringify({ ops: [color], note })}\n已完成。示例 {"ops":[]}`;
+  const result = await runAgent({ wenpu, instruction, llm: scripted(raw) });
+  expect(result).toMatchObject({ passedFirstTry: true, ops: [color] });
+  expect(result.wenpu.provenance.ai[0].note).toBe(note);
+});
+
 it.each([
   ["{ops:", "JSON"],
+  ['输出如下 {"ops":[{"op":"set_group"}]', "JSON"],
+  ['[{"ops":[]}]', "契约"],
   ['{"ops":[{"op":"set_color","color":"ink","hex":"#123"}]}', "/ops/0/hex"],
   ['{"ops":[{"op":"set_group","group":"p4m"}]}', "layer"],
   ['{"ops":[{"op":"change_all"}]}', "/ops/0"],
@@ -229,9 +251,11 @@ it("提示词带契约操作清单、原谱摘要、当前诊断和已核验条�
   expect(system.content).toContain(toText(original));
   expect(system.content).toContain("已核验定义");
   expect(JSON.stringify(request)).not.toContain("草稿名称");
-  expect(request.messages.find((m) => m.name === "checker")?.content).toContain(
-    "C004",
-  );
+  expect(request.messages.every((m) => !("name" in m))).toBe(true);
+  expect(
+    request.messages.find((m) => m.content.startsWith("【检查器诊断】"))
+      ?.content,
+  ).toContain("C004");
   expect(result.log.rounds[0].request.kbIds).toEqual(["test"]);
   expect(result.passedFirstTry).toBe(true);
   expect(result.diagnostics.some((d) => d.rule === "C004")).toBe(true);

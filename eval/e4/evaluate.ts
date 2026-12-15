@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import {
+  isCheckerMessage,
   runAgent,
   type AgentInput,
   type AgentResult,
@@ -104,7 +105,7 @@ export async function evaluate(
     llm: (request) =>
       llm({
         ...request,
-        messages: request.messages.filter((m) => m.name !== "checker"),
+        messages: request.messages.filter((m) => !isCheckerMessage(m)),
       }),
   });
   return {

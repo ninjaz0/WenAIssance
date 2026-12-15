@@ -31,8 +31,32 @@ function parseOp(value: unknown, index: number): Op {
   );
 }
 
+// 围栏和说明文字留在日志中。只截取首个顶层对象，避免把数组内的元素当成提案。
+function proposalText(raw: string) {
+  let start = -1;
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < raw.length; i++) {
+    const char = raw[i];
+    if (quoted) {
+      if (char === "\\") i++;
+      else if (char === '"') quoted = false;
+    } else if (char === '"') {
+      quoted = true;
+    } else if (char === "{" || char === "[") {
+      if (depth === 0 && char === "{") start = i;
+      depth++;
+    } else if (depth > 0 && (char === "}" || char === "]")) {
+      depth--;
+      if (depth === 0 && start >= 0) return raw.slice(start, i + 1);
+    }
+  }
+  // 交给 JSON.parse 和契约校验报告原始错误。
+  return raw;
+}
+
 export function parseProposal(raw: string) {
-  const output: unknown = JSON.parse(raw);
+  const output: unknown = JSON.parse(proposalText(raw));
   if (!envelope(output)) {
     const detail = validator.errorsText(envelope.errors);
     throw new Error(
