@@ -51,6 +51,13 @@ INVALID = {
     "有候选却未选": variant(LATTICE, chosen=None),
     "有候选却缺单元": variant(LATTICE, cell=None),
     "工作图宽 1600": variant(LATTICE, image={**LATTICE["image"], "width": 1600}),
+    "色值带末尾换行": variant(
+        LATTICE,
+        palette=[
+            {**LATTICE["palette"][0], "hex": LATTICE["palette"][0]["hex"] + "\n"},
+            *LATTICE["palette"][1:],
+        ],
+    ),
 }
 BAD_REFS = [
     "/files/../var/designs.sqlite3",
@@ -59,6 +66,8 @@ BAD_REFS = [
     "cells/..#v1",
     "/files/%2e%2e/a.png",
     "cells/part\n/../b.png",
+    "cells/a.png\n",
+    "/files/cells/a.png\n",
     "https://example.com/x.png",
 ]
 for ref in BAD_REFS:

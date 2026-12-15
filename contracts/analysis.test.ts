@@ -75,10 +75,21 @@ it("analysis：文件引用只接受 /files/ 和相对路径，路径段不能�
     "cells/..#v1",
     "/files/%2e%2e/a.png",
     "cells/part\n/../b.png",
+    "cells/a.png\n",
+    "/files/cells/a.png\n",
     "cells/a b.png",
     "/var/a.png",
     "https://example.com/x.png",
     "//example.com/x.png",
   ])
     expect(validateAnalysis(cell(bad)), bad).toBe(false);
+});
+
+it("analysis：色值不带末尾换行", () => {
+  const [first, ...rest] = lattice.palette;
+  const palette = [{ ...first, hex: `${first.hex}\n` }, ...rest];
+  expect(validateAnalysis({ ...lattice, palette })).toBe(false);
+  expect(validateAnalysis({ ...lattice, palette: [first, ...rest] })).toBe(
+    true,
+  );
 });
