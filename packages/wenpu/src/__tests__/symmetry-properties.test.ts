@@ -1,14 +1,15 @@
-import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
 import { check, parse, renderRegion, renderTile, symmetry } from "../index.ts";
 import { renderPixels } from "../node-raster.ts";
-import { identity, multiply, apply, translate } from "../symmetry/matrix.ts";
 import type { Matrix } from "../symmetry/matrix.ts";
+import { apply, identity, multiply, translate } from "../symmetry/matrix.ts";
 import type {
-  Wenpu,
-  PatternLayer,
-  WallpaperGroup,
   FriezeGroup,
+  PatternLayer,
   Point,
+  WallpaperGroup,
+  Wenpu,
 } from "../types.ts";
 import { sample } from "./sample.ts";
 
@@ -52,7 +53,11 @@ function error(
   expect(ink).toBeGreaterThan(100);
   return difference / ink;
 }
-async function expectSeams(doc: Wenpu, dpi: number) {
+async function expectSeams(
+  doc: Wenpu,
+  dpi: number,
+  axes: ("x" | "y")[] = ["x", "y"],
+) {
   const { w, h } = doc.repeat;
   const layer = doc.layers[0] as PatternLayer;
   const image = await renderPixels(renderTile(doc).svg, dpi);
@@ -64,7 +69,8 @@ async function expectSeams(doc: Wenpu, dpi: number) {
     }).svg,
     dpi,
   );
-  for (const vertical of [true, false]) {
+  for (const axis of axes) {
+    const vertical = axis === "x";
     let delta = 0,
       ink = 0;
     for (let i = -4; i < 4; i++)
@@ -87,30 +93,41 @@ async function expectSeams(doc: Wenpu, dpi: number) {
   return { image, large };
 }
 
-// 在 2×2 花回上从一个有墨像素出发，沿上下左右漫填，外边界按周期接回。
-// 只比对边缘无法发现主笔与接笔之间的断口。
-function expectConnected({ width, height, pixels }: Picture) {
+// 外边界按周期接回。笔画用四连通，留白用互补的八连通，避免把斜向尖角误判为孔洞。
+function regions({ width, height, pixels }: Picture, foreground = true) {
   const ink = new Uint8Array(width * height);
   for (let i = 0; i < ink.length; i++)
-    ink[i] = Number(pixels[4 * i + 3] >= 128);
-  const start = ink.indexOf(1);
-  expect(start).toBeGreaterThanOrEqual(0);
-  const queue = [start];
-  ink[start] = 0;
+    ink[i] = Number(pixels[4 * i + 3] >= 128 === foreground);
+  const queue: number[] = [];
   function visit(i: number) {
     if (!ink[i]) return;
     ink[i] = 0;
     queue.push(i);
   }
-  for (let k = 0; k < queue.length; k++) {
-    const i = queue[k],
-      x = i % width;
-    visit(x === 0 ? i + width - 1 : i - 1);
-    visit(x === width - 1 ? i - width + 1 : i + 1);
-    visit((i - width + ink.length) % ink.length);
-    visit((i + width) % ink.length);
+  let count = 0;
+  for (let start = 0; start < ink.length; start++) {
+    if (!ink[start]) continue;
+    count++;
+    queue.length = 0;
+    visit(start);
+    for (let k = 0; k < queue.length; k++) {
+      const i = queue[k],
+        x = i % width,
+        left = x === 0 ? i + width - 1 : i - 1,
+        right = x === width - 1 ? i - width + 1 : i + 1;
+      visit(left);
+      visit(right);
+      visit((i - width + ink.length) % ink.length);
+      visit((i + width) % ink.length);
+      if (!foreground) {
+        visit((left - width + ink.length) % ink.length);
+        visit((left + width) % ink.length);
+        visit((right - width + ink.length) % ink.length);
+        visit((right + width) % ink.length);
+      }
+    }
   }
-  expect(ink.indexOf(1)).toBe(-1);
+  return count;
 }
 
 const wallpaper: Record<WallpaperGroup, number> = {
@@ -263,6 +280,79 @@ for (const { layer, order, ops, centered, ratio = 1 } of cases) {
   });
 }
 
+// 从文档取完整配方，先按实际用色检查，再去底色检验笔画，避免整张不透明导致误判。
+function ruyiRecipe(id: string, source = "../../README.md") {
+  const text = readFileSync(new URL(source, import.meta.url), "utf8");
+  for (const [, json] of text.matchAll(/```json\s+([\s\S]*?)```/g)) {
+    if (!json.includes(`"wp_ruyi_${id}"`)) continue;
+    const doc = parse(JSON.parse(json));
+    expect(check(doc).filter((d) => d.level === "error")).toEqual([]);
+    return doc;
+  }
+  throw new Error(`缺少如意云头配方 ${id}`);
+}
+
+function withoutGround(doc: Wenpu) {
+  return parse({ ...doc, layers: doc.layers.filter((l) => l.type !== "fill") });
+}
+
+it("三瓣双卷按 p1 带心铺排，跨边无缝，两朵错行且卷心向外敞开", async () => {
+  const { image } = await expectSeams(withoutGround(ruyiRecipe("head")), 254);
+  expect(regions(image)).toBe(2);
+  expect(regions(image, false)).toBe(1);
+  expect(error(image, image, (x, y) => [x + 0.5, y + 0.5])).toBeLessThan(0.01);
+  expect(error(image, image, (x, y) => [1 - x, y])).toBeLessThan(0.01);
+});
+
+it("四合如意配方用四朵单云组成，在 D4 的八个操作下不变", async () => {
+  const doc = ruyiRecipe("four");
+  expect(ruyiRecipe("four", "../../../../docs/wenpu-spec.md")).toEqual(doc);
+  const image = await renderPixels(renderTile(withoutGround(doc)).svg, 254);
+  expect(regions(image)).toBe(4);
+  expect(regions(image, false)).toBe(1);
+  const ops = symmetry.rosetteOps("D4");
+  expect(ops).toHaveLength(8);
+  // 正方形的 D4 操作把像素中心映射到像素中心，直接比对 RGBA，连内嵌色带一起检查。
+  const { width, height, pixels } = image;
+  expect(width).toBe(height);
+  const center = (width - 1) / 2;
+  for (const op of ops) {
+    let delta = 0,
+      ink = 0;
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const [u, v] = apply(op, [x - center, y - center]);
+        const i = 4 * (y * width + x);
+        const j = 4 * (Math.round(v + center) * width + Math.round(u + center));
+        for (let c = 0; c < 4; c++)
+          delta += Math.abs(pixels[i + c] - pixels[j + c]);
+        ink += pixels[i + 3];
+      }
+    expect(delta / (4 * ink)).toBeLessThan(0.01);
+  }
+});
+
+it("垂云横襕按带饰 p1 水平平移，上沿和接弧各自跨过左右边界", async () => {
+  const { image, large } = await expectSeams(
+    withoutGround(ruyiRecipe("band")),
+    254,
+    ["x"],
+  );
+  expect(error(image, large, (x, y) => [(x + 1) / 2, y / 2])).toBeLessThan(
+    0.01,
+  );
+  expect(error(image, image, (x, y) => [1 - x, y])).toBeLessThan(0.01);
+  expect(regions(image)).toBe(2);
+  expect(regions(image, false)).toBe(2);
+  // 两条带之间的留白也要跨界，避免仅凭相同的周期误判为接续。
+  for (let i = -4; i < 4; i++) {
+    const x = (i + 0.5) / image.width;
+    expect(sampleAlpha(image, x, 0.1)).toBe(1);
+    expect(sampleAlpha(image, x, 0.125)).toBe(0);
+    expect(sampleAlpha(image, x, 0.175)).toBe(1);
+  }
+});
+
 async function continuous({
   group,
   centered = false,
@@ -291,7 +381,7 @@ async function continuous({
   if (gen === "tortoise") doc.repeat.h = doc.repeat.w * Math.sqrt(3);
   expect(check(parse(doc)).filter((d) => d.level === "error")).toEqual([]);
   const { image, large } = await expectSeams(doc, 254);
-  if (gen === "wan") expectConnected(large);
+  if (gen === "wan") expect(regions(large)).toBe(1);
   const { ops } = symmetry.groups[group];
   for (const op of ops)
     expect(error(image, image, (x, y) => apply(op, [x, y]))).toBeLessThan(0.12);

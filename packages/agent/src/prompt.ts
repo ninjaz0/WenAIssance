@@ -1,7 +1,7 @@
 import {
-  schemas,
   type Diagnostic,
   type KbEntry,
+  schemas,
   type Wenpu,
 } from "@wenaissance/contracts";
 import { toText } from "@wenaissance/wenpu";
@@ -26,7 +26,10 @@ export function systemPrompt(wenpu: Wenpu, kb: KbEntry[]) {
 每条操作写成 {"op":"操作名",...参数}。layer、color、motif 用编号，index 从 0 开始，? 表示可选。长度用毫米，hex 用大写 #RRGGBB，div 为两个正整数，at 为两个 [0,1) 比例坐标，size 表示宽，角度顺时针。可用原子操作如下
 ${operations}
 四方连续群 ${defs.wallpaperGroup.enum.join("、")}。带饰群 ${defs.friezeGroup.enum.join("、")}。团花群 Cn 或 Dn，n 为正整数。
-生成器母题 def 形如 {"kind":"gen","gen":"meander","params":{"turns":2},"fills":["颜色编号"]}。可用回纹 meander(turns)、团花 rosette(n,layers)、卍字 wan(arm,stroke,direction)、龟背 tortoise(stroke,double,ornament)。参数和工艺字段按键合并，工艺字段有 ${Object.keys(defs.craft.properties).join("、")}。
+生成器母题 def 形如 {"kind":"gen","gen":"meander","params":{"turns":2},"fills":["颜色编号"]}。可用回纹 meander(turns)、团花 rosette(n,layers)、卍字 wan(style,arm,stroke,direction)、龟背 tortoise(stroke,double,ornament)、如意云头 ruyi_cloud(style,peak,stroke)。
+wan 用正方形单元。style 取 linked（缺省，p1 开带心）、framed（p1 关带心）或 legacy（旧版回折，p4 关带心）。linked 放在 [0.25,0.25]，framed 放在 [0.5,0.5]，两者 size 等于单元宽。卍字不建议整体旋转 45°。
+ruyi_cloud 的 style 取 head（缺省，三瓣双卷）或 band（垂云横襕），peak 为中瓣高度 16–28（缺省 22），stroke 为肩部笔宽 6–10（缺省 9）。四合如意用 head 配 rosette 图层 C4，正方形单元内 at=[0.25,0.25]，rotate=-45，size 为单元宽的 7/16。band 用 frieze 图层 p1，关带心，宽高比推荐 16∶13，at=[0.5,0.5]，size 等于单元宽。
+参数和工艺字段按键合并，工艺字段有 ${Object.keys(defs.craft.properties).join("、")}。
 检查群与单元比例、带心、编号引用、用色上限和圆网周长。error 需要修复，warning 和 hint 供参考。诊断中的 path 是 JSON 指针，suggest 是建议值。
 原谱摘要
 ${toText(wenpu)}

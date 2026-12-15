@@ -189,9 +189,87 @@ const tortoise: Generator = ({ stroke, double, ornament }) => {
   return { viewBox: [-50, -radius, 100, 2 * radius], paths };
 };
 
+const ruyiCloud: Generator = ({ style, peak, stroke }) => {
+  const band = style === "band",
+    rise = count(peak, 22, 16, 28),
+    weight = count(stroke, 9, 6, 10) / 10,
+    tip = -21 - rise;
+
+  // 从中瓣尖起笔，经右肩卷入云心。每行给出外沿和最粗笔画内沿的对应点，
+  // 起点之后每三个点为一段三次贝塞尔的两个控制点和终点。
+  const profile = [
+    [0, tip, 0, tip + 13],
+    [8, tip + rise * 0.54, 6, tip + rise * 0.54 + 10],
+    [24, -21 - rise * 0.68, 18, -10 - rise * 0.68],
+    [28, -21, 19, -10],
+    [40, -24, 28, -13],
+    [50, -16, 40, -14],
+    [50, -5, 40, -5],
+    [50, 0.5, 40, 0.5],
+    [48, 5, 37, 4],
+    [45, 8, 34, 7],
+    [55, 26, 46, 17],
+    [42, 43, 37, 33],
+    [24, 43, 24, 33],
+    [11, 43, 17, 33],
+    [3, 34, 12, 28],
+    [3, 22, 12, 22],
+    [3, 11, 12, 16],
+    [11, 4, 16, 11],
+    [20, 4, 21, 11],
+    [28, 4, 25, 11],
+    [34, 9, 27, 13],
+    [34, 17, 27, 17],
+    [34, 23, 27, 19],
+    [30, 27.5, 25, 20],
+    [24, 27.5, 24, 20],
+  ];
+  function edge(t: number): Point[] {
+    return profile.map(([x, y, u, v]) => [x + (u - x) * t, y + (v - y) * t]);
+  }
+
+  // 卷梢用圆头接回内沿，再逆序镜像成左半边。主笔和内嵌色带各自闭合。
+  function ribbon(a: number, b: number) {
+    const x = 24 - 6 * (b - a);
+    const side: Point[] = [
+      ...edge(a),
+      [x, 27.5 - 7.5 * a],
+      [x, 27.5 - 7.5 * b],
+      ...edge(b).reverse(),
+    ];
+    const points = side.concat(
+      side
+        .slice(0, -1)
+        .reverse()
+        .map(([x, y]): Point => [-x, y]),
+    );
+    const [start, ...curves] = points.map(([x, y]) =>
+      [x, band ? -y : y].map((v) => Number(v.toFixed(4))).join(" "),
+    );
+    return `M${start}C${curves.join(" ")}Z`;
+  }
+
+  const paths: Geometry["paths"] = [];
+  if (band) {
+    // 下垂云头，两肩的接弧和上方细边都在左右边界水平相接。
+    const rule = "M-72 -54H72V-51H-72Z";
+    const right = "M72 -48C50 -48 45 -46 30 -38L39 -31C50 -40 54 -39 72 -39Z";
+    const left =
+      "M-72 -48C-50 -48 -45 -46 -30 -38L-39 -31C-50 -40 -54 -39 -72 -39Z";
+    paths.push({ d: rule + right + left, fillIndex: 0 });
+  }
+  paths.push({ d: ribbon(0, weight), fillIndex: 0 });
+  paths.push({ d: ribbon(0.22 * weight, 0.78 * weight), fillIndex: 1 });
+  return {
+    viewBox: band ? [-72, -54, 144, 54 - tip] : [-50, tip, 100, 43 - tip],
+    paths,
+  };
+};
+
 export const generators = new Map<string, Generator>([
   ["meander", meander],
   ["rosette", rosette],
   ["wan", wan],
   ["tortoise", tortoise],
+  ["ruyi_cloud", ruyiCloud],
 ]);
