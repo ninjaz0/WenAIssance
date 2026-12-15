@@ -10,13 +10,16 @@
     "setup": "node scripts/setup.mjs",
     "dev": "node scripts/dev.mjs",
     "wenpu": "node packages/wenpu/src/cli.ts",
+    "eval:e4": "node eval/e4/run.ts",
     "check": "node scripts/check.mjs",
     "test": "node scripts/check.mjs --tests-only",
     "contracts:generate": "node contracts/generate.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@testing-library/dom": "10.4.1",
     "@types/node": "24.19.4",
+    "jsdom": "26.1.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   }

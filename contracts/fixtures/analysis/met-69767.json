@@ -1,0 +1,169 @@
+{
+  "version": "0.1",
+  "id": "an_met69767",
+  "image": {
+    "id": "img_met69767",
+    "width": 1400,
+    "height": 953,
+    "scale": 0.35
+  },
+  "source": {
+    "id": "met:69767",
+    "title": "Textile fragment with dragon medallions",
+    "period": "明代，17 世纪",
+    "holder": "The Metropolitan Museum of Art",
+    "license": "CC0",
+    "url": "https://www.metmuseum.org/art/collection/search/69767",
+    "used_for": ["motif", "structure", "palette"]
+  },
+  "roi": {
+    "type": "rect",
+    "points": [[0, 0], [4000, 0], [4000, 2722], [0, 2722]]
+  },
+  "composition": "wallpaper",
+  "lattices": [
+    {
+      "a": [280, 0],
+      "b": [0, 200],
+      "kind": "rect",
+      "score": 0.86,
+      "copies": 20
+    },
+    {
+      "a": [140, 0],
+      "b": [0, 200],
+      "kind": "rect",
+      "score": 0.61,
+      "copies": 40
+    },
+    {
+      "a": [280, 0],
+      "b": [0, 400],
+      "kind": "rect",
+      "score": 0.52,
+      "copies": 10
+    }
+  ],
+  "chosen": 0,
+  "cell": {
+    "image": "met-69767-cell.png",
+    "width": 280,
+    "height": 200,
+    "evidence": "met-69767-evidence.png",
+    "evidence_max": 20
+  },
+  "symmetry": {
+    "group": "p2",
+    "confidence": 0.7,
+    "ops": [
+      {
+        "type": "rot2",
+        "score": 0.82,
+        "center": [140, 100]
+      },
+      {
+        "type": "rot2",
+        "score": 0.79,
+        "center": [0, 0]
+      }
+    ]
+  },
+  "palette": [
+    {
+      "hex": "#2B3A67",
+      "name": null,
+      "approx": false,
+      "share": 0.62
+    },
+    {
+      "hex": "#C9A45C",
+      "name": null,
+      "approx": false,
+      "share": 0.29
+    },
+    {
+      "hex": "#8C2F2F",
+      "name": null,
+      "approx": false,
+      "share": 0.09
+    }
+  ],
+  "motifs": [
+    {
+      "id": "m1",
+      "bbox": [30, 10, 80, 80],
+      "mask": "met-69767-motif-1.png",
+      "svg": null
+    }
+  ],
+  "px_per_mm": null,
+  "wenpu_draft": {
+    "version": "0.1",
+    "id": "wp_an_met69767",
+    "name": "龙纹团花锦（解纹草稿）",
+    "unit": "mm",
+    "sources": [
+      {
+        "id": "met:69767",
+        "title": "Textile fragment with dragon medallions",
+        "period": "明代，17 世纪",
+        "holder": "The Metropolitan Museum of Art",
+        "license": "CC0",
+        "url": "https://www.metmuseum.org/art/collection/search/69767",
+        "used_for": ["motif", "structure", "palette"]
+      }
+    ],
+    "palette": [
+      {
+        "id": "c1",
+        "hex": "#2B3A67"
+      },
+      {
+        "id": "c2",
+        "hex": "#C9A45C"
+      },
+      {
+        "id": "c3",
+        "hex": "#8C2F2F"
+      }
+    ],
+    "motifs": {
+      "cell": {
+        "kind": "raster",
+        "href": "met-69767-cell.png",
+        "px": [280, 200],
+        "source": "met:69767"
+      }
+    },
+    "repeat": {
+      "w": 70,
+      "h": 50
+    },
+    "layers": [
+      {
+        "id": "main",
+        "type": "wallpaper",
+        "group": "p1",
+        "items": [
+          {
+            "motif": "cell",
+            "at": [0.5, 0.5],
+            "size": 70
+          }
+        ]
+      }
+    ],
+    "provenance": {
+      "parent": null,
+      "ops": [],
+      "ai": [],
+      "human": []
+    }
+  },
+  "warnings": [
+    "示例文件：数值和图片都是手填的占位，不是对 met:69767 的真实分析结果，接口跑通后替换",
+    "实物尺寸未知，花回按每毫米 4 像素估算",
+    "传统色名表 12/15 接入，暂无色名"
+  ],
+  "timing_ms": 3120
+}
