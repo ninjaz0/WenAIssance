@@ -45,6 +45,7 @@ export function makeRequest(
   instruction: string,
   diagnostics: Diagnostic[],
   previous?: RoundLog,
+  retry = "请从原谱重新提交完整操作。",
 ): ChatRequest {
   const messages: ChatRequest["messages"] = [
     { role: "system", content: system },
@@ -59,7 +60,7 @@ export function makeRequest(
   if (previous) {
     messages.push({
       role: "user",
-      content: `${previous.error ?? "上轮未通过。"}请从原谱重新提交完整操作。`,
+      content: `${previous.error ?? "上轮未通过。"}${retry}`,
     });
   }
   return { model: "text", messages, response_format: { type: "json_object" } };
