@@ -52,8 +52,8 @@ export function transform(
   if (drag.kind === "move") {
     const [nx, ny] = layer.div ?? [1, 1];
     const at: Item["at"] = [
-      wrap(item.at[0] + (dx * nx) / (w.repeat.w * scale)),
-      wrap(item.at[1] + (dy * ny) / (w.repeat.h * scale)),
+      dx ? wrap(item.at[0] + (dx * nx) / (w.repeat.w * scale)) : item.at[0],
+      dy ? wrap(item.at[1] + (dy * ny) / (w.repeat.h * scale)) : item.at[1],
     ];
     if (at[0] !== item.at[0] || at[1] !== item.at[1]) return { at };
     return;
@@ -75,6 +75,11 @@ export function transform(
   if (rotate !== (item.rotate ?? 0)) return { rotate };
 }
 
+export function handleCenter(layer: Pattern, item: Item, x: number, y: number) {
+  const [nx, ny] = layer.div ?? [1, 1];
+  return { cx: (item.at[0] / nx - 0.5) * x, cy: (item.at[1] / ny - 0.5) * y };
+}
+
 export function Handles({
   anchor,
   item,
@@ -92,9 +97,7 @@ export function Handles({
   scale: number;
   step: (kind: Handle, delta: number, vertical: boolean) => void;
 }) {
-  const [nx, ny] = layer.div ?? [1, 1];
-  const cx = (item.at[0] / nx - 0.5) * x,
-    cy = (item.at[1] / ny - 0.5) * y;
+  const { cx, cy } = handleCenter(layer, item, x, y);
   const radius = Math.max(37, Math.min(136, (item.size * scale) / 2 + 8));
   return (
     <div
@@ -104,6 +107,7 @@ export function Handles({
     >
       <div
         className="wb-ring"
+        data-handle="move"
         style={{
           width: 2 * radius,
           height: 2 * radius,

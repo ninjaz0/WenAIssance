@@ -1,7 +1,7 @@
 // 仅供 pnpm dev 下从示例页的控制台显式调用，不进入应用入口。
 import demo from "../../../../../contracts/fixtures/design/demo.json";
-import { symmetry } from "../../../../../packages/wenpu/src/index";
 import { createDesign, exportDesign } from "../../app/design-store";
+import { complexity } from "./complexity";
 
 function frame() {
   return new Promise((resolve) => requestAnimationFrame(resolve));
@@ -46,7 +46,14 @@ async function sample(count, group, run) {
     main: {
       ...main,
       repeat: { w: 80, h: 80 },
-      layers: [{ type: "wallpaper", group, id: "main", items }],
+      layers: [
+        {
+          type: /^[CD]\d+$/.test(group) ? "rosette" : "wallpaper",
+          group,
+          id: "main",
+          items,
+        },
+      ],
     },
   });
 
@@ -111,6 +118,8 @@ export async function measure(count = 500, group = "p2") {
               : "#a33824";
         field.dispatchEvent(new Event("change", { bubbles: true }));
         while (previous === surfaces(sheet).join()) {
+          const error = document.querySelector(".wb [role=alert]");
+          if (error) throw Error(error.textContent);
           if (performance.now() - start > 2000)
             throw Error(`${key} 预览未更新`);
           await frame();
@@ -224,6 +233,10 @@ export function measureFrames(
 ) {
   return sample(count, group, async (sheet, id) => {
     const view = sheet.parentElement;
+    const { cell: expanded, warning } = complexity(
+      exportDesign(id).wenpus.main,
+    );
+    if (warning) throw Error(warning);
     await decode(sheet);
     const start = performance.now();
     while (
@@ -234,9 +247,6 @@ export function measureFrames(
     )
       await frame();
     for (let i = 0; i < 8; i++) await frame();
-    const spec = symmetry.groups[group];
-    const expanded =
-      count * spec.ops.length * (spec.centered === "implicit" ? 2 : 1);
     const result = { count, group, expanded, frames };
     for (const kind of actions)
       result[kind] = await gesture(kind, frames, view, id);

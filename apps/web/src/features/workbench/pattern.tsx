@@ -1,6 +1,7 @@
 import type { Item, Layer, Wenpu } from "@wenaissance/contracts";
 import { type Ref, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { renderRegion } from "../../../../../packages/wenpu/src/index";
+import { layerCost } from "./complexity";
 import type { Pattern } from "./editor";
 
 export function region(w: Wenpu, attachments?: unknown, missing?: Set<string>) {
@@ -137,13 +138,33 @@ export function dragPattern(
     if (!items.length) return;
     return paint([{ ...layer, items, opacity: 1 }]);
   }
+  const [nx, ny] = layer.div ?? [1, 1];
+  const maxLiveCopies = 128;
+  const simplify =
+    layerCost(w, { ...layer, items: [layer.items[index]] }).cost >
+    maxLiveCopies;
   return {
     below: paint(w.layers.slice(0, position)),
     before: part(layer.items.slice(0, index)),
     after: part(layer.items.slice(index + 1)),
     above: paint(w.layers.slice(position + 1)),
     opacity: layer.opacity,
-    selected: (item: Item) => image(part([item]) ?? ""),
+    simplify,
+    selected(item: Item, moving = false) {
+      if (!moving) return image(part([item]) ?? "");
+      const full = { ...layer, items: [item], opacity: 1 };
+      if (!simplify && layerCost(w, full).cost <= maxLiveCopies)
+        return image(paint([full]) ?? "");
+      // 高阶群或密集等分下，先保留跟手的源实例，松手后再完整展开。
+      const current: Pattern = {
+        type: "wallpaper",
+        id: layer.id,
+        group: "p1",
+        items: [{ ...item, at: [item.at[0] / nx, item.at[1] / ny] }],
+      };
+      if (layerCost(w, current).cost > maxLiveCopies) return "";
+      return image(paint([current]) ?? "");
+    },
   };
 }
 export function DragSurface({

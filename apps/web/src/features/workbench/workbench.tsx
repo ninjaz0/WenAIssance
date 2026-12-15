@@ -1,9 +1,10 @@
 import type { Design, Wenpu } from "@wenaissance/contracts";
 import { Button, Panel, Select, Tabs } from "@wenaissance/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { createDesign, useDesign } from "../../app/design-store";
 import { Candidate, Chat } from "./chat";
+import { complexity, sampleLayer } from "./complexity";
 import {
   type Command,
   commit,
@@ -43,6 +44,11 @@ function Editor({
     w.layers.find((l) => l.type !== "fill") ??
     w.layers[0];
   const index = layer.type !== "fill" && layer.items[item] ? item : 0;
+  const size = useMemo(() => complexity(w), [w]);
+  const reduced = useMemo(
+    () => (size.warning ? sampleLayer(w, layer) : undefined),
+    [size.warning, w, layer],
+  );
   const slots = Object.keys(design.wenpus);
   const demo = design.id === "ds_demo";
   const preview = design.preview;
@@ -200,18 +206,52 @@ function Editor({
             <Layers w={w} current={layer} select={select} edit={edit} />
             <Palette w={w} edit={edit} />
           </fieldset>
-          <Inspector w={w} highlight={highlight} />
+          {size.warning ? (
+            <Panel compact className="wb-inspector">
+              <h2>
+                <Icon name="inspector" />
+                检查器
+              </h2>
+              <p className="wb-muted">已暂停完整检查。降低复杂度后自动恢复。</p>
+            </Panel>
+          ) : (
+            <Inspector w={w} highlight={highlight} />
+          )}
         </div>
         <div className="wb-center">
           <Candidate chat={chat} adopt={adopt} />
-          <Preview
-            w={w}
-            layer={layer}
-            index={index}
-            edit={panel === "genes" && !locked ? edit : undefined}
-            focus={focus?.source === w ? focus.target : undefined}
-            attachments={attachments}
-          />
+          {size.warning && (
+            <div role="alert" className="wb-limit">
+              <strong>{size.warning}</strong>
+              <p>
+                {reduced
+                  ? "预览已降级，仅展示当前层最多 128 个源实例，省略对称和等分。"
+                  : "预览已暂停，缩小实例后可恢复。"}
+                原稿保留。
+              </p>
+            </div>
+          )}
+          {size.warning ? (
+            reduced && (
+              <Preview
+                w={reduced}
+                layer={reduced.layers[0]}
+                index={0}
+                attachments={attachments}
+                focus={undefined}
+              />
+            )
+          ) : (
+            <Preview
+              w={w}
+              layer={layer}
+              index={index}
+              expanded={size.total}
+              edit={panel === "genes" && !locked ? edit : undefined}
+              focus={focus?.source === w ? focus.target : undefined}
+              attachments={attachments}
+            />
+          )}
           <TextView w={w} />
         </div>
         <Panel compact className="wb-sidebar">

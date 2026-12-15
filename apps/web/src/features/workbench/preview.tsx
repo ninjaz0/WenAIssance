@@ -16,6 +16,7 @@ import type { Edit, Location } from "./editor";
 import {
   type Handle,
   Handles,
+  handleCenter,
   type ItemDrag,
   nudge,
   type Transform,
@@ -91,6 +92,7 @@ export function Preview({
   w,
   layer,
   index,
+  expanded,
   edit,
   focus,
   attachments,
@@ -98,6 +100,7 @@ export function Preview({
   w: Wenpu;
   layer: Layer;
   index: number;
+  expanded?: number;
   edit?: Edit;
   focus: Location;
   attachments?: unknown;
@@ -164,15 +167,20 @@ export function Preview({
     if (!active || drag.current) return;
     commit(nudge(active.items[index], kind, delta, vertical));
   }
+  const { cx, cy } =
+    active && showHandles
+      ? handleCenter(active, active.items[index], x, y)
+      : { cx: 0, cy: 0 };
+  // 同一源实例跨花回重复。让手柄随离视口中心最近的副本移动。
   const pan = useCallback(
     (left: number, top: number) => {
-      const dx = left - Math.round(left / x) * x,
-        dy = top - Math.round(top / y) * y;
+      const dx = left - Math.round((left + cx) / x) * x,
+        dy = top - Math.round((top + cy) / y) * y;
       shift.current = { x: dx, y: dy };
       if (sheet.current)
         sheet.current.style.transform = `translate3d(${dx}px,${dy}px,0)`;
     },
-    [x, y],
+    [x, y, cx, cy],
   );
   function reset() {
     setZoom(1);
@@ -216,7 +224,10 @@ export function Preview({
       <div className="wb-line wb-view-tools">
         <h2>
           <Icon name="repeat" />
-          无缝预览
+          {expanded === undefined ? "源实例预览" : "无缝预览"}
+          {expanded !== undefined && expanded >= 500 && (
+            <span className="wb-count">每花回 {expanded} 个</span>
+          )}
         </h2>
         <div className="wb-tools">
           <Button aria-pressed={frames} onClick={() => setFrames(!frames)}>
@@ -281,16 +292,21 @@ export function Preview({
                 return;
               const change = transform(last, clientX, clientY);
               const item = last.layer.items[last.index];
-              live.current.style.backgroundImage = pattern.selected({
-                ...item,
-                ...change,
-              });
+              const frame = pattern.selected(
+                {
+                  ...item,
+                  ...change,
+                },
+                true,
+              );
+              if (!frame) return;
+              live.current.style.backgroundImage = frame;
               anchor.current.style.transform =
                 last.kind === "move"
                   ? `translate3d(${clientX - last.x}px,${clientY - last.y}px,0)`
                   : last.kind === "rotate"
                     ? `rotate(${(change?.rotate ?? item.rotate ?? 0) - (item.rotate ?? 0)}deg)`
-                    : `scale(${(change?.size ?? item.size) / item.size})`;
+                    : `scale(${Math.min(2, Math.max(0.7, (change?.size ?? item.size) / item.size))})`;
             });
             return;
           }
@@ -400,7 +416,13 @@ export function Preview({
           ) : (
             "拖动平移"
           )}
-          <span>{active ? "拖空白平移" : "滚轮缩放"}</span>
+          <span>
+            {dragging && pattern?.simplify
+              ? "松手后恢复全部对称像"
+              : active
+                ? "拖空白平移"
+                : "滚轮缩放"}
+          </span>
         </span>
         <div className="wb-tools">
           <Button

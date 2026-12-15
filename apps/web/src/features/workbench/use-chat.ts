@@ -11,7 +11,9 @@ import {
   LlmHttpError,
   runAgent,
 } from "../../../../../packages/agent/src/index";
-import { diff } from "../../../../../packages/wenpu/src/index";
+import { parseProposal } from "../../../../../packages/agent/src/output";
+import { applyOps, diff } from "../../../../../packages/wenpu/src/index";
+import { guard, PreviewLimitError } from "./complexity";
 
 const baseUrl = import.meta.env.VITE_API_BASE ?? "";
 type Request = { instruction: string; accessCode: string; scripted: boolean };
@@ -50,6 +52,8 @@ async function knowledge(signal: AbortSignal): Promise<KbEntry[] | undefined> {
 }
 
 function failure(error: unknown) {
+  if (error instanceof PreviewLimitError)
+    return { message: error.message, needsCode: false };
   if (error instanceof LlmHttpError) {
     if (error.status === 401 || error.status === 403)
       return { message: "请填写或检查访问码后重试。", needsCode: true };
@@ -106,6 +110,7 @@ export function useChat(w: Wenpu) {
     let round = 0;
     setReply({ ...message, phase: "running", base: w, round });
     try {
+      guard(w);
       const kb = await knowledge(signal);
       signal.throwIfAborted();
       message.missingKb = kb === undefined;
@@ -117,10 +122,22 @@ export function useChat(w: Wenpu) {
         wenpu: w,
         instruction,
         kb: kb ?? [],
-        llm(request) {
+        async llm(request) {
           signal.throwIfAborted();
           setReply({ ...message, phase: "running", base: w, round: ++round });
-          return model(request);
+          const response = await model(request);
+          signal.throwIfAborted();
+          // runAgent 会在返回候选之前展开并检查。这里只拦截超限提案，
+          // 解析和操作错误仍由 Agent 记录并反馈给模型。
+          try {
+            const { ops } = parseProposal(
+              response.choices[0]?.message.content ?? "",
+            );
+            guard(applyOps(w, ops));
+          } catch (error) {
+            if (error instanceof PreviewLimitError) throw error;
+          }
+          return response;
         },
       });
       signal.throwIfAborted();

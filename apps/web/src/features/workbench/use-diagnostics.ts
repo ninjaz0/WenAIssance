@@ -1,6 +1,7 @@
 import type { Diagnostic, Wenpu } from "@wenaissance/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { check } from "../../../../../packages/wenpu/src/index";
+import { complexity } from "./complexity";
 
 type Result = { w: Wenpu; diagnostics: Diagnostic[] };
 
@@ -11,10 +12,7 @@ export function useDiagnostics(w: Wenpu) {
   const worker = useRef<Worker | null>(null);
   const sequence = useRef(0);
   const asyncCheck =
-    !failed &&
-    typeof Worker !== "undefined" &&
-    w.layers.reduce((n, l) => n + (l.type === "fill" ? 0 : l.items.length), 0) >
-      50;
+    !failed && typeof Worker !== "undefined" && complexity(w).cost > 50;
   useEffect(() => {
     if (!asyncCheck) return;
     try {
