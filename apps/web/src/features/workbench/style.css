@@ -122,7 +122,7 @@
   gap: var(--gutter);
 }
 .wb-stack-panels .ui-panel,
-.wb-genes,
+.wb-sidebar,
 .wb-view-tools,
 .wb-view-footer,
 .wb-fold {
@@ -269,27 +269,27 @@
   max-height: 290px;
   overflow: auto;
 }
-.wb-inspector [data-level] {
+.wb-diagnostics [data-level] {
   --mark: var(--ink);
   margin-bottom: 6px;
 }
-.wb-inspector [data-level="error"] {
+.wb-diagnostics [data-level="error"] {
   --mark: var(--vermilion);
 }
-.wb-inspector [data-level="warning"] {
+.wb-diagnostics [data-level="warning"] {
   --mark: var(--warning);
 }
-.wb-inspector h3 {
+.wb-diagnostics h3 {
   font-size: 12px;
   color: var(--mark);
   margin-bottom: 6px;
 }
-.wb-inspector b {
+.wb-diagnostics b {
   color: var(--mark);
   font-weight: 600;
 }
-.wb-inspector .ui-button,
-.wb-inspector [data-level] p {
+.wb-diagnostics .ui-button,
+.wb-diagnostics [data-level] p {
   display: block;
   width: 100%;
   text-align: left;
@@ -303,7 +303,7 @@
   border-radius: 0 4px 4px 0;
   margin-top: 5px;
 }
-.wb-inspector small {
+.wb-diagnostics small {
   display: block;
   color: var(--muted);
   font-size: 12px;
@@ -381,9 +381,6 @@
   aspect-ratio: 1;
   border-radius: 50%;
 }
-.wb-genes h2 {
-  border-bottom: 1px solid var(--line);
-}
 .wb-genes .wb-generator {
   font-size: 13px;
   width: auto;
@@ -443,7 +440,7 @@
     --gutter: 12px;
   }
   .wb-stack-panels .ui-panel,
-  .wb-genes,
+  .wb-sidebar,
   .wb-view-tools,
   .wb-view-footer,
   .wb-fold {

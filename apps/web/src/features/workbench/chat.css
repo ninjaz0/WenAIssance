@@ -1,0 +1,212 @@
+.wb-edit-controls {
+  display: contents;
+}
+.wb-ai,
+.wb h2 .wb-ai {
+  display: inline-block;
+  flex: none;
+  background: var(--wash);
+  color: var(--vermilion);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: 600 12px/1.4 var(--sans);
+}
+.wb-chat {
+  display: flex;
+  flex-direction: column;
+  height: clamp(550px, calc(100dvh - 214px), 990px);
+}
+.wb-conversation {
+  flex: 1;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding-block: 17px;
+  font-size: 13px;
+}
+.wb-welcome h2 {
+  min-height: 32px;
+}
+.wb-welcome p {
+  color: var(--muted);
+  line-height: 1.8;
+  margin: 6px 0 18px;
+}
+.wb-examples,
+.wb-composer {
+  display: grid;
+  gap: 10px;
+}
+.wb-examples .ui-button {
+  justify-content: space-between;
+  padding: 10px 12px;
+}
+.wb-examples svg {
+  color: var(--vermilion);
+}
+.wb-composer {
+  padding-block: 15px;
+  border-top: 1px solid var(--line);
+}
+.wb-composer textarea {
+  max-height: 190px;
+  min-height: 74px;
+}
+.wb-composer .wb-line .ui-button:first-child {
+  font-size: 13px;
+  padding-inline: 4px;
+  color: var(--muted);
+}
+.wb-request {
+  width: fit-content;
+  max-width: 95%;
+  margin: 0 0 16px auto;
+  padding: 10px 14px;
+  background: var(--soft);
+  border-radius: var(--radius) var(--radius) 0 var(--radius);
+  white-space: pre-wrap;
+  font-size: 14px;
+}
+.wb-reply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.wb-reply .wb-muted {
+  margin-left: auto;
+}
+.wb-kb-note,
+.wb-round-error {
+  margin-top: 8px;
+  color: var(--warning);
+  font-size: 12px;
+}
+.wb-round-error {
+  color: var(--vermilion);
+}
+.wb-round,
+.wb-steps {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.wb-chat summary {
+  cursor: pointer;
+}
+.wb-round > summary,
+.wb-steps summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.wb-round > summary::-webkit-details-marker,
+.wb-steps summary::-webkit-details-marker {
+  display: none;
+}
+.wb-round[open] > summary svg,
+.wb-steps[open] summary svg {
+  transform: rotate(180deg);
+}
+.wb-round-number {
+  color: var(--success);
+  font-weight: 600;
+  font-size: 14px;
+}
+.wb-round-number[data-failed="true"] {
+  color: var(--vermilion);
+}
+.wb-model {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-round-body ul,
+.wb-candidate ul {
+  list-style: disc;
+  padding-left: 1.4em;
+  line-height: 1.75;
+}
+.wb-round-body li::marker,
+.wb-candidate li::marker {
+  color: var(--muted);
+}
+.wb-round-body .wb-diagnostics {
+  margin-top: 10px;
+}
+.wb-json {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.wb-json pre {
+  white-space: pre-wrap;
+  padding: 10px;
+  margin-top: 8px;
+  background: var(--control);
+  color: var(--ink);
+  border-radius: 4px;
+}
+.wb-steps summary {
+  color: var(--ink);
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 500;
+}
+.wb-steps li + li {
+  margin-top: 10px;
+}
+.wb-steps small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.wb-candidate {
+  padding: 0 16px 12px;
+  font-size: 13px;
+}
+.wb-candidate .wb-line {
+  flex-wrap: wrap;
+  row-gap: 0;
+  margin-bottom: 4px;
+}
+.wb-candidate .wb-tools {
+  gap: 8px;
+}
+.wb-candidate ul {
+  max-height: 7em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1151px) {
+  .wb-content[data-panel="chat"] {
+    grid-template-columns: clamp(230px, 18.5vw, 278px) minmax(0, 1fr) clamp(
+        320px,
+        25vw,
+        386px
+      );
+  }
+}
+@media (min-width: 761px) {
+  .wb-content[data-candidate="true"] .wb-viewport {
+    height: clamp(355px, calc(100dvh - 480px), 800px);
+  }
+}
+@media (max-width: 760px) {
+  .wb-content .wb-stack-panels {
+    grid-row: 3;
+  }
+  .wb-chat {
+    height: clamp(530px, 78dvh, 720px);
+  }
+  .wb-candidate .wb-tools {
+    width: 100%;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+}

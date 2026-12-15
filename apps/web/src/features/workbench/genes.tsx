@@ -1,5 +1,5 @@
 import type { Item, Layer, Motif, Wenpu } from "@wenaissance/contracts";
-import { NumberField, Panel, Select, Switch } from "@wenaissance/ui";
+import { NumberField, Select, Switch } from "@wenaissance/ui";
 import { symmetry } from "../../../../../packages/wenpu/src/index";
 import {
   type Edit,
@@ -365,11 +365,7 @@ function Instances({
 export function Genes(props: GeneProps) {
   const { layer, w, edit } = props;
   return (
-    <Panel compact className="wb-genes">
-      <h2>
-        <Icon name="tune" />
-        基因面板
-      </h2>
+    <div className="wb-genes">
       {layer.type === "fill" ? (
         <div className="wb-block">
           <h3>底色</h3>
@@ -422,6 +418,6 @@ export function Genes(props: GeneProps) {
           />
         </div>
       </details>
-    </Panel>
+    </div>
   );
 }
