@@ -1,13 +1,11 @@
 import { expect, it } from "vitest";
-import { createValidator, schemas } from "../../../contracts/index";
+import { validateDesign } from "../../../contracts/index";
+import demo from "../../../contracts/fixtures/design/demo.json";
 import derived from "../../../contracts/fixtures/wenpu/derived.json";
 import multi from "../../../contracts/fixtures/wenpu/multi-layer.json";
 import rosette from "../../../contracts/fixtures/wenpu/frieze-rosette.json";
 import generators from "../../../contracts/fixtures/wenpu/generators.json";
 import raster from "../../../contracts/fixtures/wenpu/minimal-raster.json";
-import design from "../../../docs/contract-drafts/design.schema.json";
-import demo from "../../../docs/contract-drafts/fixtures/design/demo.json";
-import outfit from "../../../docs/contract-drafts/outfit.schema.json";
 import tiles from "../../../data/garments/tiles.json";
 import * as wenpu from "../../wenpu/src/index";
 import { coordinate } from "./collection";
@@ -23,15 +21,6 @@ const load = async () => engine;
 const noEngine = async (): Promise<PatternEngine> => {
   throw Error("不应加载引擎");
 };
-// 契约正式注册后以 contracts 为准，草案只补缺。
-const known = new Set(Object.values(schemas).map((schema) => schema.$id));
-const validator = createValidator().addSchema([
-  ...Object.values(schemas),
-  ...[outfit, design].filter((schema) => !known.has(schema.$id)),
-]);
-const found = validator.getSchema(design.$id);
-if (!found) throw Error("缺少 design 契约");
-const validate = found;
 const at = "2026-12-14T08:00:00Z";
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 function ok(result: Restored) {
@@ -60,7 +49,9 @@ for (const scarf of [false, true]) {
         mapping: { ...matching, ground: matching.inner },
       };
       const data = snapshot(sample, at, "ds_demo");
-      expect(validate(data), validator.errorsText(validate.errors)).toBe(true);
+      expect(validateDesign(data), JSON.stringify(validateDesign.errors)).toBe(
+        true,
+      );
       expect(await restore(noEngine, json(data))).toEqual({
         ok: true,
         sample: { ...sample, refs: [], steps: data.steps },
@@ -145,7 +136,9 @@ it("回读说明本页无法复现的方案，仍列出来源和步骤", async (
 });
 
 it("契约示例 design/demo.json 不带 preview 也能回读，按纹谱原有配色展示", async () => {
-  expect(validate(demo), validator.errorsText(validate.errors)).toBe(true);
+  expect(validateDesign(demo), JSON.stringify(validateDesign.errors)).toBe(
+    true,
+  );
   const { sample, issues } = ok(await restore(load, json(demo)));
   expect(sample).toMatchObject({
     scarf: false,
@@ -300,9 +293,9 @@ it("长宽比超限时写明实际比例，未放置的位图不要求附图", a
   expect(reason(await restore(load, placed))).toContain("diamond.png");
 });
 
-it("草案对空白和换行的判断不依赖正则引擎", () => {
-  // JS 与 Python 的 \s、. 含义不同，草案写明字符集合，两端结果一致。
-  const valid = (patch: object) => validate(json({ ...demo, ...patch }));
+it("契约对空白和换行的判断不依赖正则引擎", () => {
+  // JS 与 Python 的 \s、. 含义不同，契约写明字符集合，两端结果一致。
+  const valid = (patch: object) => validateDesign(json({ ...demo, ...patch }));
   const ai = (model: string) => ({
     steps: [{ ...demo.steps[0], actor: "ai", model }],
   });
@@ -400,7 +393,9 @@ it("导入纹谱的设计按已保存的派生纹谱和分区参数回读", asyn
     collection,
   };
   const data = json(snapshot(sample, at, "ds_import"));
-  expect(validate(data), validator.errorsText(validate.errors)).toBe(true);
+  expect(validateDesign(data), JSON.stringify(validateDesign.errors)).toBe(
+    true,
+  );
   expect(data.outfit.id).toBe("of_import");
   const back = ok(await restore(load, data));
   expect(back.issues).toEqual([]);
