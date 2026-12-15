@@ -1,0 +1,15 @@
+{
+  "version": "0.1",
+  "id": "rc_outoftaxonomydemo",
+  "image": { "id": "img_outoftaxonomydemo" },
+  "motifs": [],
+  "out_of_taxonomy": true,
+  "composition": "unknown",
+  "rationale": "示例占位文字，不是模型输出：图中纹样不属于 24 类母题中的任何一类。",
+  "similar": [],
+  "period_distribution": [],
+  "kb_cards": [],
+  "model": { "name": "example-vision-model", "at": "2026-12-15T08:00:00Z" },
+  "warnings": ["示例文件：展示不在 24 类之内、参考图库也没有相似文物时的结果"],
+  "timing_ms": 0
+}
