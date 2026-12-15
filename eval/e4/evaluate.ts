@@ -126,9 +126,22 @@ type Call = {
 
 function transportError(error: unknown) {
   if (error instanceof LlmHttpError) {
-    if (error.code === "llm_timeout" || error.status === 408) return "timeout";
-    if (error.status >= 500 && error.status < 600)
-      return `HTTP ${error.status}`;
+    const { status, code, message } = error;
+    if (status === 408) return "timeout";
+    if (status < 500 || status >= 600) return;
+    if (code === "llm_timeout") return "timeout";
+    if (code === "llm_unreachable") return "network";
+    if (code === "llm_error") {
+      // 视觉服务把上游 4xx 和 5xx 都包装成 502，只有固定消息保留原状态码。
+      const upstream = /^模型接口返回 (\d{3})$/.exec(message)?.[1];
+      if (upstream === "408") return "timeout";
+      if (upstream?.startsWith("5")) return `HTTP ${upstream}`;
+      return;
+    }
+    // 普通网关错误可重试。llm_not_configured 等业务错误或未知格式会停止评测。
+    if (code === `HTTP_${status}` || code === "unavailable")
+      return `HTTP ${status}`;
+    return;
   }
   if (error instanceof Error) {
     if (error.name === "TimeoutError" || error.name === "AbortError")

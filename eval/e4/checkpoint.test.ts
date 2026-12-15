@@ -7,12 +7,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LlmHttpError } from "@wenaissance/agent";
+import { createHttpLlm, LlmHttpError } from "@wenaissance/agent";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadInstructions } from "./cases.ts";
 import { runGroups } from "./checkpoint.ts";
 import { evaluateGroup } from "./evaluate.ts";
-import { mockLlm } from "./mock.ts";
+import { mockLlm, scriptedOps } from "./mock.ts";
+import { parseOptions } from "./options.ts";
 import { metrics, report } from "./report.ts";
 
 const tasks = loadInstructions()
@@ -28,7 +29,89 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   rmSync(dir, { recursive: true, force: true });
+});
+
+function success(id: string) {
+  const content = JSON.stringify({ ops: scriptedOps(id) });
+  return Response.json({ choices: [{ message: { content } }] });
+}
+
+function replay(...responses: Response[]) {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  for (const response of responses) fetch.mockResolvedValueOnce(response);
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+it.each([
+  [401, "unauthorized", "缺少或错误的访问码"],
+  [403, "forbidden", "Forbidden"],
+  [429, "budget_exhausted", "今天的模型调用额度已用完"],
+  [503, "llm_not_configured", "服务端没有配置模型接口"],
+  [502, "llm_error", "模型接口返回 401"],
+  [502, "llm_error", "模型接口返回 402"],
+  [502, "llm_error", "模型接口返回 403"],
+  [502, "llm_error", "模型接口返回 429"],
+  [502, "llm_error", "模型接口返回 400"],
+  [502, "llm_error", "未知上游状态"],
+  [502, "llm_bad_response", "模型接口返回的不是 JSON 对象"],
+] as const)(
+  "代理返回 %i / %s（%s）立即停止评测，--resume 只补缺组",
+  async (status, code, message) => {
+    const fetch = replay(
+      success(tasks[0].id),
+      Response.json({ error: { code, message } }, { status }),
+      success(tasks[0].id),
+      success(tasks[1].id),
+      success(tasks[1].id),
+    );
+    const run = (...args: string[]) =>
+      runGroups(path, parseOptions(["--llm", "http", ...args], tasks), () =>
+        createHttpLlm(),
+      );
+    await expect(run()).rejects.toMatchObject({ status, code, message });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const first = readFileSync(path, "utf8");
+    expect(JSON.parse(first)).toMatchObject({
+      id: tasks[0].id,
+      group: "feedback",
+      passed: true,
+    });
+
+    const rows = await run("--resume");
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.feedback.passed).toBe(true);
+      expect(row.control.passed).toBe(true);
+    }
+    expect(readFileSync(path, "utf8").startsWith(first)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(await run("--resume")).toEqual(rows);
+    expect(fetch).toHaveBeenCalledTimes(5);
+  },
+);
+
+it.each([
+  ["llm_unreachable", "模型接口连不上", "network"],
+  ["llm_timeout", "模型接口超时", "timeout"],
+  ["llm_error", "模型接口返回 408", "timeout"],
+  ["llm_error", "模型接口返回 503", "HTTP 503"],
+])("代理转发暂时故障 %s（%s）时重试当前组", async (code, message, reason) => {
+  const fetch = replay(
+    Response.json({ error: { code, message } }, { status: 502 }),
+    success(tasks[0].id),
+    success(tasks[0].id),
+  );
+  const [row] = await runGroups(path, trial, () => createHttpLlm());
+  expect(row.feedback).toMatchObject({
+    passed: true,
+    retries: 1,
+    failedAttempts: [{ reason }],
+  });
+  expect(row.control).toMatchObject({ passed: true, retries: 0 });
+  expect(fetch).toHaveBeenCalledTimes(3);
 });
 
 it("每组即写，鉴权失败保留前一组，续跑只补缺组，再次续跑可离线还原报告", async () => {
