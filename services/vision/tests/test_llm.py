@@ -214,3 +214,98 @@ def test_ping_not_configured(tmp_path):
     lines = []
     assert ping(LlmClient(Settings(var_dir=tmp_path)), out=lines.append) is False
     assert "llm_not_configured" in lines[0]
+
+
+# ---------- C 在 #15 的复核：并发额度、网络异常记账 ----------
+
+
+def _log_lines(client):
+    path = client.app.state.llm.log_path
+    if not path.exists():
+        return []
+    return [json.loads(x) for x in path.read_text("utf-8").splitlines()]
+
+
+def test_budget_holds_under_concurrency(llm_client):
+    import threading
+
+    gate = threading.Event()
+
+    def slow(request):
+        gate.wait(5)
+        return httpx.Response(200, json=REPLY)
+
+    client, seen = llm_client(reply=slow, daily_budget=1)
+    codes: list[int] = []
+
+    def call():
+        codes.append(client.post("/api/llm/chat", json=REQUEST).status_code)
+
+    threads = [threading.Thread(target=call) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for _ in range(100):  # 等其余请求被拒，再放行上游
+        if len(codes) == 3:
+            break
+        threading.Event().wait(0.05)
+    gate.set()
+    for t in threads:
+        t.join()
+    assert sorted(codes) == [200, 429, 429, 429]
+    assert len(seen) == 1
+    assert client.app.state.llm.budget.used() == 1
+
+
+def test_timeout_is_logged_once_and_counted(llm_client):
+    def timeout(request):
+        raise httpx.ReadTimeout("slow", request=request)
+
+    client, seen = llm_client(reply=timeout, daily_budget=2)
+    resp = client.post("/api/llm/chat", json=REQUEST)
+    assert resp.status_code == 502
+    assert resp.json()["error"]["code"] == "llm_timeout"
+    lines = _log_lines(client)
+    assert len(lines) == 1
+    record = lines[0]
+    assert record["alias"] == "text" and record["model"] == "real-text"
+    assert record["error"] == "timeout" and record["usage"] is None
+    assert record["status"] is None and isinstance(record["ms"], int)
+    assert "secret-key" not in resp.text
+    assert "secret-key" not in client.app.state.llm.log_path.read_text("utf-8")
+    # 超时不退额度：上游可能已经计费
+    assert client.app.state.llm.budget.used() == 1
+
+
+def test_connect_error_is_logged_and_refunded(llm_client):
+    def refuse(request):
+        raise httpx.ConnectError("refused", request=request)
+
+    client, _ = llm_client(reply=refuse, daily_budget=1)
+    for _ in range(2):  # 退回了额度，第二次仍能发出
+        resp = client.post("/api/llm/chat", json=REQUEST)
+        assert resp.json()["error"]["code"] == "llm_unreachable"
+    lines = _log_lines(client)
+    assert [x["error"] for x in lines] == ["connect", "connect"]
+    assert client.app.state.llm.budget.used() == 0
+
+
+def test_upstream_error_is_logged_and_counted(llm_client):
+    client, _ = llm_client(
+        reply=lambda req: httpx.Response(500, text="boom"), daily_budget=1
+    )
+    assert client.post("/api/llm/chat", json=REQUEST).status_code == 502
+    assert client.post("/api/llm/chat", json=REQUEST).status_code == 429
+    lines = _log_lines(client)
+    assert len(lines) == 1
+    assert lines[0]["status"] == 500 and lines[0]["error"] == "upstream_status"
+
+
+def test_rejected_requests_do_not_use_budget(llm_client):
+    client, seen = llm_client(daily_budget=1)
+    assert (
+        client.post("/api/llm/chat", json={**REQUEST, "model": "gpt"}).status_code
+        == 422
+    )
+    assert client.post("/api/llm/chat", json={"model": "text"}).status_code == 422
+    assert client.post("/api/llm/chat", json=REQUEST).status_code == 200
+    assert len(seen) == 1

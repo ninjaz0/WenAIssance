@@ -15,8 +15,19 @@ class ImageError(ValueError):
     """用户输入的图片或框选不可用，接口回 422。"""
 
 
+def _unit(img: np.ndarray) -> np.ndarray:
+    """按位深换成 0 到 1 的浮点。不按图内最大值拉伸，否则会改变原色。"""
+    if img.dtype == np.uint8:
+        return img.astype(np.float32) / 255
+    if img.dtype == np.uint16:
+        return img.astype(np.float32) / 65535
+    if np.issubdtype(img.dtype, np.floating):
+        return np.clip(np.nan_to_num(img.astype(np.float32)), 0, 1)
+    raise ImageError(f"不支持 {img.dtype} 位深的图片，请上传 8 位或 16 位 JPG、PNG")
+
+
 def decode(data: bytes) -> np.ndarray:
-    """解码为 BGR uint8。带透明通道的图铺白底。"""
+    """解码为 BGR uint8。16 位图按位深换算，带透明通道的图铺白底。"""
     if not data:
         raise ImageError("上传的图片是空文件")
     buf = np.frombuffer(data, np.uint8)
@@ -27,13 +38,19 @@ def decode(data: bytes) -> np.ndarray:
     if img is None:
         raise ImageError("无法解码图片，请上传 JPG 或 PNG")
     if img.ndim == 2:
-        img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
-    elif img.shape[2] == 4:
-        alpha = img[:, :, 3:4].astype(np.float32) / 255
-        img = (img[:, :, :3] * alpha + 255 * (1 - alpha)).astype(np.uint8)
-    if img.dtype != np.uint8:
-        img = cv2.convertScaleAbs(img, alpha=255.0 / max(1, int(img.max())))
-    return img
+        img = img[:, :, None]
+    channels = img.shape[2]
+    if channels not in (1, 2, 3, 4):
+        raise ImageError("不支持这种通道数的图片")
+    if img.dtype == np.uint8 and channels == 3:
+        return img
+    unit = _unit(img)
+    if channels in (2, 4):  # 带透明通道：铺白底
+        alpha = unit[:, :, -1:]
+        unit = unit[:, :, :-1] * alpha + (1 - alpha)
+    if unit.shape[2] == 1:
+        unit = np.repeat(unit, 3, axis=2)
+    return np.clip(np.rint(unit * 255), 0, 255).astype(np.uint8)
 
 
 def full_roi(img: np.ndarray) -> dict:
