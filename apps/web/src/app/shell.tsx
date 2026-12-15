@@ -21,11 +21,36 @@ function NavigationLink({ path, nav }: FeatureRoute) {
   );
 }
 export function Shell() {
+  const workbench = useMatch("/workbench/:designId");
   return (
     <>
       <header>
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-6 py-5">
-          <strong className="text-2xl tracking-widest">纹艺复兴</strong>
+        <div
+          className={
+            workbench
+              ? "wb-shell wb-nav"
+              : "mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-6 py-5"
+          }
+        >
+          <strong className="text-2xl tracking-widest">
+            {workbench && (
+              <svg
+                viewBox="0 0 32 32"
+                aria-hidden="true"
+                width="30"
+                height="30"
+              >
+                <rect width="32" height="32" rx="4" fill="var(--vermilion)" />
+                <path
+                  d="M5 16V5H27V27H5V20H20V13H12M10 16V9H23V23H10"
+                  stroke="var(--surface)"
+                  fill="none"
+                  strokeWidth="2"
+                />
+              </svg>
+            )}
+            纹艺复兴
+          </strong>
           <nav aria-label="主导航" className="flex flex-wrap">
             {routes.map((route) => (
               <NavigationLink key={route.path} {...route} />
@@ -33,7 +58,7 @@ export function Shell() {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-6 py-12">
+      <main className={workbench ? "wb-shell" : "mx-auto max-w-6xl px-6 py-12"}>
         <Routes>
           {routes.map(({ path, Component }) => (
             <Route key={path} path={path} Component={Component} />

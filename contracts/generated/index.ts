@@ -1,3 +1,4 @@
+export type { Analysis } from "./analysis";
 export type { Design } from "./design";
 export type { Diagnostic } from "./diagnostic";
 export type { KbEntry } from "./kb-entry";

@@ -1,0 +1,90 @@
+"""合成已知晶格的纹样图，用于测试解纹。"""
+
+import cv2
+import numpy as np
+
+from app.vision.geom import cross
+
+S = 16  # cv2 绘图的亚像素位数 4 → 16 倍
+
+
+def _motif(rng: np.random.Generator, size: float) -> list[tuple]:
+    """一个不对称的母题：几个椭圆和一个多边形，相对晶格点的偏移。"""
+    prims = []
+    for _ in range(3):
+        cx, cy = rng.uniform(-0.25, 0.25, 2) * size
+        ax, ay = rng.uniform(0.06, 0.16, 2) * size
+        ang = rng.uniform(0, 180)
+        color = tuple(int(c) for c in rng.integers(30, 230, 3))
+        prims.append(("ellipse", (cx, cy, ax, ay, ang), color))
+    pts = rng.uniform(-0.2, 0.2, (5, 2)) * size
+    prims.append(("poly", pts, tuple(int(c) for c in rng.integers(30, 230, 3))))
+    return prims
+
+
+def _draw(img, prims, ox, oy):
+    for kind, geo, color in prims:
+        if kind == "ellipse":
+            cx, cy, ax, ay, ang = geo
+            center = (int(round((ox + cx) * S)), int(round((oy + cy) * S)))
+            axes = (int(round(ax * S)), int(round(ay * S)))
+            cv2.ellipse(img, center, axes, ang, 0, 360, color, -1, cv2.LINE_AA, 4)
+        else:
+            pts = np.round((geo + [ox, oy]) * S).astype(np.int32)
+            cv2.fillPoly(img, [pts], color, cv2.LINE_AA, 4)
+
+
+def pattern(
+    a: tuple[float, float],
+    b: tuple[float, float],
+    size: tuple[int, int] = (1400, 950),
+    angle: float = 0.0,
+    noise: float = 6.0,
+    damage: float = 0.0,
+    seed: int = 1,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """返回 (BGR 图, 图中的 a, 图中的 b)。angle 为逆时针旋转度数。"""
+    rng = np.random.default_rng(seed)
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    w, h = size
+    pad = int(np.hypot(w, h)) + 2 * int(max(np.hypot(*a), np.hypot(*b)))
+    canvas = np.full((pad, pad, 3), rng.integers(60, 200, 3), np.uint8)
+    prims = _motif(rng, min(np.hypot(*a), np.hypot(*b)))
+    prims2 = _motif(rng, 0.5 * min(np.hypot(*a), np.hypot(*b)))
+    off2 = 0.31 * a + 0.43 * b
+    n = int(pad / min(np.hypot(*a), abs(cross(a, b)) / np.hypot(*a))) + 4
+    c0 = np.array([pad / 2, pad / 2])
+    for i in range(-n, n + 1):
+        for j in range(-n, n + 1):
+            p = c0 + i * a + j * b
+            if -pad * 0.1 < p[0] < pad * 1.1 and -pad * 0.1 < p[1] < pad * 1.1:
+                _draw(canvas, prims, *p)
+                _draw(canvas, prims2, *(p + off2))
+    m = cv2.getRotationMatrix2D((pad / 2, pad / 2), angle, 1.0)
+    canvas = cv2.warpAffine(canvas, m, (pad, pad), flags=cv2.INTER_LINEAR)
+    x0, y0 = (pad - w) // 2, (pad - h) // 2
+    img = canvas[y0 : y0 + h, x0 : x0 + w].astype(np.float32)
+    rot = m[:, :2]
+    if noise:
+        img += rng.normal(0, noise, img.shape)
+    out = np.clip(img, 0, 255).astype(np.uint8)
+    if damage:
+        covered = 0.0
+        while covered < damage:
+            cx, cy = rng.uniform(0, w), rng.uniform(0, h)
+            r = rng.uniform(0.03, 0.08) * min(w, h)
+            cv2.circle(out, (int(cx), int(cy)), int(r), (40, 70, 90), -1, cv2.LINE_AA)
+            covered += np.pi * r * r / (w * h)
+    return out, rot @ a, rot @ b
+
+
+def same_lattice(a1, b1, a2, b2, tol: float = 0.08) -> bool:
+    """两组基向量是否张成同一个晶格。"""
+    t = np.array([a1, b1], float)
+    f = np.array([a2, b2], float)
+    try:
+        m = t @ np.linalg.inv(f)
+    except np.linalg.LinAlgError:
+        return False
+    r = np.round(m)
+    return bool(np.abs(m - r).max() < tol and abs(round(np.linalg.det(r))) == 1)
