@@ -1,3 +1,8 @@
+import { pickUV, stride } from "../../../../../packages/garment/src/picking";
+import {
+  materials,
+  type Material,
+} from "../../../../../packages/garment/src/materials";
 import type { Style } from "../../../../../packages/garment/src/styles";
 import {
   drape,
@@ -39,9 +44,9 @@ export function preview(
  layout(location=0) in vec3 position;
  layout(location=1) in vec2 uv;
  layout(location=2) in vec2 shade;
- out vec2 coord;
+ out vec2 coord; out float depth;
  out float light; out float ridge;
- void main(){gl_Position=vec4(position,1.);coord=uv;light=shade.x; ridge=shade.y;}`,
+ void main(){gl_Position=vec4(position,1.);coord=uv;depth=-position.z*1200.;light=shade.x; ridge=shade.y;}`,
   );
   shader(
     gl,
@@ -51,6 +56,9 @@ export function preview(
  in vec2 coord;
  in float light; in float ridge;
  uniform sampler2D fabric;
+ uniform vec4 weave;
+ uniform float viewScale;
+ in float depth;
  out vec4 color;
  // 面料坐标以毫米计，纱线随布面运动。视距较远时滤掉无法分辨的纱线。
  float hash(vec2 p){
@@ -68,10 +76,10 @@ export function preview(
    vec3 dye=texture(fabric,coord).rgb;
    vec2 mm=coord*vec2(textureSize(fabric,0))*.5;
    vec2 footprint=fwidth(mm);
-   vec2 visible=1.-smoothstep(vec2(.46),vec2(1.25),footprint);
+   vec2 visible=1.-smoothstep(vec2(.46),vec2(1.25),footprint*weave.x);
    float warp=noise(mm*vec2(.83,.065))*visible.x;
    float weft=noise(mm*vec2(.075,.89))*visible.y;
-   vec2 phase=mm*vec2(2.95,3.12)+vec2(weft,warp)*.28;
+   vec2 phase=mm*vec2(2.95,3.12)*weave.x+vec2(weft,warp)*.28;
    vec2 yarn=cos(phase)*visible;
    float over=.5+.5*cos(phase.x*.5)*cos(phase.y*.5);
    float thread=mix(yarn.x,yarn.y,over);
@@ -80,9 +88,21 @@ export function preview(
    float occlusion=1.-.24*pow(crease,3.);
    float ripple=sin(mm.x*.057+sin(mm.y*.009))+.36*sin(mm.x*.13+mm.y*.012);
    float highlight=pow(max(0.,1.-abs(ridge+.24)),3.)*smoothstep(.0,.18,crease);
-   float sheen=.049*highlight+.045*pow(smoothstep(.83,1.24,light+.052*ripple),2.);
-   float fiber=.058*(warp+weft)+.041*thread+.056*slub;
-   color=vec4(dye*(light*occlusion+.021*ripple+fiber)+sheen*light*(1.+fiber*3.),1.);
+   // 正交相机，深度梯度随视角改变。沿经纱的反光比横跨纱线的反光更宽。
+   vec2 slope=vec2(dFdx(depth),dFdy(depth))*viewScale;
+   vec3 n=normalize(vec3(-slope,1.));
+   vec3 halfLight=normalize(vec3(-.27,.31,1.));
+   vec2 across=vec2(dFdx(coord.x),dFdy(coord.x));
+   across/=max(length(across),.000001);
+   vec2 glint=n.xy-halfLight.xy+across*(.13*ripple+.04*thread);
+   float width=.085+.34*weave.y;
+   float anisotropic=exp(-(pow(abs(dot(glint,across)),2.)+.15*dot(glint,glint))/(width*width));
+   float fiber=(.085*(warp+weft)+.074*thread+.11*slub)*weave.y*1.7;
+   float sheen=weave.z*(anisotropic+.36*highlight+.22*pow(1.-n.z,2.));
+   float embroidery=weave.w*smoothstep(.07,.38,dye.r-dye.b)*smoothstep(.36,.86,dye.r);
+   vec3 gold=vec3(.83,.54,.2)*embroidery*(.12+.66*anisotropic+.25*thread);
+   vec3 base=dye*(light*occlusion+.026*ripple+fiber);
+   color=vec4(base+(gold+sheen*(.6+.4*dye))*light*occlusion,1.);
  }`,
   );
   gl.linkProgram(program);
@@ -91,6 +111,8 @@ export function preview(
   // biome-ignore lint/correctness/useHookAtTopLevel: WebGL API，不是 React Hook。
   gl.useProgram(program);
   gl.enable(gl.DEPTH_TEST);
+  const weave = gl.getUniformLocation(program, "weave");
+  const viewScale = gl.getUniformLocation(program, "viewScale");
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   for (const [i, size, offset] of [
@@ -99,7 +121,14 @@ export function preview(
     [2, 2, 20],
   ]) {
     gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, size, gl.FLOAT, false, 28, offset);
+    gl.vertexAttribPointer(
+      i,
+      size,
+      gl.FLOAT,
+      false,
+      stride * Float32Array.BYTES_PER_ELEMENT,
+      offset,
+    );
   }
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -119,8 +148,25 @@ export function preview(
       Math.min(4, gl.getParameter(filter.MAX_TEXTURE_MAX_ANISOTROPY_EXT)),
     );
   gl.generateMipmap(gl.TEXTURE_2D);
+  let mesh: Float32Array = new Float32Array();
   return {
-    snapshot(params: Skirt, open: number, style: Style) {
+    pick(clientX: number, clientY: number) {
+      const box = canvas.getBoundingClientRect();
+      const uv = pickUV(
+        mesh,
+        (2 * (clientX - box.left)) / box.width - 1,
+        1 - (2 * (clientY - box.top)) / box.height,
+      );
+      return (
+        uv && { x: (uv.u * cloth.width) / 2, y: (uv.v * cloth.height) / 2 }
+      );
+    },
+    snapshot(
+      params: Skirt,
+      open: number,
+      style: Style,
+      material: Material = "silk",
+    ) {
       canvas.width = 840;
       canvas.height = 1000;
       this.draw(
@@ -130,6 +176,9 @@ export function preview(
         1,
         0.18,
         style,
+        null,
+        undefined,
+        material,
       );
       return canvas;
     },
@@ -142,6 +191,7 @@ export function preview(
       style: Style,
       phase: number | null = null,
       pan = { x: 0, y: 0 },
+      material: Material = "silk",
     ) {
       const ratio = Math.min(2, window.devicePixelRatio);
       const w = canvas.isConnected
@@ -189,6 +239,8 @@ export function preview(
           ((frame ? 1.92 : 1.79) * fh) / h / height,
           (1.86 * fw) / h / width,
         );
+      gl.uniform4fv(weave, materials[material].values);
+      gl.uniform1f(viewScale, scale * h * 0.5);
       const vertices: number[] = [];
       const levels = style === "shawl" ? 84 : 22;
       function row(t: number) {
@@ -268,12 +320,9 @@ export function preview(
         }
         top = bottom;
       }
-      gl.bufferData(
-        gl.ARRAY_BUFFER,
-        new Float32Array(vertices),
-        gl.DYNAMIC_DRAW,
-      );
-      gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 7);
+      mesh = new Float32Array(vertices);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.TRIANGLES, 0, mesh.length / stride);
     },
     dispose() {
       gl.deleteTexture(texture);

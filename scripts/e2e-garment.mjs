@@ -48,9 +48,64 @@ try {
         .data.some((v, i) => i % 4 === 3 && v > 0);
     }, selector);
   await painted(page, ".g-model");
+  await click("下一步");
+  await page
+    .locator(".g-guide")
+    .getByText(/轻点布面/)
+    .waitFor();
+  await click("下一步");
+  await click("知道了");
+  await page.reload();
+  await painted(page, ".g-model");
+  await click("上手指南");
+  await click("收起引导");
+  await page.waitForFunction(() => {
+    const thumbnails = document.querySelectorAll(".g-library img");
+    return (
+      thumbnails.length === 5 &&
+      Array.from(thumbnails).every((img) => img.naturalWidth > 0)
+    );
+  });
+  const choose = (name) => click(`使用纹样 ${name}`);
   const model = page.locator(".g-model");
   const bounds = await model.boundingBox();
   assert(bounds.width >= page.viewportSize().width * 0.95);
+  const render = async () =>
+    model.evaluate(async (canvas) => {
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      return canvas.toDataURL();
+    });
+  const finishes = new Set([await render()]);
+  for (const material of ["棉麻", "缎面", "织锦"]) {
+    await click(material);
+    finishes.add(await render());
+  }
+  assert.equal(finishes.size, 4, "四种面料应有不同的渲染结果");
+  const frame = await page.locator(".g-frame").boundingBox();
+  const tap = () =>
+    page.mouse.click(frame.x + frame.width / 2, frame.y + frame.height / 2);
+  const beforeEdit = await render();
+  await tap();
+  const picker = page.locator(".g-picker");
+  await picker.getByText("替换主纹区纹样", { exact: false }).waitFor();
+  await picker.getByRole("button", { name: "地纹" }).click();
+  const mapping = page.locator(".g-mapping select").first();
+  assert.equal(await mapping.inputValue(), "ground");
+  const ready = () =>
+    page.locator(".g-head button:last-child:enabled").waitFor();
+  await ready();
+  assert((await render()) !== beforeEdit, "换纹后布面应更新");
+  await click("撤销");
+  assert.equal(await mapping.inputValue(), "main");
+  await ready();
+  assert((await render()) === beforeEdit, "撤销后布面应与换纹前一致");
+  await tap();
+  await picker.waitFor();
+  await page.setViewportSize({ width: 1024, height: 690 });
+  await picker.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1360, height: 900 });
   await click("放大");
   await click("平移");
   await page.mouse.move(bounds.width * 0.45, bounds.y + bounds.height * 0.45);
@@ -58,6 +113,7 @@ try {
   await page.mouse.down();
   await page.mouse.move(bounds.width * 0.45, bounds.y + bounds.height * 0.52);
   await page.mouse.up();
+  assert.equal(await picker.count(), 0, "平移不应打开选纹面板");
   assert(!beforeMove.equals(await model.screenshot()), "平移未改变模型");
   await click("复位");
   await click("全屏");
@@ -90,6 +146,38 @@ try {
     const raster = test === "方菱位图";
     const name = raster ? "方巾" : test;
     await click(name);
+    await click("织锦");
+    await ready();
+    // 取可见布面上的点，披肩中央有空隙，不能直接点击画布中心。
+    const hit = await model.evaluate((canvas) => {
+      const rect = canvas.getBoundingClientRect();
+      const frame = document.querySelector(".g-frame").getBoundingClientRect();
+      const probe = document.createElement("canvas");
+      probe.width = canvas.width;
+      probe.height = canvas.height;
+      const ctx = probe.getContext("2d");
+      ctx.drawImage(canvas, 0, 0);
+      const y = frame.top + frame.height / 2;
+      const row = ctx.getImageData(
+        0,
+        Math.floor(((y - rect.top) * canvas.height) / rect.height),
+        canvas.width,
+        1,
+      ).data;
+      const xs = [];
+      for (let x = 0; x < canvas.width; x++)
+        if (row[x * 4 + 3] > 240) xs.push(x);
+      return {
+        x:
+          rect.left +
+          (xs[Math.floor(xs.length / 4)] * rect.width) / canvas.width,
+        y,
+      };
+    });
+    await page.mouse.click(hit.x, hit.y);
+    await picker.waitFor();
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden" });
     for (const selector of [".g-pattern", ".g-size"]) {
       const panel = page.locator(selector);
       if (!(await panel.evaluate((el) => el.open)))
@@ -102,9 +190,9 @@ try {
         .getByRole("alert")
         .filter({ hasText: "diamond.png" })
         .waitFor();
-      await page.getByLabel("纹谱来源").selectOption({ label: test });
+      await choose(test);
       await page.getByText(/C004/).waitFor();
-      await page.getByLabel("纹谱来源").selectOption("");
+      await choose("回纹与团花");
       await page.getByText(/C004/).waitFor({ state: "hidden" });
       await file.setInputFiles([
         {
@@ -142,9 +230,7 @@ try {
       );
       await page.getByText("花回尺寸 80 × 80 mm").waitFor();
       if (name === "马面裙") {
-        await page
-          .getByLabel("纹谱来源")
-          .selectOption({ label: "回纹与团花改稿" });
+        await choose("回纹与团花改稿");
         await page.getByText("花回尺寸 120 × 80 mm").waitFor();
       }
     }
@@ -167,6 +253,7 @@ try {
     await page.getByRole("slider", { name: /水平偏移/ }).press("ArrowRight");
     await click("生成设计卡");
     await painted(page, "dialog canvas");
+    await page.locator("dialog .dc-text").getByText(/织锦/).first().waitFor();
     const waiting = page.waitForEvent("download");
     await click("下载设计卡 PNG");
     const poster = await waiting;
@@ -206,6 +293,7 @@ try {
     await tab.goto(link);
     await tab.getByText(`青黛 · ${name}`).waitFor({ timeout: 6000 });
     await painted(tab, ".dc-hero canvas");
+    await tab.locator(".dc-text").getByText(/织锦/).first().waitFor();
     if (live)
       await tab
         .getByText(
@@ -289,9 +377,7 @@ try {
       assert(await page.getByRole("button", { name: "PNG" }).isDisabled());
       await click("重置参数");
       // S005：带饰周期排不满横襕时禁止导出，采用建议带高后恢复。
-      await page
-        .getByLabel("纹谱来源")
-        .selectOption({ label: "错行回纹与团花" });
+      await choose("错行回纹与团花");
       await page.getByText(/S005/).first().waitFor();
       assert(await page.getByRole("button", { name: "PNG" }).isDisabled());
       await click("按建议调整带高");
@@ -304,6 +390,28 @@ try {
     }
     console.log(test, "通过模型、保存、只读回显和文件检查");
   }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click("上手指南");
+  await click("收起引导");
+  await click("方巾");
+  await ready();
+  await page.locator(".g-model").scrollIntoViewIfNeeded();
+  const phoneFrame = await page.locator(".g-frame").boundingBox();
+  await page.mouse.click(
+    phoneFrame.x + phoneFrame.width / 2,
+    phoneFrame.y + phoneFrame.height / 2,
+  );
+  await picker.waitFor();
+  const popup = await picker.boundingBox();
+  assert(
+    popup.x >= 0 &&
+      popup.x + popup.width <= 390 &&
+      popup.y >= 0 &&
+      popup.y + popup.height <= 844,
+    "手机分区选纹面板越界",
+  );
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 390);
+  await page.setViewportSize({ width: 1360, height: 900 });
   // 契约示例不带 preview，保存后也能打开只读页并显示设计步骤。
   const demo = await readFile(
     resolve(

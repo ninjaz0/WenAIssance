@@ -101,6 +101,59 @@ function pattern(
   const { x, y, rotate } = placement;
   return `<pattern id="${name}" width="${width}" height="${height}" patternUnits="userSpaceOnUse" patternTransform="translate(${x} ${y}) rotate(${rotate})"><use href="#${slot}" width="${width}" height="${height}"/></pattern>`;
 }
+const waistHeight = { mamian: 45, pleated: 42 };
+const endFlower = { size: 290, y: 260 };
+const pleatedFlower = {
+  size: 174,
+  y: styles.pleated.defaults.length - 195,
+  step: (6 * styles.pleated.defaults.width) / styles.pleated.defaults.folds,
+};
+
+// 与下方排布共用毫米坐标。返回要编辑的分区，分区当前采用的纹样另由 map 决定。
+export function regionAt(
+  params: Skirt,
+  style: Style,
+  x: number,
+  y: number,
+): Slot | undefined {
+  if (style === "scarf") {
+    const { side, border, center } = silk;
+    const horizontal = Math.min(x, side - x) < border;
+    const vertical = Math.min(y, side - y) < border;
+    if (horizontal && vertical) return "main";
+    if (horizontal || vertical) return "border";
+    return Math.hypot(x - side / 2, y - side / 2) <= center / 2
+      ? "main"
+      : "ground";
+  }
+  const onBand = (v: number) =>
+    bands(params, style).some((b) => v >= b.y && v < b.y + b.height);
+  if (style === "shawl") {
+    const { length, width } = styles.shawl.defaults;
+    const v = Math.min(y, length - y);
+    if (onBand(v)) return "border";
+    return Math.max(Math.abs(x - width / 2), Math.abs(v - endFlower.y)) <=
+      endFlower.size / 2
+      ? "main"
+      : "ground";
+  }
+  if (y < waistHeight[style]) return;
+  if (style === "pleated") {
+    const { step, size, y: center } = pleatedFlower;
+    if (
+      Math.max(Math.abs((x % step) - step / 2), Math.abs(y - center)) <=
+      size / 2
+    )
+      return "main";
+    return onBand(y) ? "border" : "ground";
+  }
+  const strip = strips(params).find((s) => x >= s.u && x < s.u + s.w);
+  if (!strip) return;
+  if (strip.region === "inner") return "inner";
+  if (onBand(y)) return "border";
+  return strip.region === "door" ? "main" : "ground";
+}
+
 export function layout(
   params: Skirt,
   style: Style,
@@ -147,19 +200,19 @@ export function layout(
     return `<use href="#${map.main}" x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}"/>`;
   }
   if (style === "pleated") {
-    const { folds } = styles.pleated.defaults;
+    const { step, size, y } = pleatedFlower;
     body.push(
       rect(0, 0, w, h, "url(#face-print)"),
-      rect(0, 0, w, 42, base),
+      rect(0, 0, w, waistHeight.pleated, base),
       rect(0, 36, w, 2, gold),
       band(bands(params, style)[0]),
       rect(0, h - 7, w, 2, gold),
     );
-    const step = (6 * w) / folds;
-    for (let x = step / 2; x < w; x += step) body.push(main(174, x, h - 195));
+    for (let x = step / 2; x < w; x += step) body.push(main(size, x, y));
   } else if (style === "shawl") {
     body.push(rect(0, 0, w, h, "url(#face-print)"));
-    const end = band(bands(params, style)[0]) + main(290, w / 2, 260);
+    const end =
+      band(bands(params, style)[0]) + main(endFlower.size, w / 2, endFlower.y);
     body.push(end, `<g transform="rotate(180 ${w / 2} ${h / 2})">${end}</g>`);
     for (const x of [6, 12, w - 14, w - 8]) body.push(rect(x, 0, 2, h, gold));
   } else if (style === "scarf") {
@@ -199,7 +252,7 @@ export function layout(
       );
     }
     body.push(
-      rect(0, 0, w, 45, base),
+      rect(0, 0, w, waistHeight.mamian, base),
       ...[4, 35, 40, h - 6].map((y) => rect(0, y, w, 2, gold)),
     );
   }

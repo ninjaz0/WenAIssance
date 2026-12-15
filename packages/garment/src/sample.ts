@@ -1,3 +1,4 @@
+import { isMaterial, type Material } from "./materials";
 import { styles, isStyle, type Style } from "./styles";
 import tiles from "../../../data/garments/tiles.json";
 import type { Source, Wenpu } from "../../../contracts/index.ts";
@@ -24,6 +25,7 @@ export type Step = {
   note: string | null;
 };
 export interface Sample {
+  material?: Material;
   collection?: Collection;
   params: Skirt;
   style: Style;
@@ -156,6 +158,7 @@ export function snapshot(sample: Sample, at: string, id: string) {
     ],
     // 界面附加项，回读时都可缺省：配色序号决定布底与描金线，开合度只影响示意图。
     preview: {
+      material: sample.material,
       ...(collection?.raster ? { attachments: collection.attachments } : {}),
       color,
       open,
@@ -531,6 +534,7 @@ async function read(
   );
   const placement: Placement = { x, y, rotate: face.rotate };
   const sample: Sample = {
+    ...(isMaterial(preview.material) ? { material: preview.material } : {}),
     params,
     style,
     color,

@@ -1,4 +1,9 @@
 import {
+  materials,
+  materialIds,
+  type Material,
+} from "../../../../../packages/garment/src/materials";
+import {
   styles,
   styleIds,
   type Style,
@@ -22,11 +27,19 @@ import {
   aligned,
   bands,
   matching,
+  regionAt,
 } from "../../../../../packages/garment/src/layout";
 import { checkBands } from "../../../../../packages/garment/src/fit";
 import type { Sample } from "../../../../../packages/garment/src/sample";
 import { useFabric, palettes, samples } from "./fabric";
-import { examples, loadedEngine, makeCollection } from "./engine";
+import { Guide } from "./guide";
+import {
+  PatternLibrary,
+  loadPattern,
+  original,
+  type PatternName,
+} from "./pattern-library";
+import { loadedEngine, makeCollection } from "./engine";
 import {
   readFiles,
   type Attachments,
@@ -111,6 +124,8 @@ function Sheet({
   );
 }
 const initial = {
+  source: original as PatternName | "custom",
+  material: "silk" as Material,
   collection: undefined as Collection | undefined,
   params: skirt,
   style: "mamian" as Style,
@@ -142,6 +157,7 @@ function Studio() {
   const [history, setHistory] = useState([initial]);
   const current = history[history.length - 1];
   const { params, style, color, repeat, map, placement, collection } = current;
+  const material = current.material;
   const mamian = style === "mamian";
   const pleats = mamian || style === "pleated";
   const [failure, setFailure] = useState("");
@@ -152,7 +168,7 @@ function Studio() {
   async function select(
     load: () => Promise<{ input: unknown; files?: Attachments } | undefined>,
     nextColor: number,
-    resetSize = false,
+    sourceName?: PatternName | "custom",
   ) {
     const seq = ++request.current;
     setFailure("");
@@ -169,8 +185,9 @@ function Studio() {
       edit({
         collection: next,
         color: nextColor,
-        ...(resetSize
+        ...(sourceName
           ? {
+              source: sourceName,
               map: matching,
               repeat: Math.max(40, Math.min(120, Math.round(width / 5) * 5)),
               placement: aligned,
@@ -202,17 +219,40 @@ function Studio() {
       ];
     });
   }
+  const [picked, setPicked] = useState<{
+    slot: Slot;
+    left: number;
+    top: number;
+    above: boolean;
+  }>();
+  const picker = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     const update = () =>
       setExpanded(document.fullscreenElement === stage.current);
     const close = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setExpanded(false);
+      if (e.key === "Escape") {
+        setPicked(undefined);
+        setExpanded(false);
+      }
     };
+    const outside = (event: Event) => {
+      if (
+        !(event.target instanceof Node) ||
+        !picker.current?.contains(event.target)
+      )
+        setPicked(undefined);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("focusin", outside);
+    window.addEventListener("resize", outside);
     document.addEventListener("keydown", close);
     document.addEventListener("fullscreenchange", update);
     return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("focusin", outside);
+      window.removeEventListener("resize", outside);
       document.removeEventListener("keydown", close);
       document.removeEventListener("fullscreenchange", update);
     };
@@ -251,7 +291,12 @@ function Studio() {
   const [failed, setFailed] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ x: number; y: number } | null>(null);
+  const drag = useRef<{
+    x: number;
+    y: number;
+    moved: boolean;
+    id: number;
+  } | null>(null);
   const scene = useRef<ReturnType<typeof preview>>(null);
   const two = flat || failed;
   const [swing, setSwing] = useState(false);
@@ -262,6 +307,7 @@ function Studio() {
     function zoomWheel(e: WheelEvent) {
       if (e.ctrlKey || e.metaKey) return;
       e.preventDefault();
+      setPicked(undefined);
       setZoom((n) => Math.max(60, Math.min(260, n - Math.sign(e.deltaY) * 5)));
     }
     canvas.addEventListener("wheel", zoomWheel, { passive: false });
@@ -310,6 +356,7 @@ function Studio() {
       style,
       phase.current,
       pan,
+      material,
     );
   });
   useEffect(() => {
@@ -330,8 +377,21 @@ function Studio() {
         style,
         phase.current,
         { x: pan.x, y: pan.y },
+        material,
       );
-  }, [cloth, two, params, angle, open, zoom, tilt, style, pan.x, pan.y]);
+  }, [
+    cloth,
+    two,
+    params,
+    angle,
+    open,
+    zoom,
+    tilt,
+    style,
+    pan.x,
+    pan.y,
+    material,
+  ]);
   useEffect(() => {
     if (!swing || !pleats || two) {
       phase.current = null;
@@ -412,6 +472,7 @@ function Studio() {
           onClick={() => {
             setPlay(false);
             setCard({
+              material,
               params,
               style,
               open,
@@ -484,56 +545,25 @@ function Studio() {
           </div>
         </aside>
         <aside className="g-settings">
-          <h2>{styles[style].name}</h2>
+          <div className="g-top">
+            <h2>{styles[style].name}</h2>
+            <Guide two={two} />
+          </div>
           <p className="g-intro">
-            {pleats
-              ? "拖动下方滑块，看看裙褶里的纹样。"
-              : "试试更换配色，拖动布面查看另一侧。"}
+            {two
+              ? "展开分区配套，调整每处纹样。"
+              : "点布面换局部纹样，拖动旋转。"}
           </p>
           <div className="g-source">
-            <label>
-              选择纹样
-              <select
-                aria-label="纹谱来源"
-                value={
-                  collection && Object.hasOwn(examples, collection.origin.name)
-                    ? collection.origin.name
-                    : collection
-                      ? "custom"
-                      : ""
-                }
-                disabled={busy}
-                onChange={(e) => {
-                  const key = e.target.value as keyof typeof examples;
-                  void select(
-                    async () => {
-                      if (!key) return;
-                      const example = await examples[key]().catch(() => {
-                        throw Error("无法载入示例");
-                      });
-                      return {
-                        input: example.default,
-                        files:
-                          "attachments" in example
-                            ? example.attachments
-                            : undefined,
-                      };
-                    },
-                    color,
-                    true,
-                  );
-                }}
-              >
-                <option value="">回纹与团花</option>
-                {Object.keys(examples).map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-                {collection &&
-                  !Object.hasOwn(examples, collection.origin.name) && (
-                    <option value="custom">{collection.origin.name}</option>
-                  )}
-              </select>
-            </label>
+            <PatternLibrary
+              color={color}
+              selected={current.source}
+              imported={collection?.origin.name}
+              busy={busy}
+              choose={(name) =>
+                void select(() => loadPattern(name), color, name)
+              }
+            />
             <label className="g-load">
               导入纹谱 JSON 和配图
               <input
@@ -560,7 +590,7 @@ function Studio() {
                       }
                     },
                     color,
-                    true,
+                    "custom",
                   );
                 }}
               />
@@ -606,6 +636,27 @@ function Studio() {
               </span>
             </button>
           ))}
+          <div className="g-material">
+            <h2>
+              面料 <small>{materials[material].description}</small>
+            </h2>
+            <div>
+              {materialIds.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={id}
+                  aria-pressed={material === id}
+                  onClick={() => {
+                    edit({ material: id });
+                    setFlat(false);
+                  }}
+                >
+                  {materials[id].name}
+                </button>
+              ))}
+            </div>
+          </div>
           <details className="g-pattern">
             <summary>分区配套与花回</summary>
             <div className="g-mapping">
@@ -772,7 +823,7 @@ function Studio() {
           </details>
           {issues.length > 0 && (
             <p role="alert" className="g-warning">
-              {issues.map((d) => d.rule + " · " + d.message).join("，")}
+              {issues.map((d) => `${d.rule} · ${d.message}`).join("，")}
             </p>
           )}{" "}
           {fitted.length > 0 && (
@@ -842,19 +893,63 @@ function Studio() {
           ) : (
             <canvas
               className={move && zoom > 100 ? "g-model g-pan" : "g-model"}
-              aria-label={`${styles[style].name}模型，拖动可旋转`}
+              aria-label={`${styles[style].name}模型，点选布面换纹，拖动旋转`}
               ref={ref}
-              onDoubleClick={() => camera(initialAngle[style])}
+              onDoubleClick={() => {
+                setPicked(undefined);
+                camera(initialAngle[style]);
+              }}
               onPointerDown={(e) => {
-                drag.current = { x: e.clientX, y: e.clientY };
+                if (!e.isPrimary || e.button !== 0) return;
+                drag.current = {
+                  x: e.clientX,
+                  y: e.clientY,
+                  moved: false,
+                  id: e.pointerId,
+                };
                 e.currentTarget.setPointerCapture(e.pointerId);
               }}
-              onLostPointerCapture={() => {
+              onPointerUp={(e) => {
+                const start = drag.current;
+                if (!start || start.id !== e.pointerId) return;
                 drag.current = null;
+                if (
+                  start.moved ||
+                  Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5 ||
+                  (zoom > 100 && (move || e.shiftKey))
+                )
+                  return;
+                const hit = scene.current?.pick(e.clientX, e.clientY);
+                const slot = hit && regionAt(params, style, hit.x, hit.y);
+                if (!slot) return;
+                setPlay(false);
+                setSwing(false);
+                const rect = e.currentTarget.getBoundingClientRect();
+                const top = e.clientY - rect.top;
+                setPicked({
+                  slot,
+                  left: e.clientX - rect.left,
+                  top,
+                  above: top > rect.height / 2,
+                });
+              }}
+              onLostPointerCapture={(e) => {
+                if (drag.current?.id === e.pointerId) drag.current = null;
               }}
               onPointerMove={(e) => {
                 const old = drag.current;
-                if (!old) return;
+                if (!old || old.id !== e.pointerId) return;
+                if (
+                  !old.moved &&
+                  Math.hypot(e.clientX - old.x, e.clientY - old.y) <= 5
+                )
+                  return;
+                drag.current = {
+                  x: e.clientX,
+                  y: e.clientY,
+                  moved: true,
+                  id: old.id,
+                };
                 const frame = frameRef.current;
                 if (zoom > 100 && frame && (e.shiftKey || move)) {
                   const clamp = (v: number) =>
@@ -867,7 +962,6 @@ function Studio() {
                       pan.y + (2 * (e.clientY - old.y)) / frame.clientHeight,
                     ),
                   });
-                  drag.current = { x: e.clientX, y: e.clientY };
                   return;
                 }
                 setAngle((v) => v + (e.clientX - old.x) * 0.012);
@@ -877,9 +971,58 @@ function Studio() {
                     Math.max(-0.7, v + (e.clientY - old.y) * 0.008),
                   ),
                 );
-                drag.current = { x: e.clientX, y: e.clientY };
               }}
             />
+          )}
+          {!two && picked && (
+            <>
+              <i
+                className="g-pin"
+                aria-hidden="true"
+                style={{ left: picked.left, top: picked.top }}
+              />
+              <div
+                className="g-picker"
+                ref={picker}
+                style={{
+                  left: `clamp(var(--left), ${picked.left - 121}px, 100% - var(--right) - 242px)`,
+                  ...(picked.above
+                    ? { bottom: `calc(100% - ${picked.top}px + 16px)` }
+                    : { top: picked.top + 16 }),
+                }}
+              >
+                <div>
+                  替换{labels[picked.slot]}区纹样
+                  <button
+                    type="button"
+                    aria-label="关闭分区选纹"
+                    onClick={() => setPicked(undefined)}
+                  >
+                    ×
+                  </button>
+                </div>
+                {slots.map((slot) => (
+                  <button
+                    type="button"
+                    key={slot}
+                    aria-pressed={map[picked.slot] === slot}
+                    onClick={() => {
+                      if (slot !== map[picked.slot])
+                        edit({ map: { ...map, [picked.slot]: slot } });
+                      setPicked(undefined);
+                    }}
+                  >
+                    <img
+                      alt=""
+                      width="40"
+                      height="40"
+                      src={`data:image/svg+xml,${encodeURIComponent(activeTiles[slot].svg)}`}
+                    />
+                    {labels[slot]}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
           {!two && (
             <div className="g-camera">

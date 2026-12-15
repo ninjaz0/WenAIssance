@@ -580,3 +580,29 @@ it("长披肩两端下垂，绕肩处贯穿整幅布面", () => {
   for (const t of [0, 1])
     expect(shawlSection(t).every((p, i) => p.y < middle[i].y)).toBe(true);
 });
+
+it("保存并回读面料，忽略外来的未知材质", async () => {
+  const input = snapshot(
+    {
+      params: skirt,
+      style: "shawl",
+      color: 1,
+      repeat: 80,
+      open: 74,
+      material: "brocade",
+    },
+    at,
+    "ds_cloth",
+  );
+  expect(ok(await restore(noEngine, json(input))).sample.material).toBe(
+    "brocade",
+  );
+  expect(
+    ok(
+      await restore(noEngine, {
+        ...input,
+        preview: { ...input.preview, material: "invalid" },
+      }),
+    ).sample.material,
+  ).toBeUndefined();
+});

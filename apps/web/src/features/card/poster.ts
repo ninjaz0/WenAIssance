@@ -1,3 +1,4 @@
+import { materials } from "../../../../../packages/garment/src/materials";
 import { styles } from "../../../../../packages/garment/src/styles";
 import { matching } from "../../../../../packages/garment/src/layout";
 import { palettes } from "../../../../../packages/garment/src/palettes";
@@ -93,7 +94,9 @@ export function describe(sample: Sample) {
     title,
     colors,
     slots,
-    details,
+    details: sample.material
+      ? `${materials[sample.material].name} · ${details}`
+      : details,
     // 设计级来源与原谱、实际使用的纹谱登记的来源合并，页面、绘字和元数据共用。
     sources: mergeSources(
       refs,

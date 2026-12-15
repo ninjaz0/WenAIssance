@@ -27,6 +27,7 @@ export function Steps({ steps }: { steps: Step[] }) {
 
 // issues 是回读时纹谱检查发现的错误，有错误时说明原因并禁用下载。
 export function DesignCard({
+  material,
   params,
   style,
   color,
@@ -50,6 +51,7 @@ export function DesignCard({
     collection?.tiles,
   );
   const sample = {
+    material,
     params,
     style,
     color,
@@ -73,7 +75,7 @@ export function DesignCard({
       try {
         model = preview(target.ownerDocument.createElement("canvas"), cloth);
         if (model) {
-          const scene = model.snapshot(params, open / 100, style);
+          const scene = model.snapshot(params, open / 100, style, material);
           c.clearRect(0, 0, target.width, target.height);
           c.drawImage(scene, 0, 0);
           return;
@@ -90,7 +92,7 @@ export function DesignCard({
       h = scale * cloth.height;
     c.clearRect(0, 0, target.width, target.height);
     c.drawImage(cloth, (target.width - w) / 2, (target.height - h) / 2, w, h);
-  }, [params, style, open, cloth]);
+  }, [params, style, open, cloth, material]);
   return (
     <article className="design-card">
       <div className="dc-hero">
