@@ -1,0 +1,335 @@
+"""解纹：合成已知晶格的图，检查晶格、循环单元、契约和耗时。
+
+合成图的成绩不能当作真实文物图的成绩对外报告（任务书 A 第 7 节）。
+"""
+
+import json
+import time
+
+import cv2
+import numpy as np
+import pytest
+
+from app import routers as real_routers
+from app.core.contracts import contract_errors
+from app.vision.cell import normalize, rotate, stack_cell
+from app.vision.lattice import search
+from tests.synth import pattern, same_lattice
+
+CASES = {
+    "rect": ((280, 0), (0, 200), 0.0),
+    "small": ((60, 0), (0, 60), 0.0),
+    "centered": ((200, 0), (100, 130), 0.0),
+    "hex": ((150, 0), (75, 129.9), 0.0),
+    "rotated": ((240, 0), (0, 180), 7.0),
+}
+
+
+def _png(img) -> bytes:
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+@pytest.fixture(scope="module")
+def images():
+    return {
+        name: pattern(a, b, angle=ang, seed=3) for name, (a, b, ang) in CASES.items()
+    }
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_first_candidate_is_true_lattice(images, name):
+    img, ta, tb = images[name]
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    lats, _ = search(gray, np.ones(gray.shape, np.uint8))
+    assert lats, "没有找到晶格"
+    assert same_lattice(ta, tb, lats[0].a, lats[0].b), (lats[0].a, lats[0].b)
+    assert len(lats) == 3
+
+
+def test_top3_contains_half_or_double(images):
+    img, _, _ = images["rect"]
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    lats, _ = search(gray, np.ones(gray.shape, np.uint8))
+    ratios = sorted(round(lat.area / lats[0].area, 1) for lat in lats[1:])
+    assert all(r in (0.5, 2.0) for r in ratios), ratios
+
+
+def test_kinds(images):
+    expect = {"rect": "rect", "centered": "centered", "hex": "hex", "rotated": "rect"}
+    for name, kind in expect.items():
+        img, _, _ = images[name]
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        lats, _ = search(gray, np.ones(gray.shape, np.uint8))
+        assert normalize(lats[0].a, lats[0].b).kind == kind, name
+
+
+def test_cell_reproduces_pattern(images):
+    """叠出的循环单元平铺后，应当和原图的一块几乎一样（只差相位）。"""
+    img, _, _ = images["rect"]
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    mask = np.ones(gray.shape, np.uint8)
+    lats, _ = search(gray, mask)
+    rc = normalize(lats[0].a, lats[0].b)
+    rimg, rmask = rotate(img, mask, rc.angle_deg)
+    res = stack_cell(rimg, rmask, rc)
+    cell = res["cell"]
+    h, w = cell.shape[:2]
+    tiled = np.tile(cell, (3, 3, 1))
+    patch = img[300 : 300 + h, 300 : 300 + w]
+    score = cv2.matchTemplate(tiled, patch, cv2.TM_CCOEFF_NORMED).max()
+    assert score > 0.95, score
+    assert res["evidence"].max() >= 20
+
+
+def test_damage_does_not_leak_into_cell():
+    """已知结构上加 10% 污渍：循环单元里不应留下污渍颜色的大块。"""
+    img, ta, tb = pattern((220, 0), (0, 160), damage=0.1, seed=3)
+    clean, _, _ = pattern((220, 0), (0, 160), damage=0.0, seed=3)
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    mask = np.ones(gray.shape, np.uint8)
+    lats, _ = search(gray, mask)
+    assert same_lattice(ta, tb, lats[0].a, lats[0].b)
+    rc = normalize(lats[0].a, lats[0].b)
+    res = stack_cell(*rotate(img, mask, rc.angle_deg), rc)
+    tiled = np.tile(res["cell"], (3, 3, 1))
+    h, w = res["cell"].shape[:2]
+    score = cv2.matchTemplate(
+        tiled, clean[300 : 300 + h, 300 : 300 + w], cv2.TM_CCOEFF_NORMED
+    ).max()
+    assert score > 0.9, score
+
+
+# ---------- 接口 ----------
+
+
+@pytest.fixture
+def api(make_client):
+    return make_client(routers=real_routers)
+
+
+def test_api_analyze_contract_and_time(api, images):
+    img, ta, tb = images["rect"]
+    t = time.perf_counter()
+    resp = api.post("/api/analyze", files={"file": ("x.png", _png(img), "image/png")})
+    elapsed = time.perf_counter() - t
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert contract_errors("analysis", body) == []
+    assert elapsed < 8, f"单张 {elapsed:.1f} 秒，超过 8 秒"
+    assert body["composition"] == "wallpaper"
+    lat = body["lattices"][0]
+    assert same_lattice(ta, tb, lat["a"], lat["b"])
+    assert api.get(body["cell"]["image"]).status_code == 200
+    assert api.get(body["cell"]["evidence"]).status_code == 200
+    motif = body["wenpu_draft"]["motifs"]["cell"]
+    assert motif["href"] == body["cell"]["image"]
+    assert motif["px"] == [body["cell"]["width"], body["cell"]["height"]]
+    assert 1 <= len(body["palette"]) <= 8
+
+
+def test_api_roi_and_source(api, images):
+    img, _, _ = images["rect"]
+    roi = {"type": "quad", "points": [[100, 80], [1300, 90], [1290, 880], [110, 870]]}
+    source = {
+        "id": "met:69767",
+        "title": "Textile fragment with dragon medallions",
+        "license": "CC0",
+    }
+    resp = api.post(
+        "/api/analyze",
+        files={"file": ("x.png", _png(img), "image/png")},
+        data={"roi": json.dumps(roi), "source": json.dumps(source), "px_per_mm": "3.5"},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["roi"]["type"] == "quad"
+    assert body["source"]["id"] == "met:69767"
+    assert body["wenpu_draft"]["sources"][0]["id"] == "met:69767"
+    assert body["px_per_mm"] == 3.5
+    assert body["image"]["width"] <= 1400
+
+
+def test_api_choose(api, images):
+    img, _, _ = images["rect"]
+    first = api.post(
+        "/api/analyze", files={"file": ("x.png", _png(img), "image/png")}
+    ).json()
+    resp = api.post(f"/api/analyze/{first['id']}/choose", json={"index": 1})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["chosen"] == 1
+    assert body["cell"]["image"] != first["cell"]["image"]
+    assert contract_errors("analysis", body) == []
+    bad = api.post(f"/api/analyze/{first['id']}/choose", json={"index": 5})
+    assert bad.status_code == 422
+    missing = api.post("/api/analyze/an_nothere/choose", json={"index": 0})
+    assert missing.status_code == 404
+
+
+def test_api_no_structure(api):
+    rng = np.random.default_rng(0)
+    noise = cv2.GaussianBlur(
+        rng.integers(0, 255, (600, 800, 3), dtype=np.uint8), (0, 0), 6
+    )
+    resp = api.post("/api/analyze", files={"file": ("n.png", _png(noise), "image/png")})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert contract_errors("analysis", body) == []
+    if body["composition"] == "unknown":
+        assert (
+            body["lattices"] == [] and body["cell"] is None and body["chosen"] is None
+        )
+
+
+def test_api_bad_inputs(api):
+    r = api.post(
+        "/api/analyze", files={"file": ("x.png", b"not an image", "image/png")}
+    )
+    assert r.status_code == 422 and r.json()["error"]["code"] == "bad_image"
+    img = np.zeros((300, 300, 3), np.uint8)
+    r = api.post(
+        "/api/analyze",
+        files={"file": ("x.png", _png(img), "image/png")},
+        data={"roi": "{oops"},
+    )
+    assert r.status_code == 422
+    r = api.post(
+        "/api/analyze",
+        files={"file": ("x.png", _png(img), "image/png")},
+        data={"source": json.dumps({"title": "缺编号"})},
+    )
+    assert r.status_code == 422 and r.json()["error"]["code"] == "contract_invalid"
+
+
+def _rect(last):
+    return json.dumps(
+        {"type": "rect", "points": [[20, 25], [350, 25], [350, 480], [20, last]]}
+    )
+
+
+BAD_FORMS = {
+    # Windows 联测里实际回 500 的两例
+    "empty-string coord": {"roi": _rect("")},
+    # 同一类：坐标类型不对或不是有限数
+    "numeric string": {"roi": _rect("480")},
+    "bool coord": {"roi": _rect(True)},
+    "null coord": {"roi": _rect(None)},
+    "NaN literal": {"roi": _rect(480).replace("480]]", "NaN]]")},
+    "Infinity literal": {"roi": _rect(480).replace("480]]", "Infinity]]")},
+    "huge int": {"roi": _rect(10**400)},
+    "ragged points": {
+        "roi": json.dumps({"type": "rect", "points": [[0, 0], [9], [9, 9], [0, 9]]})
+    },
+    "points not list": {"roi": json.dumps({"type": "rect", "points": "abc"})},
+    "roi is list": {"roi": "[1, 2]"},
+    "roi is number": {"roi": "5"},
+    "roi is empty object": {"roi": "{}"},
+    "px_per_mm nan": {"px_per_mm": "nan"},
+    "px_per_mm inf": {"px_per_mm": "inf"},
+    "source NaN": {
+        "source": '{"id": "met:1", "title": "x", "license": "CC0", "w": NaN}'
+    },
+}
+
+
+@pytest.mark.parametrize("name", BAD_FORMS)
+def test_api_bad_form_is_422_not_500(api, name):
+    img = pattern((120, 0), (0, 100), seed=3)[0][:500, :500]
+    r = api.post(
+        "/api/analyze",
+        files={"file": ("x.png", _png(img), "image/png")},
+        data=BAD_FORMS[name],
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["error"]["code"] in ("bad_image", "invalid_input")
+
+
+def test_api_empty_file_is_422(api):
+    r = api.post("/api/analyze", files={"file": ("x.png", b"", "image/png")})
+    assert r.status_code == 422, r.text
+    assert r.json()["error"]["code"] == "bad_image"
+    assert api.get("/api/health").status_code == 200
+
+
+def test_api_roi_null_means_whole_image(api):
+    img = pattern((120, 0), (0, 100), seed=3)[0][:500, :500]
+    r = api.post(
+        "/api/analyze",
+        files={"file": ("x.png", _png(img), "image/png")},
+        data={"roi": "null"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["roi"]["points"][2] == [500.0, 500.0]
+
+
+# ---------- 切不出花回的候选（真实图 met:67953 框选后回 500 的回归） ----------
+
+
+def test_fits_and_rotated_shape():
+    from app.vision.cell import fits, rotated_shape
+
+    assert rotated_shape((200, 300), 0.1) == (200, 300)
+    h, w = rotated_shape((200, 300), 90)
+    assert (h, w) == (300, 200)
+    ok = normalize(np.array([100.0, 0]), np.array([0.0, 80]))
+    assert fits((200, 300), ok)
+    too_wide = normalize(np.array([400.0, 0]), np.array([0.0, 80]))
+    assert not fits((200, 300), too_wide)
+    too_thin = normalize(np.array([5.0, 0]), np.array([0.0, 80]))
+    assert not fits((200, 300), too_thin)
+
+
+def _fake_search(lats):
+    from app.vision.lattice import Lattice
+
+    def search(gray, mask):
+        return [
+            Lattice(np.array(a, float), np.array(b, float), s) for a, b, s in lats
+        ], {}
+
+    return search
+
+
+def test_api_drops_unusable_candidates(api, images, monkeypatch):
+    from app.vision import analyze as engine
+
+    img, _, _ = images["rect"]
+    h, w = img.shape[:2]
+    monkeypatch.setattr(
+        engine,
+        "search",
+        _fake_search([((w * 3, 0), (0, 200), 0.6), ((280, 0), (0, 200), 0.5)]),
+    )
+    resp = api.post("/api/analyze", files={"file": ("x.png", _png(img), "image/png")})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert len(body["lattices"]) == 1
+    assert contract_errors("analysis", body) == []
+
+
+def test_api_all_candidates_unusable_means_no_lattice(api, images, monkeypatch):
+    from app.vision import analyze as engine
+
+    img, _, _ = images["rect"]
+    w = img.shape[1]
+    monkeypatch.setattr(engine, "search", _fake_search([((w * 3, 0), (0, 200), 0.6)]))
+    resp = api.post("/api/analyze", files={"file": ("x.png", _png(img), "image/png")})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["lattices"] == [] and body["cell"] is None
+    assert contract_errors("analysis", body) == []
+
+
+def test_api_choose_unusable_is_422(api, images, make_client):
+    img, _, _ = images["rect"]
+    first = api.post(
+        "/api/analyze", files={"file": ("x.png", _png(img), "image/png")}
+    ).json()
+    settings = api.app.state.settings
+    path = settings.var_dir / "analyses" / f"{first['id']}.json"
+    record = json.loads(path.read_text("utf-8"))
+    record["lattices"][1]["a"] = [img.shape[1] * 3.0, 0.0]
+    path.write_text(json.dumps(record), "utf-8")
+    resp = api.post(f"/api/analyze/{first['id']}/choose", json={"index": 1})
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "bad_lattice"
