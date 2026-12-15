@@ -138,6 +138,31 @@ it("花回与等分同比变化时保留实际单元，带心变化则不保留"
   expect(lineage(stagger, explicit).changed).toEqual([]);
 });
 
+it("25.4 毫米改为 76.2 毫米三等分时，宽高的舍入误差不影响单元继承", () => {
+  const origin = applyOps(start, [{ op: "set_repeat", w: 25.4, h: 25.4 }], {
+    actor: "human",
+  });
+  const next = applyOps(
+    origin,
+    [
+      { op: "set_repeat", w: 76.2, h: 76.2 },
+      { op: "set_div", layer: "main", div: [3, 3] },
+    ],
+    { actor: "human" },
+  );
+  for (const w of [origin, next])
+    expect(check(w).filter((d) => d.level === "error")).toEqual([]);
+  expect(lineage(origin, next).inherited).toContainEqual({
+    category: "cell",
+    ids: ["main"],
+    text: "25.4 × 25.4 毫米单元",
+  });
+  const taller = applyOps(next, [{ op: "set_repeat", w: 76.2, h: 76.20001 }]);
+  expect(
+    lineage(origin, taller).inherited.map((g) => g.category),
+  ).not.toContain("cell");
+});
+
 it("只写入缺省值或把颜色改回原值不计改动，仍保留操作历史", () => {
   const next = applyOps(
     start,
@@ -309,7 +334,18 @@ it("只读当前纹谱的完整日志，跨未登记操作、混合批次或无�
   ]);
 });
 
-it("无原谱时不臆测继承与改动，区分从零创作和父谱未存", () => {
+it("无原谱时保留解纹草稿的馆藏署名，不推断创作方式", () => {
+  const { sources, summaryText, inherited, changed } = lineage(null, draft);
+  expect(sources).toEqual(analysis.wenpu_draft.sources);
+  expect(sources[0].id).toBe("met:69767");
+  expect(summaryText).toContain("未提供原谱，无法比较继承与改动");
+  expect(summaryText).not.toContain("从零创作");
+  expect(summaryText).toContain(sources[0].id);
+  expect(inherited).toEqual([]);
+  expect(changed).toEqual([]);
+});
+
+it("不论是否登记父谱编号，未提供原谱时只说明无法比较并保留步骤", () => {
   const next = applyOps(start, [color], {
     actor: "ai",
     model: "example-model",
@@ -319,10 +355,10 @@ it("无原谱时不臆测继承与改动，区分从零创作和父谱未存", (
     changed: [],
     sources: [],
     steps: [{ actor: "ai", model: "example-model" }],
-    summaryText: expect.stringContaining("从零创作"),
+    summaryText: expect.stringContaining("未提供原谱，无法比较继承与改动"),
   });
   const restored = lineage(null, parse(derived));
-  expect(restored.summaryText).toContain("缺少原谱");
+  expect(restored.summaryText).toContain("未提供原谱，无法比较继承与改动");
   expect(restored.sources).toEqual(derived.sources);
   expect(restored.steps.map((s) => s.actor)).toEqual(["ai", "human"]);
 });

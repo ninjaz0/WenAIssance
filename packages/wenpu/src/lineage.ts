@@ -41,6 +41,9 @@ function cell(layer: PatternLayer, repeat: Wenpu["repeat"]) {
   const [nx, ny] = layer.div ?? [1, 1];
   return { w: repeat.w / nx, h: repeat.h / ny, centered: centered(layer) };
 }
+function sameLength(a: number, b: number) {
+  return Math.abs(a - b) <= 1e-12 * Math.max(a, b);
+}
 function size({ w, h }: Wenpu["repeat"]) {
   return `${Number(w.toPrecision(6))} × ${Number(h.toPrecision(6))} 毫米`;
 }
@@ -68,7 +71,11 @@ function inheritedGenes(origin: Wenpu, current: Wenpu, changes: Change[]) {
     }
     const a = cell(old, origin.repeat),
       b = cell(layer, current.repeat);
-    if (a.w === b.w && a.h === b.h && a.centered === b.centered) {
+    if (
+      sameLength(a.w, b.w) &&
+      sameLength(a.h, b.h) &&
+      a.centered === b.centered
+    ) {
       cellIds.push(layer.id);
       cells.add(`${size(b)}${b.centered ? "带心" : ""}单元`);
     }
@@ -270,11 +277,12 @@ function summary(
       edits.push(`另有 ${changed.length - edits.length} 类改动`);
     sentences.push(edits.join("，") || "纹谱内容未改动");
   } else {
-    sentences.push(
-      current.provenance.parent
-        ? "缺少原谱，无法比较继承与改动"
-        : "从零创作，无原谱可对照",
-    );
+    sentences.push("未提供原谱，无法比较继承与改动");
+    const ids = [...new Set(current.sources.map((s) => s.id))];
+    if (ids.length)
+      sentences.push(
+        `已登记来源 ${ids.slice(0, 3).join("、")}${ids.length > 3 ? ` 等 ${ids.length} 项` : ""}`,
+      );
     sentences.push(
       `当前纹谱有 ${current.layers.length} 个图层、${Object.keys(current.motifs).length} 个母题和 ${current.palette.length} 个色卡项`,
     );
