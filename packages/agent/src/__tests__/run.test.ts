@@ -1,0 +1,253 @@
+import {
+  schemas,
+  validateWenpu,
+  type KbEntry,
+  type Op,
+} from "@wenaissance/contracts";
+import { parse, toText } from "@wenaissance/wenpu";
+import { expect, it, vi } from "vitest";
+import derived from "../../../../contracts/fixtures/wenpu/derived.json" with {
+  type: "json",
+};
+import generators from "../../../../contracts/fixtures/wenpu/generators.json" with {
+  type: "json",
+};
+import raster from "../../../../contracts/fixtures/wenpu/minimal-raster.json" with {
+  type: "json",
+};
+import { runAgent, type ChatRequest, type ChatResponse } from "../index.ts";
+
+const wenpu = parse(generators);
+const instruction = "把墨色改为 #364A50";
+const color: Op = { op: "set_color", color: "ink", hex: "#364A50" };
+
+function scripted(...outputs: (string | Op[])[]) {
+  return vi.fn(async (_request: ChatRequest): Promise<ChatResponse> => {
+    const next = outputs.shift();
+    if (next === undefined) throw new Error("额外的模型调用");
+    const content =
+      typeof next === "string" ? next : JSON.stringify({ ops: next });
+    return { choices: [{ message: { content } }] };
+  });
+}
+
+it("首轮通过，保留历史和模型用量，并用真实模型名登记本批每条操作", async () => {
+  const original = parse(derived);
+  const before = structuredClone(original);
+  const ops = [
+    color,
+    { op: "set_gen_param", motif: "flower", params: { n: 12 } },
+  ];
+  const raw = JSON.stringify({ ops, note: "换色并增加花瓣" });
+  const llm = scripted().mockResolvedValueOnce({
+    model: "demo-1",
+    choices: [{ message: { role: "assistant", content: raw } }],
+    usage: { total_tokens: 120 },
+  });
+  const result = await runAgent({
+    wenpu: original,
+    instruction: "换色并改成十二瓣",
+    llm,
+  });
+  expect(result).toMatchObject({
+    rounds: 1,
+    passedFirstTry: true,
+    ops,
+    log: { status: "passed" },
+  });
+  expect(result.wenpu.palette[1].hex).toBe("#364A50");
+  expect(result.wenpu.motifs.flower.params).toMatchObject({ n: 12 });
+  expect(validateWenpu(result.wenpu)).toBe(true);
+  expect(result.wenpu.provenance.ops).toEqual([
+    ...before.provenance.ops,
+    ...ops,
+  ]);
+  expect(result.wenpu.provenance.ai).toEqual([
+    ...before.provenance.ai,
+    {
+      ops: [18, 20],
+      note: "换色并增加花瓣",
+      model: "demo-1",
+      at: expect.stringMatching(/Z$/),
+    },
+  ]);
+  expect(original).toEqual(before);
+  expect(result.log.rounds).toHaveLength(1);
+  expect(result.log.rounds[0]).toMatchObject({
+    request: { model: "text", wenpuId: original.id },
+    raw,
+    ops,
+    model: "demo-1",
+    diagnostics: result.diagnostics,
+    usage: { total_tokens: 120 },
+  });
+  expect(result.log.rounds[0].elapsedMs).toBeGreaterThanOrEqual(0);
+});
+
+it("S001 原样回传，第二轮从原谱重放，删除只生效一次，缺省模型取 text", async () => {
+  const group: Op = { op: "set_group", layer: "main", group: "p4m" };
+  const remove: Op = { op: "remove_item", layer: "main", index: 1 };
+  const invalid: Op[] = [
+    remove,
+    group,
+    { op: "set_centered", layer: "main", centered: true },
+  ];
+  const llm = scripted(invalid, [remove, group]);
+  const result = await runAgent({
+    wenpu,
+    instruction: "去掉回纹，换成 p4m",
+    llm,
+  });
+  const [failure, success] = result.log.rounds;
+  const error = failure.diagnostics.find((d) => d.rule === "S001");
+  expect(error).toMatchObject({ level: "error", suggest: false });
+  const messages = llm.mock.calls[1][0].messages;
+  expect(messages).toContainEqual({ role: "assistant", content: failure.raw });
+  expect(messages.find((m) => m.name === "checker")?.content).toContain(
+    JSON.stringify(error),
+  );
+  expect(success.request.rules).toContain("S001");
+  expect(result).toMatchObject({
+    rounds: 2,
+    passedFirstTry: false,
+    ops: [remove, group],
+  });
+  expect(result.wenpu.layers[0].items).toHaveLength(1);
+  expect(result.wenpu.provenance.ai).toMatchObject([
+    { model: "text", ops: [0, 2] },
+  ]);
+  expect(result.wenpu.provenance.ops).toEqual([remove, group]);
+  expect(wenpu.provenance.ops).toEqual([]);
+});
+
+it.each([
+  ["{ops:", "JSON"],
+  ['{"ops":[{"op":"set_color","color":"ink","hex":"#123"}]}', "/ops/0/hex"],
+  ['{"ops":[{"op":"set_group","group":"p4m"}]}', "layer"],
+  ['{"ops":[{"op":"change_all"}]}', "/ops/0"],
+  ['{"ops":[],"wenpu":{}}', "契约"],
+  ['{"ops":[],"note":1}', "/note"],
+  ['{"ops":{}}', "/ops"],
+])("解析错误带回模型，拒绝 %s", async (raw, reason) => {
+  const llm = scripted(raw, [color]);
+  const result = await runAgent({ wenpu, instruction, llm });
+  expect(result).toMatchObject({
+    ops: [color],
+    rounds: 2,
+    passedFirstTry: false,
+  });
+  expect(result.log.rounds[0]).toMatchObject({
+    raw,
+    ops: [],
+    error: expect.stringContaining(reason),
+  });
+  expect(llm.mock.calls[1][0].messages.at(-1)?.content).toContain(reason);
+});
+
+it("applyOps 报错后回传操作位置和原因，丢弃同批先前的改动", async () => {
+  const invalid: Op[] = [
+    { op: "set_repeat", w: 160, h: 160 },
+    { op: "remove_item", layer: "main", index: 9 },
+  ];
+  const llm = scripted(invalid, [color]);
+  const result = await runAgent({ wenpu, instruction, llm });
+  expect(result.wenpu.repeat).toEqual(wenpu.repeat);
+  expect(result.log.rounds[0].ops).toEqual(invalid);
+  expect(llm.mock.calls[1][0].messages.at(-1)?.content).toMatch(
+    /ops\[1\].*remove_item.*越界/,
+  );
+  expect(result.ops).toEqual([color]);
+});
+
+it("连续四轮违反 C002 时回滚，候选诊断和建议值只留在结果与日志中", async () => {
+  const invalid: Op[] = [
+    { op: "set_craft", craft: { process: "rotary", screen_mm: 640 } },
+    { op: "set_repeat", w: 80, h: 79 },
+  ];
+  const llm = scripted(invalid, invalid, invalid, invalid);
+  const result = await runAgent({
+    wenpu,
+    instruction: "圆网周长 640，花回高度 79",
+    llm,
+  });
+  expect(llm).toHaveBeenCalledTimes(4);
+  expect(result.wenpu).toBe(wenpu);
+  expect(result).toMatchObject({
+    rounds: 4,
+    ops: [],
+    passedFirstTry: false,
+    log: { status: "rolled_back", reason: expect.stringMatching(/回滚.*C002/) },
+  });
+  expect(result.log.rounds).toHaveLength(4);
+  for (const round of result.log.rounds) {
+    expect(round.diagnostics).toContainEqual(
+      expect.objectContaining({ rule: "C002", suggest: 80 }),
+    );
+    expect(round.ops).toEqual(invalid);
+  }
+  expect(result.diagnostics).toEqual(result.log.rounds[3].diagnostics);
+});
+
+it("提示词带契约操作清单、原谱摘要、当前诊断和已核验条目，警告不阻塞", async () => {
+  const entry: KbEntry = {
+    version: "0.1",
+    id: "test",
+    name: "测试已核验",
+    aliases: [],
+    category: "测试",
+    definition: "已核验定义",
+    meaning: "",
+    combos: [],
+    periods: [],
+    carriers: [],
+    structures: [],
+    usage_hint: null,
+    citations: ["测试引文"],
+    examples: [],
+    verified: { status: "verified", by: "test", date: "2026-12-15" },
+  };
+  const draft: KbEntry = {
+    ...entry,
+    id: "hidden",
+    name: "草稿名称",
+    verified: { by: null, date: null, status: "draft" },
+  };
+  const original = parse(raster);
+  const llm = scripted([color]);
+  const result = await runAgent({
+    wenpu: original,
+    instruction,
+    kb: [draft, entry],
+    llm,
+  });
+  const request = llm.mock.calls[0][0];
+  const system = request.messages[0];
+  expect(system.role).toBe("system");
+  for (const { properties } of schemas.wenpu.$defs.op.oneOf) {
+    expect(system.content).toContain(`${properties.op.const}(`);
+  }
+  expect(system.content).toContain(toText(original));
+  expect(system.content).toContain("已核验定义");
+  expect(JSON.stringify(request)).not.toContain("草稿名称");
+  expect(request.messages.find((m) => m.name === "checker")?.content).toContain(
+    "C004",
+  );
+  expect(result.log.rounds[0].request.kbIds).toEqual(["test"]);
+  expect(result.passedFirstTry).toBe(true);
+  expect(result.diagnostics.some((d) => d.rule === "C004")).toBe(true);
+});
+
+it("遵守自定义轮数，解析失败也回滚，不伪造规则号", async () => {
+  const llm = scripted("bad");
+  const result = await runAgent({ wenpu, instruction, llm, maxRounds: 1 });
+  expect(result.log).toMatchObject({
+    status: "rolled_back",
+    reason: expect.stringContaining("JSON"),
+  });
+  expect(result.wenpu).toBe(wenpu);
+  expect(result.rounds).toBe(1);
+  await expect(
+    runAgent({ wenpu, instruction, llm, maxRounds: 0 }),
+  ).rejects.toThrow("正整数");
+  expect(llm).toHaveBeenCalledTimes(1);
+});
