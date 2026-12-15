@@ -127,7 +127,9 @@ class LlmClient:
             return round((time.perf_counter() - started) * 1000)
 
         try:
-            with httpx.Client(transport=self.transport, timeout=60) as client:
+            with httpx.Client(
+                transport=self.transport, timeout=self.settings.llm_timeout
+            ) as client:
                 resp = client.post(url, json={**body, "model": model}, headers=headers)
         except httpx.ConnectError as exc:
             self._log(alias, model, elapsed(), None, None, "connect")

@@ -7,6 +7,7 @@ import pytest
 
 from app import routers as real_routers
 from app.core.llm import LlmClient
+from app.core.settings import load_settings
 
 CONFIGURED = dict(
     llm_base_url="https://llm.example/v1",
@@ -43,6 +44,30 @@ def llm_client(make_client):
         return client, seen
 
     return _make
+
+
+def test_default_timeout(tmp_path, monkeypatch):
+    monkeypatch.delenv("LLM_TIMEOUT", raising=False)
+    env = tmp_path / ".env"
+    assert load_settings(env).llm_timeout == 60
+    env.write_text("LLM_TIMEOUT=  # 模型接口超时秒数，缺省 60\n", "utf-8")
+    assert load_settings(env).llm_timeout == 60
+
+
+def test_configured_timeout(tmp_path, monkeypatch, llm_client):
+    monkeypatch.setenv("LLM_TIMEOUT", "180.5")
+    settings = load_settings(tmp_path / ".env")
+    assert settings.llm_timeout == 180.5
+    client, seen = llm_client(llm_timeout=settings.llm_timeout)
+    client.post("/api/llm/chat", json=REQUEST)
+    assert seen[0].extensions["timeout"]["read"] == 180.5
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "abc", "nan", "inf"])
+def test_invalid_timeout(value, tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_TIMEOUT", value)
+    with pytest.raises(ValueError, match="LLM_TIMEOUT 必须是有限正数"):
+        load_settings(tmp_path / ".env")
 
 
 def test_chat_proxies_and_logs(llm_client):
