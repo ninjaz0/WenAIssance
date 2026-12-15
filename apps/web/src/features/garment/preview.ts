@@ -150,6 +150,7 @@ export function preview(
   gl.generateMipmap(gl.TEXTURE_2D);
   let mesh: Float32Array = new Float32Array();
   return {
+    canvas,
     pick(clientX: number, clientY: number) {
       const box = canvas.getBoundingClientRect();
       const uv = pickUV(

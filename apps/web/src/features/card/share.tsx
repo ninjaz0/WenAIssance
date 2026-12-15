@@ -1,26 +1,46 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   snapshot,
   type Sample,
 } from "../../../../../packages/garment/src/sample";
 
-// 服务端会重新分配设计编号。这里的随机串只用于方案编号，
-// 用 getRandomValues 以便在局域网 HTTP 地址上也能运行。
-function randomId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(18));
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_");
-}
+import { publishedId, randomId } from "./records";
 
-export function Share({ sample }: { sample: Sample }) {
+export function Share({
+  sample,
+  localId,
+  disabled,
+  onSaving,
+  onSaved,
+}: {
+  sample: Sample;
+  localId?: string;
+  disabled: boolean;
+  onSaving: (value: boolean) => void;
+  onSaved: (id: string) => Promise<void>;
+}) {
   const [saving, setSaving] = useState(false);
   const [link, setLink] = useState("");
   const [message, setMessage] = useState("");
   const [qrError, setQrError] = useState(false);
   const [requiresCode, setRequiresCode] = useState(false);
+  useEffect(() => {
+    if (!localId || link) return;
+    let active = true;
+    void publishedId(localId)
+      .then((id) => {
+        if (id && active) setLink(new URL(`/s/${id}`, location.origin).href);
+      })
+      .catch(() => {
+        /* 无法读取本机记录时仍可重新分享。 */
+      });
+    return () => {
+      active = false;
+    };
+  }, [localId, link]);
   async function save(code: string) {
     setSaving(true);
+    onSaving(true);
     setMessage("");
     try {
       const response = await fetch("/api/designs", {
@@ -49,11 +69,13 @@ export function Share({ sample }: { sample: Sample }) {
         !/^ds_[A-Za-z0-9_-]+$/.test(result.id)
       )
         throw Error();
+      await onSaved(result.id);
       setLink(new URL(`/s/${result.id}`, location.origin).href);
     } catch {
       setMessage("保存失败，请确认设计服务已启动后重试。");
     } finally {
       setSaving(false);
+      onSaving(false);
     }
   }
   return (
@@ -111,7 +133,7 @@ export function Share({ sample }: { sample: Sample }) {
           <span>
             {sample.collection
               ? "获得链接的人将能读取整份原始纹谱、引用的 PNG 及其元数据、来源和操作记录。请确认有权分享且不含隐私信息。"
-              : "保存后，获得链接的人可以查看此试样。"}
+              : "分享后，持链接者可查看此版本。后续编辑不会改变分享内容。"}
             {["localhost", "127.0.0.1"].includes(location.hostname)
               ? " 当前链接仅限本机。"
               : ""}
@@ -126,7 +148,7 @@ export function Share({ sample }: { sample: Sample }) {
               required
             />
           )}
-          <button type="submit" disabled={saving}>
+          <button type="submit" disabled={disabled}>
             {saving ? "正在保存…" : "保存并生成只读链接"}
           </button>
         </form>

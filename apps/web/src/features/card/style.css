@@ -16,7 +16,7 @@
 .g-head button+button{margin-left:0;background:var(--ink);color:var(--surface)}
 .g-head button+button:hover{color:var(--paper)}
 @media(max-width:650px){.g-head{flex-wrap:wrap}.g-head span{order:4;width:100%}}
-.dc-share{font-size:13px;padding:16px 20px;overflow-wrap:anywhere}
+.dc-share{font-size:13px;padding:14px 18px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:18px;overflow-wrap:anywhere}
 .dc-share form{padding:0;gap:12px;align-items:center;flex-wrap:wrap}
 .dc-share button,.dc-share button:hover{border-radius:4px;background:var(--ink);color:var(--paper);padding:8px 14px;margin-left:12px}
 .dc-share input{border:1px solid var(--line);padding:6px}
@@ -30,3 +30,84 @@
 .dc-card-actions button{cursor:pointer}
 .dc-card-actions button:disabled{opacity:.5;cursor:wait}
 .dc-issues{color:var(--vermilion);font-weight:600}
+
+/* 外壳会为所有路由生成导航项，分享地址仅从作品内进入。 */
+nav[aria-label="主导航"] a[href="/s/demo"],body:has(.dc-exhibit) #root>header{display:none}
+.dc-workspace,.dc-creator,.dc-exhibit{overflow-wrap:anywhere}
+.dc-workspace button,.dc-creator button,.dc-exhibit button,.design-card summary{cursor:pointer}
+.dc-workspace a:hover,.dc-creator a:hover,.dc-row button:hover,.dc-look button:hover{color:var(--vermilion)}
+.dc-workspace .dc-primary,.dc-creator .dc-primary{display:inline-block;padding:10px 17px;border-radius:6px;background:var(--ink);color:var(--surface);font-size:14px;white-space:nowrap}
+.dc-primary:hover,.dc-workspace a.dc-primary:hover,.dc-share button:hover{color:var(--surface);background:var(--vermilion)}
+.dc-heading,.dc-library-head,.dc-editor,.dc-example,.dc-row,.dc-share form{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.dc-heading{margin-bottom:24px}
+.dc-heading h1{font:600 36px var(--serif);letter-spacing:.08em}
+.dc-heading a,.dc-editor a,.dc-example a,.dc-saved a{color:var(--vermilion);font-size:14px}
+.dc-library-head{padding:20px 0;border-block:1px solid var(--line)}
+.dc-library-head h2,.dc-example h2{font:600 21px var(--serif)}
+.dc-library-head small{margin-left:16px;font:14px var(--sans)}
+.dc-library-head p,.dc-grid article>p,.dc-subtitle,.dc-cite{opacity:.78;font-size:13px;margin-top:6px}
+.dc-empty{margin:24px 0 36px;line-height:1.8}
+.dc-example{margin-bottom:14px}
+.dc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,316px),1fr));gap:24px;margin-top:26px}
+.dc-grid article{padding:14px 16px;border:1px solid var(--line);background:var(--surface);border-radius:var(--radius)}
+.dc-cover div{height:250px;background:var(--paper);position:relative;border-radius:5px}
+.dc-cover img{margin:auto;height:100%;width:auto}
+.dc-cover small{position:absolute;top:10px;left:12px;font-size:11px;color:var(--vermilion)}
+.dc-cover h3{font:600 22px var(--serif);margin-top:18px}
+.dc-row{justify-content:start;gap:12px;font-size:13px;margin-top:18px;border-top:1px solid var(--line);padding:12px 0 0}
+.dc-row button:last-child{margin-left:auto;color:var(--vermilion)}
+.dc-editor{align-items:end;justify-content:start;font-size:14px;margin-bottom:20px}
+.g-dialog .dc-editor{padding:16px 20px 0;border-top:1px solid var(--line)}
+.dc-editor label{flex:1 1 140px}
+.dc-editor label:nth-child(2){flex:2 1 200px}
+.dc-editor textarea{resize:vertical;min-height:41px;max-height:160px}
+.dc-editor input,.dc-editor textarea{display:block;margin-top:6px;width:100%;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:9px 12px}
+.dc-editor a,.dc-editor>button:last-child:not(.dc-primary){padding-block:10px}
+.dc-saved,.dc-creator>p[role=alert]{margin:0 20px 15px;font-size:14px}
+.dc-note{margin:10px 0 18px;line-height:1.9}
+.dc-creator button:disabled,.dc-look button:disabled{opacity:.55;cursor:default}
+.dc-share form span{flex:1 1 260px}
+.dc-share button,.dc-share button:hover{margin-left:0;white-space:nowrap}
+.dc-qr a{display:inline-block;margin-right:16px}
+.dc-text{min-width:0}
+.dc-colors{flex-wrap:wrap;row-gap:12px}
+.dc-colors span{min-width:46px}
+.dc-exhibit{margin:-48px calc(50% - 50vw);width:100vw}
+.dc-exhibit>p,.dc-exhibit>.dc-text{padding:12vw}
+.dc-exhibit .design-card{grid-template-columns:58% 42%;border:0;border-radius:0;min-height:100dvh;overflow:visible}
+.dc-exhibit .dc-hero{position:sticky;top:0;height:100dvh;overflow:hidden;background:radial-gradient(ellipse at 42% 33%,var(--surface),var(--paper) 60%,color-mix(in srgb,var(--paper) 60%,var(--line)))}
+.dc-exhibit canvas{width:min(100%,calc((100dvh - 80px)*.84));max-height:none;height:auto;aspect-ratio:21/25;align-self:center;margin-bottom:58px;user-select:none}
+.dc-exhibit .dc-text{align-self:center;padding:clamp(28px,5vw,94px);line-height:1.95}
+.dc-exhibit .dc-text h2{font-size:clamp(30px,3.3vw,58px);line-height:1.4;margin:16px 0}
+.dc-exhibit .dc-text h3{margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
+.dc-exhibit .dc-colors{margin-top:22px}
+.dc-exhibit .dc-text details{margin-top:12px;font-size:13px}
+.dc-exhibit .dc-text summary{color:var(--vermilion)}
+.dc-exhibit .dc-note{font:18px/1.85 var(--serif)}
+.dc-look{position:absolute;bottom:22px;display:flex;gap:4px;align-items:center;padding:5px 10px;border:1px solid var(--line);border-radius:40px;background:var(--surface);font-size:13px}
+.dc-look span{font-size:12px;border-right:1px solid var(--line);padding:0 12px 0 5px}
+.dc-look button{padding:4px 8px;min-width:34px}
+@media(max-width:820px){
+ .dc-exhibit .design-card{grid-template-columns:100%}
+ .dc-exhibit .dc-hero{position:relative;height:clamp(370px,60dvh,650px)}
+ .dc-exhibit canvas{width:min(100%,calc((clamp(370px,60dvh,650px) - 66px)*.84))}
+ .dc-look{bottom:12px}
+ .dc-exhibit .dc-text{padding:26px 24px}
+ .dc-exhibit .dc-text h2{margin:8px 0}
+ .dc-editor label,.dc-editor label:nth-child(2){flex-basis:100%}
+ .dc-editor textarea{min-height:68px}
+ .dc-look{gap:0;padding-inline:6px}
+ .dc-look span{padding:0 6px}
+ .dc-look button{padding-inline:6px}
+ .dc-grid{gap:12px}
+}
+
+.g-dialog>.dc-creator .dc-share{margin:0 20px 16px;background:var(--paper)}
+.g-dialog>form{position:sticky;top:0;z-index:1;background:var(--surface);border-bottom:1px solid var(--line)}
+.g-dialog .dc-editor{border-top:0}
+.g-dialog .dc-share form{padding:0}
+.dc-qr{gap:14px}
+.dc-editor textarea{line-height:21px}
+.dc-creator .dc-editor input:focus,.dc-creator .dc-editor textarea:focus{outline:2px solid var(--ink);outline-offset:1px}
+.dc-note{white-space:pre-line}
+.dc-saved a,.dc-example a{white-space:nowrap}

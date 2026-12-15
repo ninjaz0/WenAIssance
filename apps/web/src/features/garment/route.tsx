@@ -19,8 +19,8 @@ import {
   type Skirt,
 } from "../../../../../packages/garment/src/pleat";
 import type { FeatureRoute } from "../../app/shell";
-import { Share } from "../card/share";
-import { DesignCard } from "../card/design-card";
+import { useRecord } from "../card/records";
+import { Creator } from "../card/creator";
 import { exportSheet } from "./export";
 import { slots, type Slot } from "../../../../../packages/garment/src/derive";
 import {
@@ -150,11 +150,54 @@ const initialAngle = {
   scarf: -0.2,
   shawl: -0.14,
 };
-function Studio() {
-  const { designId } = useParams();
+function StudioRoute() {
+  const { designId = "demo" } = useParams();
+  if (designId === "demo") return <Studio key="demo" designId={designId} />;
+  return <Resume key={designId} id={designId} />;
+}
+function Resume({ id }: { id: string }) {
+  const result = useRecord(id);
+  if (result?.ok) return <Studio designId={id} saved={result.sample} />;
+  return (
+    <>
+      <h1>着纹</h1>
+      <p role="status">
+        {result === undefined
+          ? "正在读取试样…"
+          : result === null
+            ? "无法读取这份试样，请检查链接或本机记录。"
+            : result.reason}
+      </p>
+      <a href="/card/demo">返回设计卡</a>
+      <details hidden>
+        <summary>开发信息</summary>
+        <code>{id}</code> · docs/tasks/C-garment-card.md
+      </details>
+    </>
+  );
+}
+function Studio({ designId, saved }: { designId: string; saved?: Sample }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [card, setCard] = useState<Sample>();
-  const [history, setHistory] = useState([initial]);
+  const [text, setText] = useState({
+    name: saved?.name ?? "",
+    description: saved?.description ?? "",
+  });
+  const [history, setHistory] = useState<(typeof initial)[]>(() => [
+    saved
+      ? {
+          source: saved.collection ? "custom" : original,
+          params: saved.params,
+          style: saved.style,
+          color: saved.color,
+          repeat: saved.repeat,
+          map: saved.mapping ?? matching,
+          placement: saved.placement ?? aligned,
+          collection: saved.collection,
+          material: saved.material ?? "silk",
+        }
+      : initial,
+  ]);
   const current = history[history.length - 1];
   const { params, style, color, repeat, map, placement, collection } = current;
   const material = current.material;
@@ -260,9 +303,9 @@ function Studio() {
 
   const [flat, setFlat] = useState(false);
   const [guides, setGuides] = useState(true);
-  const [open, setOpen] = useState(74);
+  const [open, setOpen] = useState(saved?.open ?? 74);
   const [play, setPlay] = useState<number | false>(false);
-  const [angle, setAngle] = useState(-0.48);
+  const [angle, setAngle] = useState(initialAngle[style]);
   const [zoom, setZoom] = useState(100);
   const [move, setMove] = useState(false);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -472,6 +515,9 @@ function Studio() {
           onClick={() => {
             setPlay(false);
             setCard({
+              ...text,
+              refs: saved?.refs,
+              steps: saved?.steps,
               material,
               params,
               style,
@@ -498,12 +544,8 @@ function Studio() {
           <span>设计卡 · 当前试样</span>
           <button type="submit">关闭</button>
         </form>
-        {card && <DesignCard {...card} />}
-        {card && <Share sample={card} />}
+        {card && <Creator sample={card} onText={setText} />}
       </dialog>
-      {designId !== "demo" && (
-        <p role="status">设计存储尚未接入，当前仅展示独立示例。</p>
-      )}
       <div
         className="g-work"
         onPointerDownCapture={() => {
@@ -1171,7 +1213,7 @@ function Studio() {
 export default [
   {
     path: "/garment/:designId",
-    Component: Studio,
+    Component: StudioRoute,
     nav: { label: "着纹", order: 40, href: "/garment/demo" },
   },
 ] satisfies FeatureRoute[];

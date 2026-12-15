@@ -1,12 +1,9 @@
-import { useState, useEffect } from "react";
-import {
-  restore,
-  type Restored,
-} from "../../../../../packages/garment/src/sample";
+import { Creator } from "./creator";
+import { Library, demo } from "./library";
+import { useRecord } from "./records";
+import type { Restored } from "../../../../../packages/garment/src/sample";
 import { useParams, Link } from "react-router";
-import { skirt } from "../../../../../packages/garment/src/pleat";
 import type { FeatureRoute } from "../../app/shell";
-import { loadEngine } from "../garment/engine";
 import { DesignCard, Steps } from "./design-card";
 import { credit } from "./poster";
 
@@ -37,78 +34,54 @@ function Unsupported({
   );
 }
 
-function Saved({ id }: { id: string }) {
-  const [result, setResult] = useState<Restored | null>();
-  useEffect(() => {
-    if (!/^ds_[A-Za-z0-9_-]+$/.test(id)) {
-      setResult(null);
-      return;
-    }
-    const controller = new AbortController();
-    fetch(`/api/designs/${id}`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw Error();
-        const data = await response.json();
-        const value = await restore(loadEngine, data);
-        if (!controller.signal.aborted) setResult(value);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setResult(null);
-      });
-    return () => controller.abort();
-  }, [id]);
-  if (!result)
+function Saved({ id, viewer }: { id: string; viewer: boolean }) {
+  const result = useRecord(id, viewer);
+  if (result === undefined)
     return (
-      <p role="status">
-        {result === null
-          ? "设计不存在或无法读取，请核对链接。"
-          : "正在加载设计…"}
-      </p>
+      <>
+        <p role="status">正在加载设计…</p>
+        <details hidden>
+          <summary>开发信息</summary>
+          <code>{id}</code> · docs/tasks/C-garment-card.md
+        </details>
+      </>
     );
+  if (result === null)
+    return <p role="alert">设计不存在或无法读取，请核对链接。</p>;
   if (!result.ok) return <Unsupported {...result} />;
-  return <DesignCard {...result.sample} issues={result.issues} />;
+  return viewer ? (
+    <DesignCard {...result.sample} viewer issues={result.issues} />
+  ) : (
+    <Creator sample={result.sample} id={id} issues={result.issues} />
+  );
 }
-
 function CardRoute() {
-  const { designId, shareId } = useParams();
-  const id = designId ?? shareId;
+  const { designId = "demo" } = useParams();
   return (
-    <>
-      <h1 className="text-3xl font-semibold mb-6">
-        {shareId ? "只读分享页" : "设计卡"}
-      </h1>
-      {id === "demo" ? (
-        <>
-          <DesignCard
-            params={skirt}
-            style="mamian"
-            open={74}
-            color={0}
-            repeat={80}
-          />
-          <p className="my-5 text-sm">
-            固定示例 ·{" "}
-            {shareId ? (
-              "此预览仅展示示例内容。"
-            ) : (
-              <>
-                要查看自己的试样，请在
-                <Link className="underline" to="/garment/demo">
-                  着纹
-                </Link>
-                中选择「生成设计卡」。
-              </>
-            )}
-          </p>
-        </>
+    <div className="dc-workspace">
+      <div className="dc-heading">
+        <h1>设计卡</h1>
+        {designId !== "demo" && <Link to="/card/demo">← 返回作品夹</Link>}
+      </div>
+      {designId === "demo" ? (
+        <Library />
       ) : (
-        <Saved key={id} id={id ?? ""} />
+        <Saved key={designId} id={designId} viewer={false} />
       )}
-      <details className="text-xs mt-4">
-        <summary>开发信息</summary>
-        <code>{id}</code> · C · @llllllgc · docs/tasks/C-garment-card.md
-      </details>
-    </>
+    </div>
+  );
+}
+function ShareRoute() {
+  const { shareId = "demo" } = useParams();
+  return (
+    <div className="dc-exhibit">
+      <h1 className="sr-only">只读分享页</h1>
+      {shareId === "demo" ? (
+        <DesignCard {...demo} viewer />
+      ) : (
+        <Saved key={shareId} id={shareId} viewer />
+      )}
+    </div>
   );
 }
 export default [
@@ -119,7 +92,7 @@ export default [
   },
   {
     path: "/s/:shareId",
-    Component: CardRoute,
+    Component: ShareRoute,
     nav: { label: "只读分享页", order: 60, href: "/s/demo" },
   },
 ] satisfies FeatureRoute[];

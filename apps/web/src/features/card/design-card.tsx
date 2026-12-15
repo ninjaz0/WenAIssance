@@ -1,3 +1,5 @@
+import { Viewer } from "./viewer";
+import { Meaning } from "./meaning";
 import { useEffect, useRef, useState } from "react";
 import { matching } from "../../../../../packages/garment/src/layout";
 import type { Sample, Step } from "../../../../../packages/garment/src/sample";
@@ -27,6 +29,8 @@ export function Steps({ steps }: { steps: Step[] }) {
 
 // issues 是回读时纹谱检查发现的错误，有错误时说明原因并禁用下载。
 export function DesignCard({
+  name,
+  description,
   material,
   params,
   style,
@@ -39,7 +43,13 @@ export function DesignCard({
   refs,
   steps,
   issues = [],
-}: Sample & { issues?: string[] }) {
+  viewer = false,
+  onReady,
+}: Sample & {
+  issues?: string[];
+  viewer?: boolean;
+  onReady?: (ready: boolean) => void;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { cloth, error } = useFabric(
     params,
@@ -51,6 +61,8 @@ export function DesignCard({
     collection?.tiles,
   );
   const sample = {
+    name,
+    description,
     material,
     params,
     style,
@@ -63,13 +75,18 @@ export function DesignCard({
     refs,
     steps,
   };
-  const { title, colors, slots, measure, details, sources } = describe(sample);
+  const { title, subtitle, colors, slots, measure, details, sources } =
+    describe(sample);
   const [failure, setFailure] = useState(false);
   useEffect(() => {
+    if (viewer) return;
     const target = ref.current;
     const c = target?.getContext("2d");
     if (!target || !c) return;
-    if (!cloth) return;
+    if (!cloth) {
+      onReady?.(false);
+      return;
+    }
     let model: ReturnType<typeof preview> = null;
     if (style !== "scarf") {
       try {
@@ -78,6 +95,7 @@ export function DesignCard({
           const scene = model.snapshot(params, open / 100, style, material);
           c.clearRect(0, 0, target.width, target.height);
           c.drawImage(scene, 0, 0);
+          onReady?.(true);
           return;
         }
       } catch (error) {
@@ -92,19 +110,35 @@ export function DesignCard({
       h = scale * cloth.height;
     c.clearRect(0, 0, target.width, target.height);
     c.drawImage(cloth, (target.width - w) / 2, (target.height - h) / 2, w, h);
-  }, [params, style, open, cloth, material]);
+    onReady?.(true);
+  }, [params, style, open, cloth, material, viewer, onReady]);
   return (
     <article className="design-card">
       <div className="dc-hero">
         {error && <p>无法显示样衣</p>}
-        <canvas ref={ref} aria-label="样衣设计示意" width="840" height="1000" />
+        {viewer ? (
+          cloth ? (
+            <Viewer cloth={cloth} sample={sample} />
+          ) : (
+            !error && <p role="status">正在展开作品…</p>
+          )
+        ) : (
+          <canvas
+            ref={ref}
+            aria-label="样衣设计示意"
+            width="840"
+            height="1000"
+          />
+        )}
       </div>
       <div className="dc-text">
-        <small>纹艺复兴　/　试样</small>
+        <small>纹艺复兴　/　{viewer ? "数字织物展" : "设计卡"}</small>
         <h2>{title}</h2>
+        {title !== subtitle && <p className="dc-subtitle">{subtitle}</p>}
+        {description && <p className="dc-note">{description}</p>}
         {issues.length > 0 && (
           <p role="alert" className="dc-issues">
-            此设计未通过纹谱检查，暂不能下载：{issues.join("；")}
+            纹谱检查提示　{issues.join("；")}
           </p>
         )}
         <div className="dc-colors">
@@ -123,6 +157,7 @@ export function DesignCard({
             <li key={slot}>{slot}</li>
           ))}
         </ul>
+        <Meaning sample={sample} />
         <h3>来源与制作</h3>
         {collection ? (
           <>
@@ -180,17 +215,19 @@ export function DesignCard({
         <Steps steps={steps ?? []} />
         <div className="dc-card-actions">
           <small>AI 辅助设计　·　示意稿</small>
-          <button
-            type="button"
-            disabled={!cloth || issues.length > 0}
-            onClick={() => {
-              if (!ref.current) return;
-              setFailure(false);
-              savePoster(ref.current, sample).catch(() => setFailure(true));
-            }}
-          >
-            下载设计卡 PNG
-          </button>
+          {!viewer && (
+            <button
+              type="button"
+              disabled={!cloth || issues.length > 0}
+              onClick={() => {
+                if (!ref.current) return;
+                setFailure(false);
+                savePoster(ref.current, sample).catch(() => setFailure(true));
+              }}
+            >
+              下载设计卡 PNG
+            </button>
+          )}
         </div>
         {failure && <p role="alert">导出失败，请重新打开设计卡。</p>}
       </div>

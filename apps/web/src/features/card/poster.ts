@@ -50,7 +50,8 @@ export function describe(sample: Sample) {
   const used = collection
     ? usedSlots(sample).map((slot) => collection.records[slot])
     : [];
-  const title = `${palette.name} · ${styles[style].name}`;
+  const subtitle = `${palette.name} · ${styles[style].name}`;
+  const title = sample.name?.trim() || subtitle;
   const dimensionsText =
     style === "pleated" || style === "shawl"
       ? `展开 ${styles[style].defaults.width} × ${styles[style].defaults.length} mm`
@@ -92,6 +93,7 @@ export function describe(sample: Sample) {
     : repeat;
   return {
     title,
+    subtitle,
     colors,
     slots,
     details: sample.material
@@ -146,6 +148,7 @@ export async function savePoster(hero: HTMLCanvasElement, sample: Sample) {
   text("服装纹样设计卡　／　数字试样", 1390, 91, 30);
   c.drawImage(hero, 22, 170, 840, 1000);
   text(title, 970, 276, 78, ink, true);
+  if (sample.name) text(describe(sample).subtitle, 970, 322, 26);
   for (const [i, hex] of colors.entries()) {
     const x = 970 + i * 171;
     c.fillStyle = hex;
@@ -158,7 +161,12 @@ export async function savePoster(hero: HTMLCanvasElement, sample: Sample) {
   slots.forEach((slot, i) => {
     text(slot, 970 + (i % 2) * 430, 763 + Math.floor(i / 2) * 54, 30);
   });
-  text("来源与制作", 970, 952, 40, ink, true);
+  const note = Array.from(
+    sample.description?.trim().replace(/\s+/g, " ") ?? "",
+  );
+  for (let i = 0; i < note.length && i < 120; i += 40)
+    text(note.slice(i, i + 40).join(""), 970, 854 + (i / 40) * 27, 22);
+  text("来源与制作", 970, 962, 40, ink, true);
   const collection = sample.collection;
   text(
     !collection
@@ -195,7 +203,7 @@ export async function savePoster(hero: HTMLCanvasElement, sample: Sample) {
   download(
     await markedPng(
       canvas,
-      `${title} · ${measure} · AI 辅助设计${attribution}`,
+      `${title} · ${measure} · AI 辅助设计${sample.description ? `\n设计说明：${sample.description}` : ""}${attribution}`,
     ),
     "design-card.png",
   );

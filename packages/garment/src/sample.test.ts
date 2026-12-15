@@ -606,3 +606,48 @@ it("保存并回读面料，忽略外来的未知材质", async () => {
     ).sample.material,
   ).toBeUndefined();
 });
+
+it("另存设计保留标题、作者说明、旧步骤和设计级来源", async () => {
+  const data = snapshot(
+    {
+      params: skirt,
+      style: "mamian",
+      open: 75,
+      color: 1,
+      repeat: 85,
+      name: "山色",
+      description: "取青作底",
+      refs: [
+        { id: "own:test", title: "自绘样稿", holder: "创作者", license: "own" },
+      ],
+    },
+    at,
+    "ds_local",
+  );
+  const first = ok(await restore(noEngine, json(data), true));
+  expect(first.sample).toMatchObject({ name: "山色", description: "取青作底" });
+  const next = snapshot(first.sample, at, "ds_local2");
+  expect(next.source.refs).toEqual(data.source.refs);
+  expect(next.steps).toEqual([...data.steps, ...data.steps]);
+  expect(validate(next), validator.errorsText(validate.errors)).toBe(true);
+});
+it("继续编辑补齐未分配的纹样槽位", async () => {
+  const collection = await coordinate(engine, multi, palettes[0]);
+  const data = snapshot(
+    {
+      params: skirt,
+      style: "scarf",
+      color: 0,
+      open: 60,
+      repeat: 80,
+      collection,
+      mapping: { ...matching, main: "ground" },
+    },
+    at,
+    "ds_resume",
+  );
+  const { sample } = ok(await restore(load, json(data), true));
+  expect(sample.collection?.tiles.main.svg).toBe(collection.tiles.main.svg);
+  expect(sample.collection?.tiles.inner.svg).toBe(collection.tiles.inner.svg);
+  expect(sample.mapping).toEqual({ ...matching, main: "ground" });
+});

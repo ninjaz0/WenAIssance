@@ -25,6 +25,8 @@ export type Step = {
   note: string | null;
 };
 export interface Sample {
+  name?: string;
+  description?: string;
   material?: Material;
   collection?: Collection;
   params: Skirt;
@@ -118,13 +120,13 @@ export function snapshot(sample: Sample, at: string, id: string) {
   return {
     version: "0.1",
     id,
-    name: `${palettes[color].name} · ${template.name}`,
+    name: sample.name?.trim() || `${palettes[color].name} · ${template.name}`,
     created: at,
     updated: at,
     source: {
       image: null,
       analysis: null,
-      refs: collection?.origin.sources ?? [],
+      refs: mergeSources(sample.refs ?? [], collection?.origin.sources ?? []),
     },
     recognition: null,
     wenpus: collection
@@ -146,6 +148,7 @@ export function snapshot(sample: Sample, at: string, id: string) {
       diagnostics: [],
     },
     steps: [
+      ...(sample.steps ?? []),
       {
         at,
         actor: "human",
@@ -158,6 +161,7 @@ export function snapshot(sample: Sample, at: string, id: string) {
     ],
     // 界面附加项，回读时都可缺省：配色序号决定布底与描金线，开合度只影响示意图。
     preview: {
+      description: sample.description?.trim() || undefined,
       material: sample.material,
       ...(collection?.raster ? { attachments: collection.attachments } : {}),
       color,
@@ -316,6 +320,7 @@ type Progress = { keys?: string[]; main?: string };
 export async function restore(
   loadEngine: () => Promise<PatternEngine>,
   input: unknown,
+  editing = false,
 ): Promise<Restored> {
   const design = isObject(input) ? input : {};
   const steps = Array.isArray(design.steps) ? design.steps.filter(isStep) : [];
@@ -328,7 +333,7 @@ export async function restore(
     need(isObject(input), "文件不是设计记录");
     return {
       ok: true,
-      ...(await read(loadEngine, design, refs, steps, progress)),
+      ...(await read(loadEngine, design, refs, steps, progress, editing)),
     };
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
@@ -357,6 +362,7 @@ async function read(
   refs: Source[],
   steps: Step[],
   progress: Progress,
+  editing: boolean,
 ) {
   const { outfit, wenpus } = design;
   need(isObject(outfit), "设计还没有服装方案");
@@ -418,7 +424,13 @@ async function read(
       keys[region],
     ]),
   ) as Record<Slot, string>;
-  if (style !== "mamian") roles.inner = roles.ground;
+  if (style !== "mamian")
+    roles.inner =
+      editing &&
+      typeof patterns.inner === "string" &&
+      Object.hasOwn(wenpus, patterns.inner)
+        ? patterns.inner
+        : roles.ground;
   // preview 是界面附加项，无效时用默认值；附图只在引用它的纹谱渲染时校验。
   const preview = isObject(design.preview) ? design.preview : {};
   const color = integer(preview.color, 0, palettes.length - 1)
@@ -435,6 +447,11 @@ async function read(
     (slots as readonly string[]).includes(key);
   // 键都是槽位名时按原键和原映射回读，排布与保存前逐字一致；否则按角色取纹谱。
   const direct = used.every(isSlot);
+  // 继续编辑时也需要暂未分配的花回，避免切回原分区后变成主纹。
+  if (editing && direct)
+    for (const slot of slots) {
+      if (Object.hasOwn(wenpus, slot) && !used.includes(slot)) used.push(slot);
+    }
   const mapping = direct ? (roles as Mapping) : matching;
   // 另存了原谱的记录要读原谱说明派生和来源，不走内置示例的捷径。
   const builtin =
@@ -534,6 +551,14 @@ async function read(
   );
   const placement: Placement = { x, y, rotate: face.rotate };
   const sample: Sample = {
+    ...(typeof design.name === "string" &&
+    design.name.trim() &&
+    design.name !== `${palettes[color].name} · ${template.name}`
+      ? { name: design.name }
+      : {}),
+    ...(typeof preview.description === "string" && preview.description.trim()
+      ? { description: preview.description }
+      : {}),
     ...(isMaterial(preview.material) ? { material: preview.material } : {}),
     params,
     style,

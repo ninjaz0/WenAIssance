@@ -1,4 +1,4 @@
-// 本机运行，向预览库写入四份只读示例。识纹和创纹流程需等待对应模块合入。
+// 本机运行，向预览库写入四款试样和位图等只读示例。识纹和创纹流程需等待对应模块合入。
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -253,6 +253,16 @@ try {
     await page.getByRole("slider", { name: /水平偏移/ }).press("ArrowRight");
     await click("生成设计卡");
     await painted(page, "dialog canvas");
+    if (name !== "马面裙") {
+      await page.getByLabel("作品名称").fill("");
+      await page.getByLabel("设计说明").fill("");
+    }
+    if (name === "马面裙") {
+      await page.getByLabel("作品名称").fill("烟青团花");
+      await page.getByLabel("设计说明").fill("裙门留出主纹，褶间使用暖色。");
+      await click("保存到本机");
+      await page.getByText("查看已保存版本").waitFor();
+    }
     await page.locator("dialog .dc-text").getByText(/织锦/).first().waitFor();
     const waiting = page.waitForEvent("download");
     await click("下载设计卡 PNG");
@@ -304,7 +314,29 @@ try {
     const image = (el) => el.toDataURL();
     const original = await page.locator("dialog canvas").evaluate(image);
     const saved = await tab.locator(".dc-hero canvas").evaluate(image);
-    assert(original === saved, "分享页预览与原设计卡不一致");
+    assert.equal(
+      await tab
+        .locator("input,textarea,.dc-editor,.dc-share,.dc-card-actions button")
+        .count(),
+      0,
+    );
+    assert.equal(await tab.getByRole("navigation").count(), 0);
+    const look = (name) =>
+      tab.getByRole("button", { name, exact: true }).click();
+    const readView = () => tab.locator(".dc-hero canvas").evaluate(image);
+    await look("旋转作品");
+    assert.notEqual((await readView()) === saved, true, "分享页旋转无效");
+    await look("放大");
+    await tab.getByText("125%").waitFor();
+    await look("复位");
+    assert((await readView()) === saved, "分享页复位未还原");
+    // 方巾设计卡一直使用平面图，分享页默认展示立体波面。
+    if (name === "方巾") await look("平面");
+    assert(original === (await readView()), "分享页预览与原设计卡不一致");
+    if (name === "马面裙") {
+      await tab.getByText("烟青团花").waitFor();
+      await tab.getByText("裙门留出主纹，褶间使用暖色。").waitFor();
+    }
     assert.equal(await tab.evaluate(() => document.body.scrollWidth), 390);
     await tab.close();
     await click("关闭");
@@ -412,6 +444,46 @@ try {
   );
   assert.equal(await page.evaluate(() => document.body.scrollWidth), 390);
   await page.setViewportSize({ width: 1360, height: 900 });
+  await page.goto(new URL("/card/demo", base).href);
+  assert.equal(await page.getByRole("link", { name: "只读分享页" }).count(), 0);
+  const items = page.locator(".dc-grid article");
+  await items.nth(4).waitFor();
+  assert.equal(await items.count(), 5, "分享已保存作品不应生成重复本机记录");
+  const item = items.filter({ hasText: "马面裙" });
+  const firstLink = await item.getByText("查看分享").getAttribute("href");
+  await item.getByText("查看设计卡").click();
+  await page.getByText("复制链接").waitFor();
+  assert.equal(await page.getByLabel("作品名称").inputValue(), "烟青团花");
+  await page.getByLabel("作品名称").fill("烟青团花·再版");
+  await page.getByText("保存并继续编辑").click();
+  await painted(page, ".g-model");
+  assert.equal(
+    await page
+      .getByRole("button", { name: "织锦" })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await page.locator(".g-placement summary").click();
+  assert.equal(
+    await page.getByRole("slider", { name: /旋转/ }).inputValue(),
+    "5",
+  );
+  await click("生成设计卡");
+  assert.equal(await page.getByLabel("作品名称").inputValue(), "烟青团花·再版");
+  assert.equal(
+    await page.getByLabel("设计说明").inputValue(),
+    "裙门留出主纹，褶间使用暖色。",
+  );
+  await page.goto(new URL("/card/demo", base).href);
+  await items.nth(5).waitFor();
+  await items.filter({ hasText: "再版" }).getByText("移除").click();
+  await click("确认移除");
+  await items.nth(5).waitFor({ state: "detached" });
+  await page.goto(new URL(firstLink, base).href);
+  await page.getByText("烟青团花", { exact: true }).waitFor();
+  await page.goto(new URL("/s/local-123", base).href);
+  await page.getByRole("alert").waitFor();
+  console.log("本机作品保存、分享隔离、继续编辑及移除通过");
   // 契约示例不带 preview，保存后也能打开只读页并显示设计步骤。
   const demo = await readFile(
     resolve(
