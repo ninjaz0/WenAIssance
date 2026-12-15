@@ -11,9 +11,11 @@ function generator(name: string) {
 const wan = generator("wan"),
   tortoise = generator("tortoise");
 
-it("缺省卍字向左折，省略或传入未知形制都用 linked", () => {
+it("旧谱缺少形制时仍用 legacy，显式传入未知形制时沿用 linked", () => {
+  expect(wan({})).toEqual(
+    wan({ style: "legacy", arm: 20, stroke: 8, direction: "left" }),
+  );
   const params = { style: "linked", arm: 25, stroke: 8, direction: "left" };
-  expect(wan({})).toEqual(wan(params));
   expect(wan({ style: "unknown" })).toEqual(wan(params));
   expect(wan({ style: 1, arm: 17 })).toEqual(wan({ ...params, arm: 17 }));
 });
@@ -81,10 +83,10 @@ it.each(wanStyles)(
           expect(viewBox).toEqual([-50, -50, 100, 100]);
           const main = paths.filter((p) => p.fillIndex === 0);
           expect(main).toHaveLength(1);
-          expect(main[0].d).toMatch(/^M[^MZ]+Z$/);
+          expect(main[0].d).toMatch(/^M[^MZ]+Z$(?!\n)/);
           const loops = paths.flatMap(({ d, fillIndex }) => {
             expect([0, 1]).toContain(fillIndex);
-            expect(d).toMatch(/^(M[^MZ]+Z)+$/);
+            expect(d).toMatch(/^(M[^MZ]+Z)+$(?!\n)/);
             return flatten(d);
           });
           expect(loops.every(simpleOrthogonal)).toBe(true);
@@ -105,8 +107,8 @@ it.each(["left", "right"])(
   "linked %s 缺省臂端等宽直连，缩短后才出现半宽接笔",
   (direction) => {
     for (let stroke = 3; stroke <= 10; stroke++) {
-      const direct = wan({ direction, stroke }).paths;
-      const short = wan({ direction, stroke, arm: 24 }).paths;
+      const direct = wan({ style: "linked", direction, stroke }).paths;
+      const short = wan({ style: "linked", direction, stroke, arm: 24 }).paths;
       expect(direct.map((p) => p.fillIndex)).toEqual([0]);
       expect(short.map((p) => p.fillIndex)).toEqual([1, 0]);
       const center = direction === "left" ? 25 : -25;
