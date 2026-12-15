@@ -1,14 +1,16 @@
 import {
+  type Design,
   type KbEntry,
   validateKbEntry,
   type Wenpu,
 } from "@wenaissance/contracts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   type AgentInput,
   type AgentLog,
   createHttpLlm,
   LlmHttpError,
+  type RoundLog,
   runAgent,
 } from "../../../../../packages/agent/src/index";
 import { parseProposal } from "../../../../../packages/agent/src/output";
@@ -18,14 +20,20 @@ import { guard, PreviewLimitError } from "./complexity";
 const baseUrl = import.meta.env.VITE_API_BASE ?? "";
 type Request = { instruction: string; accessCode: string; scripted: boolean };
 type Message = { instruction: string; missingKb: boolean };
+type Base = { designId: string; slot: string; wenpu: Wenpu };
 type Reply = Message &
   (
-    | { phase: "running"; base: Wenpu; round: number }
-    | { phase: "error"; message: string; needsCode: boolean }
+    | { phase: "running"; base: Base; round: number }
+    | {
+        phase: "error";
+        message: string;
+        needsCode: boolean;
+        rounds?: RoundLog[];
+      }
     | { phase: "cancelled" }
     | {
         phase: "candidate";
-        base: Wenpu;
+        base: Base;
         next: Wenpu;
         log: AgentLog;
         changes: ReturnType<typeof diff>;
@@ -71,11 +79,25 @@ function failure(error: unknown) {
   };
 }
 
-export function useChat(w: Wenpu) {
+// 存储每次保存都会重新解析整份设计。只有槽位引用变化时才比较完整纹谱，含名称和溯源。
+export function matchesBase(base: Base, design: Design, slot: string) {
+  if (base.designId !== design.id || base.slot !== slot) return false;
+  const current = design.wenpus[slot];
+  return (
+    base.wenpu === current ||
+    JSON.stringify(base.wenpu) === JSON.stringify(current)
+  );
+}
+
+export function useChat(design: Design, slot: string) {
+  const w = design.wenpus[slot];
   const [reply, setReply] = useState<Reply>();
   const active = useRef<AbortController | null>(null);
   const base = reply && "base" in reply ? reply.base : undefined;
-  const stale = !!base && base !== w;
+  const stale = useMemo(
+    () => !!base && !matchesBase(base, design, slot),
+    [base, design, slot],
+  );
   useEffect(
     () => () => {
       active.current?.abort();
@@ -107,8 +129,9 @@ export function useChat(w: Wenpu) {
     active.current = controller;
     const { signal } = controller;
     const message: Message = { instruction, missingKb: false };
-    let round = 0;
-    setReply({ ...message, phase: "running", base: w, round });
+    const base = { designId: design.id, slot, wenpu: w };
+    const completed: RoundLog[] = [];
+    setReply({ ...message, phase: "running", base, round: 0 });
     try {
       guard(w);
       const kb = await knowledge(signal);
@@ -122,9 +145,18 @@ export function useChat(w: Wenpu) {
         wenpu: w,
         instruction,
         kb: kb ?? [],
+        onRound(round) {
+          if (active.current === controller && !signal.aborted)
+            completed.push(round);
+        },
         async llm(request) {
           signal.throwIfAborted();
-          setReply({ ...message, phase: "running", base: w, round: ++round });
+          setReply({
+            ...message,
+            phase: "running",
+            base,
+            round: completed.length + 1,
+          });
           const response = await model(request);
           signal.throwIfAborted();
           // runAgent 会在返回候选之前展开并检查。这里只拦截超限提案，
@@ -148,7 +180,7 @@ export function useChat(w: Wenpu) {
         setReply({
           ...message,
           phase: "candidate",
-          base: w,
+          base,
           next: result.wenpu,
           log,
           original: false,
@@ -164,7 +196,13 @@ export function useChat(w: Wenpu) {
         (error instanceof Error && error.name === "AbortError")
       )
         setReply({ ...message, phase: "cancelled" });
-      else setReply({ ...message, phase: "error", ...failure(error) });
+      else
+        setReply({
+          ...message,
+          phase: "error",
+          rounds: completed,
+          ...failure(error),
+        });
     } finally {
       if (active.current === controller) active.current = null;
     }

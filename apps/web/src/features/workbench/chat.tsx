@@ -9,6 +9,7 @@ import type { Change } from "../../../../../packages/wenpu/src/index";
 import { Icon } from "./icon";
 import { Diagnostics } from "./panels";
 import type { ChatSession } from "./use-chat";
+import type { Images } from "./use-images";
 import "./chat.css";
 
 const codeKey = "wenaissance:workbench:access-code";
@@ -138,6 +139,12 @@ function rollback(log: Extract<AgentLog, { status: "rolled_back" }>) {
 }
 
 function Answer({ reply }: { reply: NonNullable<ChatSession["reply"]> }) {
+  const rounds =
+    "log" in reply
+      ? reply.log.rounds
+      : reply.phase === "error"
+        ? reply.rounds
+        : undefined;
   return (
     <>
       <p className="wb-request">{reply.instruction}</p>
@@ -145,17 +152,19 @@ function Answer({ reply }: { reply: NonNullable<ChatSession["reply"]> }) {
         {reply.phase === "running" &&
           (reply.round ? `正在生成第 ${reply.round} 轮…` : "正在读取知识库…")}
         {reply.phase === "cancelled" && "已取消"}
-        {"log" in reply && (
+        {!!rounds?.length && (
           <>
             <span className="wb-ai">AI</span>
-            {reply.phase === "rolled_back"
-              ? "已回滚"
-              : reply.phase === "adopted"
-                ? "已采用"
-                : reply.phase === "discarded"
-                  ? "已放弃"
-                  : "通过 · 等待采用"}
-            <span className="wb-muted">共 {reply.log.rounds.length} 轮</span>
+            {reply.phase === "error"
+              ? "请求中断"
+              : reply.phase === "rolled_back"
+                ? "已回滚"
+                : reply.phase === "adopted"
+                  ? "已采用"
+                  : reply.phase === "discarded"
+                    ? "已放弃"
+                    : "通过 · 等待采用"}
+            <span className="wb-muted">共 {rounds.length} 轮</span>
           </>
         )}
       </div>
@@ -163,25 +172,18 @@ function Answer({ reply }: { reply: NonNullable<ChatSession["reply"]> }) {
       {reply.missingKb && (
         <p className="wb-kb-note">知识库不可用，K 类规则仅按空库检查</p>
       )}
-      {"log" in reply && (
-        <>
-          {reply.log.status === "rolled_back" && (
-            <p className="wb-round-error">{rollback(reply.log)}</p>
-          )}
-          {reply.log.rounds.map((round, index) => (
-            <Round
-              // biome-ignore lint/suspicious/noArrayIndexKey: 第几轮就是固定日志的标识。
-              key={index}
-              round={round}
-              number={index + 1}
-              expanded={
-                reply.log.rounds.length <= 2 ||
-                index === reply.log.rounds.length - 1
-              }
-            />
-          ))}
-        </>
+      {"log" in reply && reply.log.status === "rolled_back" && (
+        <p className="wb-round-error">{rollback(reply.log)}</p>
       )}
+      {rounds?.map((round, index) => (
+        <Round
+          // biome-ignore lint/suspicious/noArrayIndexKey: 第几轮就是固定日志的标识。
+          key={index}
+          round={round}
+          number={index + 1}
+          expanded={rounds.length <= 2 || index === rounds.length - 1}
+        />
+      ))}
     </>
   );
 }
@@ -363,9 +365,11 @@ export function Chat({ chat, steps }: { chat: ChatSession; steps: Step[] }) {
 export function Candidate({
   chat,
   adopt,
+  assets,
 }: {
   chat: ChatSession;
   adopt: () => void;
+  assets: Images;
 }) {
   const { candidate } = chat;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -394,11 +398,17 @@ export function Candidate({
           <Button variant="outline" onClick={() => chat.decide("discarded")}>
             放弃
           </Button>
-          <Button variant="primary" onClick={adopt}>
+          {assets.retry && <Button onClick={assets.retry}>重试配图</Button>}
+          <Button variant="primary" disabled={!assets.ready} onClick={adopt}>
             采用
           </Button>
         </div>
       </div>
+      {original && !assets.ready && (
+        <p role={assets.error ? "alert" : "status"}>
+          {assets.error ?? "正在载入候选配图…"}
+        </p>
+      )}
       {changes.length ? (
         <ul>
           {changes.map((change) => (

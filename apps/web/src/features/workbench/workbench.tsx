@@ -2,7 +2,7 @@ import type { Design, Wenpu } from "@wenaissance/contracts";
 import { Button, Panel, Select, Tabs } from "@wenaissance/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { createDesign, useDesign } from "../../app/design-store";
+import { createDesign, exportDesign, useDesign } from "../../app/design-store";
 import { Candidate, Chat } from "./chat";
 import { complexity, sampleLayer } from "./complexity";
 import {
@@ -16,7 +16,13 @@ import { Genes } from "./genes";
 import { Icon } from "./icon";
 import { Inspector, Layers, Palette, TextView } from "./panels";
 import { Preview } from "./preview";
-import { useChat } from "./use-chat";
+import { matchesBase, useChat } from "./use-chat";
+import { useImages } from "./use-images";
+
+// 步骤时间是采用时间，纹谱溯源时间是生成时间。另存时通过备注关联两者。
+function candidateNote(slot: string, generated: string) {
+  return `槽位 ${slot} · 候选生成于 ${generated}`;
+}
 
 function Editor({
   design,
@@ -36,7 +42,7 @@ function Editor({
   const [error, setError] = useState("");
   const [leaving, setLeaving] = useState(false);
   const [panel, setPanel] = useState<"genes" | "chat">("genes");
-  const chat = useChat(current);
+  const chat = useChat(design, slot);
   const { candidate, locked } = chat;
   const w = candidate && !candidate.original ? candidate.next : current;
   const layer =
@@ -56,6 +62,11 @@ function Editor({
     preview && typeof preview === "object" && "attachments" in preview
       ? preview.attachments
       : undefined;
+  const originalImages = useImages(
+    size.warning ? reduced : current,
+    attachments,
+  );
+  const candidateImages = useImages(candidate?.next, attachments, true);
   function select(id: string, n = 0) {
     setSelected(id);
     setItem(n);
@@ -82,19 +93,21 @@ function Editor({
     }
   }
   function adopt() {
-    const model = candidate?.log.rounds.at(-1)?.model;
-    if (!candidate || !model) return;
+    const ai = candidate?.next.provenance.ai.at(-1);
+    if (leaving || !candidate || !ai?.at || !candidateImages.ready) return;
     const chars = Array.from(candidate.instruction.replace(/\s+/g, " "));
     const summary =
       chars.length > 40 ? `${chars.slice(0, 40).join("")}…` : chars.join("");
     try {
+      // 同一批事件内存储可能已更新，界面还来不及重绘。也能防止重复采用。
+      if (!matchesBase(candidate.base, exportDesign(design.id), slot)) return;
       setHistory(
         recordEdit(design.id, slot, current, history, candidate.next, {
           actor: "ai",
           at: new Date().toISOString(),
-          model,
+          model: ai.model,
           action: `对话改纹谱：${summary}`,
-          note: null,
+          note: candidateNote(slot, ai.at),
         }),
       );
       chat.decide("adopted");
@@ -106,7 +119,21 @@ function Editor({
   }
   function save() {
     try {
-      const copy = createDesign({ main: current, source: design.source });
+      const steps = design.steps.filter(
+        (step) =>
+          step.actor === "ai" &&
+          current.provenance.ai.some(
+            (ai) =>
+              ai.at &&
+              ai.model === step.model &&
+              step.note === candidateNote(slot, ai.at),
+          ),
+      );
+      const copy = createDesign({
+        main: current,
+        source: design.source,
+        steps,
+      });
       // 路由切换期间地址栏可能已更新，但控件仍属于旧的示例副本。
       setLeaving(true);
       navigate(`/workbench/${copy.id}`);
@@ -219,7 +246,7 @@ function Editor({
           )}
         </div>
         <div className="wb-center">
-          <Candidate chat={chat} adopt={adopt} />
+          <Candidate chat={chat} adopt={adopt} assets={candidateImages} />
           {size.warning && (
             <div role="alert" className="wb-limit">
               <strong>{size.warning}</strong>
@@ -237,7 +264,7 @@ function Editor({
                 w={reduced}
                 layer={reduced.layers[0]}
                 index={0}
-                attachments={attachments}
+                assets={originalImages}
                 focus={undefined}
               />
             )
@@ -249,7 +276,11 @@ function Editor({
               expanded={size.total}
               edit={panel === "genes" && !locked ? edit : undefined}
               focus={focus?.source === w ? focus.target : undefined}
-              attachments={attachments}
+              assets={
+                candidate && !candidate.original
+                  ? candidateImages
+                  : originalImages
+              }
             />
           )}
           <TextView w={w} />

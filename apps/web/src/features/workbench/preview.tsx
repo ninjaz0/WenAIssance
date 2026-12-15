@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { DragSurface, dragPattern, usePattern } from "./pattern";
+import { DragSurface, dragPattern, region, useBackground } from "./pattern";
 
 export { region } from "./pattern";
 
@@ -23,6 +23,7 @@ import {
   transform,
 } from "./handles";
 import { Icon } from "./icon";
+import type { Images } from "./use-images";
 
 function Marks({
   w,
@@ -95,7 +96,7 @@ export function Preview({
   expanded,
   edit,
   focus,
-  attachments,
+  assets,
 }: {
   w: Wenpu;
   layer: Layer;
@@ -103,7 +104,7 @@ export function Preview({
   expanded?: number;
   edit?: Edit;
   focus: Location;
-  attachments?: unknown;
+  assets: Images;
 }) {
   const [dragging, setDragging] = useState(false);
   const live = useRef<HTMLDivElement>(null);
@@ -116,7 +117,12 @@ export function Preview({
       ? layer
       : undefined;
 
-  const { background, error, images } = usePattern(w, attachments);
+  const { images, ready, error } = assets;
+  const svg = useMemo(
+    () => (ready ? region(w, images) : undefined),
+    [w, images, ready],
+  );
+  const background = useBackground(svg);
   // 大图打开手柄时就分层，按下和松手沿用已解码的静止背景。
   const split =
     showHandles &&

@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { fireEvent, screen, within } from "@testing-library/dom";
 import type { Op } from "@wenaissance/contracts";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
+import { applyOps } from "../../../../../packages/wenpu/src/index";
+import * as store from "../../app/design-store";
 import {
   createDesign,
   exportDesign,
@@ -29,24 +33,60 @@ function response(model: string, ops: Op[]) {
   });
 }
 
+function deferredResponse() {
+  let resolve!: (response: Response) => void;
+  const pending = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { pending, resolve };
+}
+
+function bitmap(motif: string, href: string): Op {
+  return {
+    op: "replace_motif",
+    motif,
+    def: { kind: "raster", href, px: [800, 800] },
+  };
+}
+const missing = bitmap("flower", "/files/cells/missing.png");
+async function png() {
+  const data = await readFile(
+    resolve(
+      import.meta.dirname,
+      "../../../../../contracts/fixtures/analysis/met-69767-cell.png",
+    ),
+  );
+  return new Response(new Uint8Array(data), {
+    headers: { "Content-Type": "image/png" },
+  });
+}
+
 // 只替换 HTTP 边界，保留 runAgent 的解析、真实检查、重试和溯源。
 function service(
   post: (options: RequestInit) => Response | Promise<Response>,
   kb: unknown = [],
 ) {
   const chat = vi.fn(post);
+  const image = vi.fn(
+    async (_url: URL, _options: RequestInit) =>
+      new Response(null, { status: 404 }),
+  );
   const fetcher = vi.fn<typeof fetch>(async (url, options = {}) => {
     if (String(url).endsWith("/api/kb")) return Response.json(kb);
     if (String(url).endsWith("/api/llm/chat") && options.method === "POST")
       return chat(options);
+    if (url instanceof URL && url.pathname.startsWith("/files/"))
+      return image(url, options);
     throw Error("意外请求");
   });
   vi.stubGlobal("fetch", fetcher);
-  return { chat, fetcher };
+  return { chat, fetcher, image };
 }
 
-async function openChat(slot = "main") {
-  const main = exportDesign("demo").wenpus.main;
+async function openChat(
+  slot = "main",
+  main = exportDesign("demo").wenpus.main,
+) {
   const { id } = createDesign({ main });
   if (slot !== "main") updateWenpu(id, slot, { ...main, name: "裙边副纹" });
   await open(`${id}?slot=${slot}`);
@@ -61,6 +101,104 @@ async function send() {
 }
 const conversation = () =>
   within(screen.getByRole("tabpanel", { name: "AI 对话" }));
+
+const adopt = () =>
+  screen.getByRole<HTMLButtonElement>("button", { name: "采用" });
+
+it("候选等齐所有配图才能采用，重试只补失败的图片，连点也只写一次", async () => {
+  const { image } = service(() =>
+    response("art", [missing, bitmap("fret", "/files/cells/ok.png")]),
+  );
+  const decode = vi.fn(async () => {});
+  vi.stubGlobal(
+    "Image",
+    class {
+      decode = decode;
+    },
+  );
+  const first = deferredResponse();
+  const retry = deferredResponse();
+  const ok = await png();
+  let attempts = 0;
+  image.mockImplementation(async (url) => {
+    if (url.pathname.endsWith("ok.png")) return ok.clone();
+    if (++attempts === 1) return first.pending;
+    return attempts === 2 ? retry.pending : ok.clone();
+  });
+  const original = await openChat();
+  await send();
+  expect(image).toHaveBeenCalledTimes(2);
+  expect(adopt().disabled).toBe(true);
+  await click("采用");
+  expect(stored()).toEqual(original);
+  await act(() => first.resolve(new Response(null, { status: 404 })));
+  expect(screen.getByRole("alert").textContent).toContain("missing.png");
+  expect(adopt().disabled).toBe(true);
+  await click("采用");
+  expect(stored()).toEqual(original);
+  await click("重试配图");
+  expect(adopt().disabled).toBe(true);
+  expect(image).toHaveBeenCalledTimes(3);
+  await act(async () => {
+    retry.resolve(await png());
+    await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(2));
+  });
+  expect(adopt().disabled).toBe(false);
+  expect(decodeURIComponent(background())).toContain("data:image/png;base64,");
+  const button = adopt();
+  await act(() => {
+    fireEvent.click(button);
+    fireEvent.click(button);
+  });
+  expect(stored().steps).toHaveLength(1);
+  expect(stored().wenpus.main.provenance.ai).toHaveLength(1);
+  expect(stored().wenpus.main.motifs.flower).toMatchObject({
+    href: "/files/cells/missing.png",
+  });
+});
+
+it("404 后成功加载原稿也不能采用失败的候选，切回仍能重试", async () => {
+  const { image } = service(() => response("art", [missing]));
+  const originalImage = await png();
+  image.mockImplementation(async (url) =>
+    url.pathname.endsWith("original.png")
+      ? originalImage.clone()
+      : new Response(null, { status: 404 }),
+  );
+  const original = await openChat(
+    "main",
+    applyOps(
+      exportDesign("demo").wenpus.main,
+      [bitmap("flower", "/files/cells/original.png")],
+      { actor: "human" },
+    ),
+  );
+  await send();
+  expect(screen.getByRole("alert").textContent).toContain("missing.png");
+  await click("对照原稿");
+  expect(decodeURIComponent(background())).toContain("data:image/png;base64,");
+  expect(adopt().disabled).toBe(true);
+  await click("采用");
+  expect(stored()).toEqual(original);
+  await click("查看候选");
+  expect(adopt().disabled).toBe(true);
+  expect(screen.getByRole("button", { name: "重试配图" })).toBeTruthy();
+});
+
+it("放弃后同一地址的新候选不受旧配图迟到成功的影响", async () => {
+  const { image } = service(() => response("art", [missing]));
+  const old = deferredResponse();
+  image.mockImplementationOnce(() => old.pending);
+  const original = await openChat();
+  await send();
+  await click("放弃");
+  await send();
+  expect(screen.getByRole("alert").textContent).toContain("missing.png");
+  await act(async () => old.resolve(await png()));
+  expect(image.mock.calls[0][1].signal?.aborted).toBe(true);
+  expect(adopt().disabled).toBe(true);
+  expect(stored()).toEqual(original);
+});
 
 it("逐轮展示 S001、修复操作和差异，采用才保存最终模型的一次 AI 溯源，可撤销、重做", async () => {
   const { chat, fetcher } = service(({ body }) =>
@@ -215,6 +353,116 @@ it("知识库不可用仍能修改当前副槽位，不覆盖主纹谱", async (
   expect(stored().wenpus.border.palette[1].hex).toBe("#A33824");
 });
 
+it("border 在请求和待采用时都允许 main 改动，采用不会覆盖最新主纹", async () => {
+  const request = deferredResponse();
+  const { chat } = service(() => request.pending);
+  const original = await openChat("border");
+  await send();
+  const main = { ...original.wenpus.main, name: "新的主纹" };
+  await act(() => updateWenpu(original.id, "main", main));
+  expect(chat.mock.calls[0][0].signal?.aborted).toBe(false);
+  await act(() => request.resolve(response("border", [recolor])));
+  const latest = applyOps(main, [centered], { actor: "human" });
+  await act(() => updateWenpu(original.id, "main", latest));
+  expect(adopt().disabled).toBe(false);
+  await click("采用");
+  expect(stored().wenpus.main).toEqual(latest);
+  expect(stored().wenpus.border.palette[1].hex).toBe("#A33824");
+  expect(stored().steps).toHaveLength(1);
+});
+
+it("只改主纹名称也不会使待采用的 border 失效", async () => {
+  service(() => response("border", [recolor]));
+  const original = await openChat("border");
+  await send();
+  const main = { ...original.wenpus.main, name: "改名后的主纹" };
+  await act(() => updateWenpu(original.id, "main", main));
+  expect(screen.queryByText(/原稿已经变化/)).toBeNull();
+  await click("采用");
+  expect(stored().wenpus.main).toEqual(main);
+  expect(stored().wenpus.border.provenance.ai).toHaveLength(1);
+});
+
+it("设计改名并重新解析快照后，仍能采用 border 的候选", async () => {
+  service(() => response("border", [recolor]));
+  const original = await openChat("border");
+  await send();
+  // 存储尚无改名入口，模拟同一设计仅名称变化的新快照。
+  const read = store.useDesign;
+  const renamed = vi.spyOn(store, "useDesign").mockImplementation((id) => {
+    const design = read(id);
+    return design && { ...structuredClone(design), name: "改名后的设计" };
+  });
+  try {
+    await open(`${original.id}?slot=border`);
+    expect(screen.getByRole("heading", { name: "改名后的设计" })).toBeTruthy();
+    expect(adopt().disabled).toBe(false);
+    await click("采用");
+    expect(stored().wenpus.border.provenance.ai).toHaveLength(1);
+    expect(stored().wenpus.main).toEqual(original.wenpus.main);
+  } finally {
+    renamed.mockRestore();
+  }
+});
+
+it.each(["编辑 border", "切换槽位", "切换设计"])(
+  "%s 后在途的 border 请求不能写回",
+  async (action) => {
+    const request = deferredResponse();
+    const { chat } = service(() => request.pending);
+    const original = await openChat("border");
+    await send();
+    if (action === "编辑 border") {
+      const latest = { ...original.wenpus.border, name: "新裙边" };
+      await act(() => updateWenpu(original.id, "border", latest));
+      expect(screen.getByRole("alert").textContent).toContain("原稿已经变化");
+      expect(stored().wenpus.border).toEqual(latest);
+    } else if (action === "切换槽位") {
+      await change("纹谱槽位", "main");
+    } else {
+      await act(() => {
+        fireEvent.click(screen.getByRole("link", { name: "创纹工作台" }));
+      });
+    }
+    const latest = stored();
+    expect(chat.mock.calls[0][0].signal?.aborted).toBe(true);
+    await act(() => request.resolve(response("late", [recolor])));
+    expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+    expect(stored()).toEqual(latest);
+  },
+);
+
+it.each(["切换槽位", "切换设计"])(
+  "%s 后不能采用上一个槽位的候选",
+  async (action) => {
+    service(() => response("old", [recolor]));
+    const original = await openChat("border");
+    await send();
+    expect(adopt().disabled).toBe(false);
+    if (action === "切换槽位") await change("纹谱槽位", "main");
+    else
+      await act(() => {
+        fireEvent.click(screen.getByRole("link", { name: "创纹工作台" }));
+      });
+    expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+    expect(stored()).toEqual(original);
+  },
+);
+
+it("采用与同槽位外部编辑发生在同一批事件时，写入前重新读取最新原稿", async () => {
+  service(() => response("stale", [recolor]));
+  const original = await openChat("border");
+  await send();
+  const latest = { ...original.wenpus.border, name: "另一个组件刚保存的裙边" };
+  const button = adopt();
+  await act(() => {
+    updateWenpu(original.id, "border", latest);
+    fireEvent.click(button);
+  });
+  expect(stored().wenpus.border).toEqual(latest);
+  expect(stored().steps).toEqual(original.steps);
+});
+
 it("外部编辑使未采用的候选失效，不能覆盖其他组件刚写入的纹谱", async () => {
   service(() => response("stale", [recolor]));
   const original = await openChat();
@@ -239,4 +487,77 @@ it("开发开关只访问知识库，两轮脚本回复由真实检查器触发�
   expect(conversation().getByText("通过 · 等待采用")).toBeTruthy();
   expect(chat).not.toHaveBeenCalled();
   expect(stored()).toEqual(original);
+});
+
+it.each([429, 503])(
+  "次轮 %i 与首轮模型、操作及 S001 同时显示，不写入设计",
+  async (status) => {
+    const { chat } = service(() =>
+      Response.json(
+        {
+          error: {
+            code: status === 429 ? "budget_exhausted" : "unavailable",
+            message: "测试服务错误",
+          },
+        },
+        { status },
+      ),
+    );
+    chat.mockImplementationOnce(() => response("first-invalid", invalid));
+    const original = await openChat();
+    await send();
+    expect(chat).toHaveBeenCalledTimes(2);
+    expect(String(chat.mock.calls[1][0].body)).toContain("S001");
+    const panel = conversation();
+    expect(panel.getByRole("alert").textContent).toContain(
+      status === 429 ? "额度已用完" : "模型服务暂不可用",
+    );
+    expect(stored()).toEqual(original);
+    expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+    expect(panel.getByText("第 1 轮")).toBeTruthy();
+    expect(panel.getByText("first-invalid")).toBeTruthy();
+    expect(panel.getByText("S001")).toBeTruthy();
+    expect(panel.getByText("图层「main」改用 pg 群")).toBeTruthy();
+    expect(panel.getByText("图层「main」开启带心")).toBeTruthy();
+    expect(panel.queryByText("通过 · 等待采用")).toBeNull();
+  },
+);
+
+it("取消后重发，旧请求的迟到回复和历史都不会混入新对话", async () => {
+  const old = deferredResponse();
+  const { chat } = service(() => response("new", [recolor]));
+  chat
+    .mockImplementationOnce(() => response("old", invalid))
+    .mockImplementationOnce(() => old.pending);
+  const original = await openChat();
+  await send();
+  await click("取消");
+  await click("发送");
+  await act(() => old.resolve(response("late", invalid)));
+  expect(chat).toHaveBeenCalledTimes(3);
+  expect(conversation().getByText("new")).toBeTruthy();
+  expect(conversation().queryByText(/^(old|late|S001)$/)).toBeNull();
+  expect(stored()).toEqual(original);
+});
+
+it("示例另存时只复制仍在当前纹谱里的 AI 步骤，保留指令摘要、模型和采用时间", async () => {
+  service(() => response("copy", [recolor]));
+  await open("demo");
+  await act(() => {
+    fireEvent.click(screen.getByRole("tab", { name: "AI 对话" }));
+  });
+  await send();
+  await click("采用");
+  const adopted = exportDesign("demo");
+  await send();
+  await click("采用");
+  await click("撤销");
+  await click("存为新设计");
+  expect(stored().wenpus.main).toEqual(adopted.wenpus.main);
+  expect(stored().steps).toEqual([adopted.steps.at(-1)]);
+  expect(stored().steps[0]).toMatchObject({
+    actor: "ai",
+    model: "copy",
+    action: `对话改纹谱：${instruction}`,
+  });
 });

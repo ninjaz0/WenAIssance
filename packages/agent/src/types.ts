@@ -25,6 +25,7 @@ export type AgentInput = {
   kb?: KbEntry[];
   llm: (request: ChatRequest) => Promise<ChatResponse>;
   maxRounds?: number;
+  onRound?: (round: RoundLog) => void;
 };
 
 export type RoundLog = {

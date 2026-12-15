@@ -1,27 +1,16 @@
 import type { Item, Layer, Wenpu } from "@wenaissance/contracts";
-import { type Ref, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { type Ref, useLayoutEffect, useMemo, useState } from "react";
 import { renderRegion } from "../../../../../packages/wenpu/src/index";
 import { layerCost } from "./complexity";
 import type { Pattern } from "./editor";
+import { attachment } from "./use-images";
 
-export function region(w: Wenpu, attachments?: unknown, missing?: Set<string>) {
+export function region(w: Wenpu, attachments?: unknown) {
   return renderRegion(
     w,
     { widthMm: 2 * w.repeat.w, heightMm: 2 * w.repeat.h },
     {
-      resolveHref(href) {
-        if (
-          attachments &&
-          typeof attachments === "object" &&
-          Object.hasOwn(attachments, href)
-        ) {
-          const image = Reflect.get(attachments, href);
-          if (typeof image === "string" && image.startsWith("data:image/"))
-            return image;
-        }
-        if (!href.startsWith("data:")) missing?.add(href);
-        return href;
-      },
+      resolveHref: (href) => attachment(attachments, href) ?? href,
     },
   );
 }
@@ -34,7 +23,7 @@ function image(svg: string) {
 }
 
 // 大纹谱的 data URL 会让浏览器在每次切换背景时解析数十万字符的 CSS。
-function useBackground(svg?: string) {
+export function useBackground(svg?: string) {
   const large =
     svg && svg.length > 65536 && typeof URL.createObjectURL === "function"
       ? svg
@@ -57,69 +46,6 @@ function Static({ svg }: { svg: string }) {
       style={{ backgroundImage: useBackground(svg) }}
     />
   );
-}
-
-// 只取本次渲染实际用到的配图。分层拖动时复用同一份数据，不再请求图片。
-async function readImage(href: string, signal: AbortSignal) {
-  const url = new URL(href, window.location.href);
-  if (url.origin !== window.location.origin) throw Error("只支持本站图片");
-  const res = await fetch(url, { signal });
-  const type = res.headers.get("Content-Type");
-  if (!res.ok || !type?.startsWith("image/"))
-    throw Error(`无法读取配图 ${href}，请确认图片地址或随设计提供附件。`);
-  const blob = new Blob([await res.arrayBuffer()], { type });
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () => resolve(String(reader.result));
-    reader.readAsDataURL(blob);
-  });
-}
-
-export function usePattern(w: Wenpu, attachments: unknown) {
-  const { svg, missing } = useMemo(() => {
-    const missing = new Set<string>();
-    return { svg: region(w, attachments, missing), missing };
-  }, [w, attachments]);
-  const [loaded, setLoaded] = useState<{
-    missing: Set<string>;
-    images?: Record<string, string>;
-    error?: string;
-  }>();
-  useEffect(() => {
-    if (!missing.size) return;
-    const controller = new AbortController();
-    Promise.all(
-      [...missing].map(async (href) => [
-        href,
-        await readImage(href, controller.signal),
-      ]),
-    )
-      .then((entries) => {
-        if (!controller.signal.aborted)
-          setLoaded({ missing, images: Object.fromEntries(entries) });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setLoaded({ missing, error: error.message });
-      });
-    return () => controller.abort();
-  }, [missing]);
-  const resolved = useMemo(() => {
-    if (!missing.size) return { svg, images: attachments };
-    if (loaded?.missing !== missing || !loaded.images)
-      return { error: loaded?.missing === missing ? loaded.error : undefined };
-    const images = {
-      ...(typeof attachments === "object" ? attachments : {}),
-      ...loaded.images,
-    };
-    return { svg: region(w, images), images };
-  }, [w, svg, missing, attachments, loaded]);
-  return {
-    background: useBackground(resolved.svg),
-    images: resolved.images,
-    error: resolved.error,
-  };
 }
 
 // 三段内容保留实例原来的绘制顺序，当前图层只混合一次不透明度。
