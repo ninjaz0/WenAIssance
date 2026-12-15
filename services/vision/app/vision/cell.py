@@ -81,18 +81,28 @@ def normalize(a: np.ndarray, b: np.ndarray) -> RectCell:
     return RectCell(np.degrees(theta), np.array([w, 0.0]), v, kind, exact)
 
 
+def rotation_affine(
+    shape: tuple[int, int], angle_deg: float
+) -> tuple[np.ndarray, tuple[int, int]]:
+    """`rotate` 用的 2×3 仿射矩阵（工作图 → 旋转后的图）和旋转后的 (宽, 高)。"""
+    h, w = shape[:2]
+    if abs(angle_deg) < 0.3:
+        return np.array([[1.0, 0, 0], [0, 1.0, 0]]), (w, h)
+    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle_deg, 1.0)
+    cos, sin = abs(m[0, 0]), abs(m[0, 1])
+    nw, nh = int(h * sin + w * cos), int(h * cos + w * sin)
+    m[0, 2] += nw / 2 - w / 2
+    m[1, 2] += nh / 2 - h / 2
+    return m, (nw, nh)
+
+
 def rotate(
     img: np.ndarray, mask: np.ndarray, angle_deg: float
 ) -> tuple[np.ndarray, np.ndarray]:
     """绕中心旋转 -angle，画布扩大，掩膜外为 0。角度很小时不旋转。"""
     if abs(angle_deg) < 0.3:
         return img, mask
-    h, w = mask.shape
-    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle_deg, 1.0)
-    cos, sin = abs(m[0, 0]), abs(m[0, 1])
-    nw, nh = int(h * sin + w * cos), int(h * cos + w * sin)
-    m[0, 2] += nw / 2 - w / 2
-    m[1, 2] += nh / 2 - h / 2
+    m, (nw, nh) = rotation_affine(mask.shape, angle_deg)
     out = cv2.warpAffine(img, m, (nw, nh), flags=cv2.INTER_LINEAR, borderValue=0)
     om = cv2.warpAffine(mask, m, (nw, nh), flags=cv2.INTER_NEAREST, borderValue=0)
     return out, om
@@ -206,4 +216,25 @@ def stack_cell(
         "cell": np.clip(med, 0, 255).astype(np.uint8),
         "evidence": evidence,
         "copies": full_blocks,
+        "consistency": consistency(stack, np.stack(valids), med),
     }
+
+
+def consistency(stack: np.ndarray, valid: np.ndarray, med: np.ndarray) -> float | None:
+    """完整的重复块与循环单元的相关系数中位数，缩到长边 128 再算，与对称判别同一尺度。
+    真实的对称操作得分应当接近它。没有完整块时返回 None。"""
+    full = [i for i in range(len(stack)) if valid[i].mean() >= 0.98]
+    if not full:
+        return None
+    h, w = med.shape[:2]
+    k = min(1.0, 128 / max(h, w))
+    size = (max(8, round(w * k)), max(8, round(h * k)))
+
+    def norm(img):
+        g = cv2.resize(img.astype(np.float32), size, interpolation=cv2.INTER_AREA)
+        g = g - g.mean()
+        return g / (np.linalg.norm(g) + 1e-9)
+
+    ref = norm(med)
+    scores = [float((norm(stack[i]) * ref).sum()) for i in full]
+    return float(np.median(scores))
