@@ -20,6 +20,7 @@ export async function runAgent({
   llm,
   maxRounds = 4,
   onRound,
+  beforeRender,
 }: AgentInput): Promise<AgentResult> {
   if (!Number.isSafeInteger(maxRounds) || maxRounds < 1) {
     throw new RangeError("maxRounds 必须为正整数");
@@ -63,6 +64,11 @@ export async function runAgent({
         note,
         at: new Date().toISOString(),
       });
+      const blocked = beforeRender?.(candidate);
+      if (blocked) {
+        round.error = blocked;
+        break;
+      }
       renderTile(candidate);
       round.diagnostics = check(candidate, ctx);
       if (!failure(round)) {

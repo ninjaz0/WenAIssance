@@ -13,9 +13,8 @@ import {
   type RoundLog,
   runAgent,
 } from "../../../../../packages/agent/src/index";
-import { parseProposal } from "../../../../../packages/agent/src/output";
-import { applyOps, diff } from "../../../../../packages/wenpu/src/index";
-import { guard, PreviewLimitError } from "./complexity";
+import { diff } from "../../../../../packages/wenpu/src/index";
+import { complexity, guard, PreviewLimitError } from "./complexity";
 
 const baseUrl = import.meta.env.VITE_API_BASE ?? "";
 type Request = { instruction: string; accessCode: string; scripted: boolean };
@@ -145,6 +144,7 @@ export function useChat(design: Design, slot: string) {
         wenpu: w,
         instruction,
         kb: kb ?? [],
+        beforeRender: (candidate) => complexity(candidate).warning,
         onRound(round) {
           if (active.current === controller && !signal.aborted)
             completed.push(round);
@@ -159,16 +159,6 @@ export function useChat(design: Design, slot: string) {
           });
           const response = await model(request);
           signal.throwIfAborted();
-          // runAgent 会在返回候选之前展开并检查。这里只拦截超限提案，
-          // 解析和操作错误仍由 Agent 记录并反馈给模型。
-          try {
-            const { ops } = parseProposal(
-              response.choices[0]?.message.content ?? "",
-            );
-            guard(applyOps(w, ops));
-          } catch (error) {
-            if (error instanceof PreviewLimitError) throw error;
-          }
           return response;
         },
       });
