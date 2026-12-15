@@ -3,6 +3,7 @@ import { NumberField, Panel, Select, Switch } from "@wenaissance/ui";
 import {
   newWanParams,
   paramValue,
+  ruyiParams,
   symmetry,
   wanStroke,
   wanStyle,
@@ -154,6 +155,7 @@ const numeric = {
     layers: { label: "层数", min: 1, max: 6, defaultValue: 2 },
   },
   tortoise: { stroke: { label: "边线宽度", min: 2, max: 8, defaultValue: 4 } },
+  ruyi_cloud: ruyiParams,
 } as const;
 
 function Generator({
@@ -166,13 +168,12 @@ function Generator({
   edit: Edit;
 }) {
   const { gen, params } = motif;
-  const style = wanStyle(params.style);
-  const fields =
-    gen === "wan"
-      ? { arm: wanStyles[style].arm, stroke: wanStroke }
-      : Object.hasOwn(numeric, gen)
-        ? numeric[gen as keyof typeof numeric]
-        : undefined;
+  const style = gen === "wan" ? wanStyle(params.style) : undefined;
+  const fields = style
+    ? { arm: wanStyles[style].arm, stroke: wanStroke }
+    : Object.hasOwn(numeric, gen)
+      ? numeric[gen as keyof typeof numeric]
+      : undefined;
   if (!fields) return <p className="wb-block">生成器「{gen}」暂无可调参数</p>;
   function switchGenerator(next: string) {
     if (gen === next) return;
@@ -216,7 +217,7 @@ function Generator({
           </Select>
         )}
       </h3>
-      {gen === "wan" && (
+      {style && (
         <>
           <Select
             aria-label="形制"
@@ -234,6 +235,16 @@ function Generator({
             <p className="wb-muted">第一折固定在字宽的 25% 处</p>
           )}
         </>
+      )}
+      {gen === "ruyi_cloud" && (
+        <Select
+          aria-label="形制"
+          value={params.style === "band" ? "band" : "head"}
+          onChange={(e) => set("style", e.currentTarget.value)}
+        >
+          <option value="head">三瓣双卷</option>
+          <option value="band">垂云横襕</option>
+        </Select>
       )}
       <div className="wb-pair">
         {Object.entries(fields).map(([key, spec]) => (

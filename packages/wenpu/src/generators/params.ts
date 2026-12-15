@@ -32,6 +32,11 @@ export const newWanParams = {
   stroke: wanStroke.defaultValue,
 } as const;
 
+export const ruyiParams = {
+  peak: { label: "中瓣高度", min: 16, max: 28, defaultValue: 22 },
+  stroke: { label: "肩部笔宽", min: 6, max: 10, defaultValue: 9 },
+} as const;
+
 export function paramValue(
   value: unknown,
   {

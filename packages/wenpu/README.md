@@ -108,6 +108,8 @@ pnpm wenpu render ruyi-head.json --png --region 120x138 --dpi 254 --out final-he
 
 `ruyi-four.json` 复用三瓣双卷。把一朵左右对称的云头放在左上方，尖端指向左上角，再用 `rosette` 层的 `C4` 绕格心旋转。四朵分别朝向四角，组合图案具有 `D4` 的旋转和镜像对称性。直接用 `D4` 展开会在同一位置重复绘制。
 
+推荐 `size` 取单元宽的 17/40，下面的 40 毫米正方形单元取 17 毫米。在 `peak` 16–28、`stroke` 6–10 范围内调节时，四朵云头之间仍有空隙。旧示例若用 17.5 毫米，将 `peak` 提到 27 或 28 前请先缩至 17 毫米。
+
 ```json
 {
   "version": "0.1", "id": "wp_ruyi_four", "name": "四合如意", "unit": "mm", "sources": [],
@@ -123,7 +125,7 @@ pnpm wenpu render ruyi-head.json --png --region 120x138 --dpi 254 --out final-he
   "layers": [
     { "type": "fill", "id": "ground", "color": "paper" },
     { "type": "rosette", "id": "main", "group": "C4", "div": [1, 1], "centered": false,
-      "items": [{ "motif": "cloud", "at": [0.25, 0.25], "size": 17.5, "rotate": -45, "mirror": false }] }
+      "items": [{ "motif": "cloud", "at": [0.25, 0.25], "size": 17, "rotate": -45, "mirror": false }] }
   ],
   "provenance": { "parent": null, "ops": [], "ai": [], "human": [] }
 }

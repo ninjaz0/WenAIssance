@@ -246,7 +246,7 @@ it.each(["head", "band"])(
           style === "head" ? [0, 1] : [0, 0, 1],
         );
         for (const { d } of paths) {
-          expect(d).toMatch(/^(M[^MZ]+Z)+$/);
+          expect(d).toMatch(/^(M[^MZ]+Z)+$(?!\n)/);
           const loops = flatten(d);
           expect(loops.length).toBeGreaterThan(0);
           expect(loops.every(simpleContour)).toBe(true);

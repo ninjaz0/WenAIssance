@@ -1,5 +1,11 @@
 import type { Point } from "../types.ts";
-import { paramValue, wanStroke, wanStyle, wanStyles } from "./params.ts";
+import {
+  paramValue,
+  ruyiParams,
+  wanStroke,
+  wanStyle,
+  wanStyles,
+} from "./params.ts";
 export type Geometry = {
   viewBox: [number, number, number, number];
   paths: { d: string; fillIndex: number }[];
@@ -191,8 +197,8 @@ const tortoise: Generator = ({ stroke, double, ornament }) => {
 
 const ruyiCloud: Generator = ({ style, peak, stroke }) => {
   const band = style === "band",
-    rise = count(peak, 22, 16, 28),
-    weight = count(stroke, 9, 6, 10) / 10,
+    rise = paramValue(peak, ruyiParams.peak),
+    weight = paramValue(stroke, ruyiParams.stroke) / 10,
     tip = -21 - rise;
 
   // 从中瓣尖起笔，经右肩卷入云心。每行给出外沿和最粗笔画内沿的对应点，

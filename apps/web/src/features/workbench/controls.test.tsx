@@ -255,6 +255,56 @@ it("按规格编辑卍字和龟背，参数与预览一起更新", async () => {
   ).toHaveLength(6);
 });
 
+it("打开 Agent 换入的如意云头可调形制、中瓣高度和笔宽，也能来回切换生成器", async () => {
+  const main = applyOps(
+    exportDesign("demo").wenpus.main,
+    [
+      {
+        op: "replace_motif",
+        motif: "flower",
+        def: { kind: "gen", gen: "ruyi_cloud", params: {}, fills: ["ink"] },
+      },
+    ],
+    { actor: "ai", model: "mock" },
+  );
+  await open(createDesign({ main }).id);
+  expect(input("生成器类型").value).toBe("ruyi_cloud");
+  expect(input("形制").value).toBe("head");
+  expect(input("中瓣高度")).toMatchObject({
+    value: "22",
+    min: "16",
+    max: "28",
+  });
+  expect(input("肩部笔宽")).toMatchObject({ value: "9", min: "6", max: "10" });
+  const head = background();
+  await change("形制", "band");
+  const band = background();
+  expect(band).not.toBe(head);
+  await enter("中瓣高度", "28");
+  const raised = background();
+  expect(raised).not.toBe(band);
+  await enter("肩部笔宽", "6");
+  expect(background()).not.toBe(raised);
+  const edited = stored().wenpus.main;
+  expect(edited.motifs.flower.params).toEqual({
+    style: "band",
+    peak: 28,
+    stroke: 6,
+  });
+  expect(edited.provenance.ops.slice(1)).toEqual(
+    [{ style: "band" }, { peak: 28 }, { stroke: 6 }].map((params) => ({
+      op: "set_gen_param",
+      motif: "flower",
+      params,
+    })),
+  );
+  await change("生成器类型", "rosette");
+  expect(input("花瓣数").value).toBe("8");
+  await change("生成器类型", "ruyi_cloud");
+  expect(input("形制").value).toBe("head");
+  expect(background()).toBe(head);
+});
+
 it("大纹谱的旧诊断即使晚到，也不覆盖最新检查结果", async () => {
   class Checker {
     static current: Checker;

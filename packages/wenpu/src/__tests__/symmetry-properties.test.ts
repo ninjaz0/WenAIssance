@@ -293,7 +293,8 @@ for (const { layer, order, ops, centered, ratio = 1 } of cases) {
 // 从文档取完整配方，先按实际用色检查，再去底色检验笔画，避免整张不透明导致误判。
 function ruyiRecipe(id: string, source = "../../README.md") {
   const text = readFileSync(new URL(source, import.meta.url), "utf8");
-  for (const [, json] of text.matchAll(/```json\s+([\s\S]*?)```/g)) {
+  for (const block of text.split("```json").slice(1)) {
+    const [json] = block.split("```", 1);
     if (!json.includes(`"wp_ruyi_${id}"`)) continue;
     const doc = parse(JSON.parse(json));
     expect(check(doc).filter((d) => d.level === "error")).toEqual([]);
@@ -303,7 +304,7 @@ function ruyiRecipe(id: string, source = "../../README.md") {
 }
 
 function withoutGround(doc: Wenpu) {
-  return parse({ ...doc, layers: doc.layers.filter((l) => l.type !== "fill") });
+  return applyOps(doc, [{ op: "remove_layer", layer: "ground" }]);
 }
 
 it("三瓣双卷按 p1 带心铺排，跨边无缝，两朵错行且卷心向外敞开", async () => {
@@ -317,6 +318,11 @@ it("三瓣双卷按 p1 带心铺排，跨边无缝，两朵错行且卷心向外
 it("四合如意配方用四朵单云组成，在 D4 的八个操作下不变", async () => {
   const doc = ruyiRecipe("four");
   expect(ruyiRecipe("four", "../../../../docs/wenpu-spec.md")).toEqual(doc);
+  expect(doc.layers[1]).toMatchObject({
+    type: "rosette",
+    group: "C4",
+    items: [{ at: [0.25, 0.25], size: (17 * doc.repeat.w) / 40, rotate: -45 }],
+  });
   const image = await renderPixels(renderTile(withoutGround(doc)).svg, 254);
   expect(regions(image)).toBe(4);
   expect(regions(image, false)).toBe(1);
@@ -341,6 +347,25 @@ it("四合如意配方用四朵单云组成，在 D4 的八个操作下不变", 
     expect(delta / (4 * ink)).toBeLessThan(0.01);
   }
 });
+
+it.each([254, 300])(
+  "四合如意在 %i dpi 下遍历中瓣高度和肩部笔宽，四朵云头互不粘连",
+  async (dpi) => {
+    const recipe = ruyiRecipe("four");
+    for (let peak = 16; peak <= 28; peak++) {
+      for (let stroke = 6; stroke <= 10; stroke++) {
+        const doc = applyOps(recipe, [
+          { op: "set_gen_param", motif: "cloud", params: { peak, stroke } },
+        ]);
+        const image = await renderPixels(
+          renderTile(doc, { layers: ["main"] }).svg,
+          dpi,
+        );
+        expect(regions(image), `peak=${peak}, stroke=${stroke}`).toBe(4);
+      }
+    }
+  },
+);
 
 it("垂云横襕按带饰 p1 水平平移，上沿和接弧各自跨过左右边界", async () => {
   const { image, large } = await expectSeams(

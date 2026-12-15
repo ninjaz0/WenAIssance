@@ -103,6 +103,8 @@
 
 **四合如意配方**　用 `head` 母题配合 `rosette` 图层。把一朵云头的对称轴对到正方形的对角线上，再由 `C4` 生成四个方向。组合图案在 `D4` 的四次旋转和四次镜像下都不变，无需叠画镜像副本。
 
+正方形单元关带心，`at = [0.25, 0.25]`、`rotate = -45`，推荐 `size = 17w/40`。在边长 40 毫米的单元里取 17 毫米，可在整个 `peak` 16–28、`stroke` 6–10 范围内保留云头间隙。取 17.5 毫米时，`peak` 达到 27 或 28 会出现粘连。
+
 ```json
 {
   "version": "0.1", "id": "wp_ruyi_four", "name": "四合如意", "unit": "mm", "sources": [],
@@ -118,7 +120,7 @@
   "layers": [
     { "type": "fill", "id": "ground", "color": "paper" },
     { "type": "rosette", "id": "main", "group": "C4", "div": [1, 1], "centered": false,
-      "items": [{ "motif": "cloud", "at": [0.25, 0.25], "size": 17.5, "rotate": -45, "mirror": false }] }
+      "items": [{ "motif": "cloud", "at": [0.25, 0.25], "size": 17, "rotate": -45, "mirror": false }] }
   ],
   "provenance": { "parent": null, "ops": [], "ai": [], "human": [] }
 }

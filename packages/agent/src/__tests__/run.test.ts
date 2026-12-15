@@ -228,6 +228,32 @@ it("卍字提示词区分旧谱和新建，给出各形制的臂长及连续铺�
     expect(prompt).toContain(text);
 });
 
+it("四合如意提示词给出适用于整个中瓣高度范围的尺寸", async () => {
+  const llm = scripted([
+    {
+      op: "replace_motif",
+      motif: "flower",
+      def: {
+        kind: "gen",
+        gen: "ruyi_cloud",
+        params: { style: "head", peak: 28, stroke: 9 },
+        fills: ["ink"],
+      },
+    },
+  ]);
+  const result = await runAgent({
+    wenpu,
+    instruction: "把团花换成如意云头",
+    llm,
+  });
+  expect(result.passedFirstTry).toBe(true);
+  const prompt = llm.mock.calls[0][0].messages[0].content;
+  expect(prompt).toContain("ruyi_cloud(style,peak,stroke)");
+  expect(prompt).toContain("peak 为中瓣高度 16–28");
+  expect(prompt).toContain("size 为单元宽的 17/40");
+  expect(prompt).not.toContain("7/16");
+});
+
 it("提示词带契约操作清单、原谱摘要、当前诊断和已核验条目，警告不阻塞", async () => {
   const entry: KbEntry = {
     version: "0.1",
