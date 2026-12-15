@@ -285,6 +285,12 @@ it("长宽比超限时写明实际比例，未放置的位图不要求附图", a
   expect(reason(await restore(load, thin))).toBe(
     "纹谱「main」的花回长宽比为 20:1，超出演示范围（不超过 16:1）",
   );
+  // 刚过上限时多显示几位，不会写成 16:1。
+  thin.wenpus.main.repeat.w = 80.005;
+  thin.wenpus.main.repeat.h = 5;
+  expect(reason(await restore(load, thin))).toBe(
+    "纹谱「main」的花回长宽比为 16.001:1，超出演示范围（不超过 16:1）",
+  );
   const unplaced = json(demo);
   Object.assign(unplaced.wenpus.main.motifs, {
     diamond: raster.motifs.diamond,
@@ -292,6 +298,35 @@ it("长宽比超限时写明实际比例，未放置的位图不要求附图", a
   ok(await restore(load, unplaced));
   const placed = json({ ...demo, wenpus: { main: raster } });
   expect(reason(await restore(load, placed))).toContain("diamond.png");
+});
+
+it("草案对空白和换行的判断不依赖正则引擎", () => {
+  // JS 与 Python 的 \s、. 含义不同，草案写明字符集合，两端结果一致。
+  const valid = (patch: object) => validate(json({ ...demo, ...patch }));
+  const ai = (model: string) => ({
+    steps: [{ ...demo.steps[0], actor: "ai", model }],
+  });
+  for (const model of [
+    " ",
+    "\t\n",
+    "\u3000",
+    "\u00a0",
+    "\u0085",
+    "\ufeff",
+    "\u001f",
+  ])
+    expect(valid(ai(model)), JSON.stringify(model)).toBe(false);
+  expect(valid(ai("gpt-image-2"))).toBe(true);
+  const plan = (patch: object) => ({ outfit: { ...demo.outfit, ...patch } });
+  for (const id of ["of_abc\n", "of_a b", "of_"])
+    expect(valid(plan({ id })), JSON.stringify(id)).toBe(false);
+  for (const template of [
+    "mamian\n",
+    "garmentcode:a\rb",
+    "garmentcode:a\u2028b",
+  ])
+    expect(valid(plan({ template })), JSON.stringify(template)).toBe(false);
+  expect(valid(plan({ template: "garmentcode:skirt_2_panels" }))).toBe(true);
 });
 
 it("另存了原谱的记录按派生关系展示来源和换色", async () => {

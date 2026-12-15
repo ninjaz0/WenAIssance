@@ -47,15 +47,32 @@ def test_endpoints():
         assert client.get(
             qr, params={"origin": "http://127.0.0.1:5174"}
         ).content.startswith(b"\x89PNG")
-        # Python 的 $ 也匹配末尾换行之前，草案用 $(?!\n) 收紧；AI 步骤的模型名不能全是空白。
+
+        # Python 的 $ 也匹配末尾换行之前，. 和 \s 的范围也与 JS 不同，草案写明字符集合。
+        def ai(model: str) -> dict:
+            return {
+                **data,
+                "steps": [{**data["steps"][0], "actor": "ai", "model": model}],
+            }
+
+        def plan(**patch: str) -> dict:
+            return {**data, "outfit": {**data["outfit"], **patch}}
+
         for bad in (
             {**data, "created": data["created"] + "\n"},
-            {**data, "steps": [{**data["steps"][0], "actor": "ai", "model": " "}]},
+            *(ai(model) for model in (" ", "\x85", "\ufeff", "\x1f")),
+            plan(id=data["outfit"]["id"] + "\n"),
+            plan(template="garmentcode:a\rb"),
         ):
             assert (
                 client.post("/api/designs", json=bad, headers=headers).status_code
                 == 422
-            )
+            ), bad
+        for good in (ai("gpt-image-2"), plan(template="garmentcode:skirt_2_panels")):
+            assert (
+                client.post("/api/designs", json=good, headers=headers).status_code
+                == 200
+            ), good
         data["outfit"]["patterns"]["main"] = "missing"
         assert (
             client.post("/api/designs", json=data, headers=headers).status_code == 422

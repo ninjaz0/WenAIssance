@@ -9,11 +9,11 @@
     },
     "id": {
       "type": "string",
-      "pattern": "^of_.+"
+      "pattern": "^of_[A-Za-z0-9_-]+$(?!\\n)"
     },
     "template": {
       "type": "string",
-      "pattern": "^(scarf|mamian|garmentcode:.+)$(?!\\n)"
+      "pattern": "^(scarf|mamian|garmentcode:[^\\n\\r\\u2028\\u2029]+)$(?!\\n)"
     },
     "params": {
       "type": "object"

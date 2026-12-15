@@ -23,13 +23,19 @@ export function colorChanges(engine: PatternEngine, from: Wenpu, to: Wenpu) {
     .map((d) => d.text);
 }
 
+const maxRatio = 16;
 // 花回宽高须为正数，长宽比不超过 16:1，否则排布无法演示。没有问题时返回 undefined。
 export function tileProblem({ widthMm, heightMm }: TileSet[Slot]) {
   if (![widthMm, heightMm].every((n) => Number.isFinite(n) && n > 0))
     return "花回宽高须为正数";
   const ratio = Math.max(widthMm / heightMm, heightMm / widthMm);
-  if (ratio > 16)
-    return `花回长宽比为 ${Number(ratio.toFixed(2))}:1，超出演示范围（不超过 16:1）`;
+  if (ratio > maxRatio) {
+    // 刚过上限时逐位加精度，免得显示成上限本身。
+    let shown = Number(ratio.toFixed(2));
+    for (let digits = 3; shown <= maxRatio && digits <= 15; digits++)
+      shown = Number(ratio.toFixed(digits));
+    return `花回长宽比为 ${shown}:1，超出演示范围（不超过 ${maxRatio}:1）`;
+  }
 }
 
 type Layer = Wenpu["layers"][number];
