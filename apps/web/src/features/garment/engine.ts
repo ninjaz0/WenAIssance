@@ -4,14 +4,28 @@ import type { PatternEngine } from "../../../../../packages/garment/src/derive";
 import { coordinate } from "../../../../../packages/garment/src/collection";
 import { palettes } from "../../../../../packages/garment/src/palettes";
 
-const entries = import.meta.glob<PatternEngine>([
-  "../../../../../packages/wenpu/src/index.ts",
-  "../../../../../packages/garment/dist/wenpu.mjs",
-]);
-const load =
-  entries["../../../../../packages/wenpu/src/index.ts"] ??
-  entries["../../../../../packages/garment/dist/wenpu.mjs"];
-export const hasEngine = Boolean(load);
+// 引擎按需加载，不进首屏包。satisfies 让 tsc 检查 PatternEngine 与引擎实现一致。
+let loading: Promise<PatternEngine> | undefined;
+let ready: PatternEngine | undefined;
+export function loadEngine() {
+  loading ??= (
+    import(
+      "../../../../../packages/wenpu/src/index"
+    ) satisfies Promise<PatternEngine>
+  ).then(
+    (engine) => (ready = engine),
+    (error) => {
+      loading = undefined;
+      throw error;
+    },
+  );
+  return loading;
+}
+// collection 只由 makeCollection 产生，它先等引擎加载完，所以有 collection 时可同步取用。
+export function loadedEngine() {
+  if (!ready) throw Error("纹谱引擎尚未加载");
+  return ready;
+}
 export const examples = {
   方菱位图: async () => ({
     ...(await import(
@@ -31,6 +45,5 @@ export async function makeCollection(
   color: number,
   files?: Attachments,
 ) {
-  if (!load) throw Error("纹谱引擎未安装，请先构建联调模块。");
-  return coordinate(await load(), input, palettes[color], files);
+  return coordinate(await loadEngine(), input, palettes[color], files);
 }

@@ -34,8 +34,14 @@ export async function prepareImages(origin: Wenpu, files: Attachments) {
   const used: Attachments = Object.create(null);
   const blobs = new Map<string, Blob>();
   let total = 0;
-  for (const motif of Object.values(origin.motifs)) {
-    if (motif.kind !== "raster") continue;
+  // 只读取图层实际放置的位图母题，未放置的定义不需要附图。
+  const placed = new Set(
+    origin.layers.flatMap((layer) =>
+      layer.type === "fill" ? [] : layer.items.map((item) => item.motif),
+    ),
+  );
+  for (const [id, motif] of Object.entries(origin.motifs)) {
+    if (motif.kind !== "raster" || !placed.has(id)) continue;
     const {
       href,
       px: [width, height],

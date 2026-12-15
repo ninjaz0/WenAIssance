@@ -16,7 +16,7 @@ export interface PatternEngine {
     ops: Op[],
     meta: { actor: "human"; note: string },
   ): Wenpu;
-  check(w: Wenpu): Diagnostic[];
+  check(w: Wenpu, ctx?: { boundEdges?: Record<string, number> }): Diagnostic[];
   diff(a: Wenpu, b: Wenpu): { text: string }[];
   renderTile(w: Wenpu): { svg: string; widthMm: number; heightMm: number };
   inlineImages(
