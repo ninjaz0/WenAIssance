@@ -35,20 +35,15 @@ function openWorkbench() {
 
 ## 复现测试
 
-`pnpm check` 会运行路由、原子操作、持久化、撤销重做、检查器、生成器和无缝平铺测试。也可在根目录单独运行以下命令。
+`pnpm check` 会运行路由、原子操作、持久化、撤销重做、检查器、生成器和无缝平铺测试，也会在 jsdom 中运行 5 项 Testing Library 控件测试。可在根目录单独运行工作台测试。
 
 ```sh
-pnpm exec vitest run apps/web/src/features/workbench/workbench.test.tsx
+pnpm exec vitest run apps/web/src/features/workbench/
 ```
 
 `fixtures/` 只保留 `a/contract-analysis` 的 `32712ef` 中 `contracts/fixtures/analysis/met-69767.json` 的 `wenpu_draft` 和原配的 `met-69767-cell.png`。它们是 A 手填的联调占位示例，不能视为真实文物分析。测试按每毫米 4 像素渲染，检查四个 280 × 200 区域的像素一致且无透明接缝。
 
-额外的 Testing Library 控件测试需要 DOM 环境。仓库未安装这两项测试工具，以下命令仅在被忽略的 `var/wb-test` 下准备临时环境，不改工作区依赖清单或锁文件。
-
-```sh
-npm install --prefix var/wb-test --ignore-scripts --package-lock=false --no-save --no-fund --no-audit @testing-library/dom@10.4.1 jsdom@26.1.0
-pnpm exec vitest run --config apps/web/src/features/workbench/vitest.controls.mjs
-```
+TODO：#6 合入后，测试直接读取 `contracts/fixtures/analysis/met-69767.json` 的 `wenpu_draft` 和同目录的 `met-69767-cell.png`，删除工作台 `fixtures/` 下的两份副本。
 
 ## 在浏览器测量预览更新
 
