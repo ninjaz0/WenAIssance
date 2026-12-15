@@ -214,7 +214,10 @@ it("连续四轮违反 C002 时回滚，候选诊断和建议值只留在结果�
 it("提示词把字符串 id 和数字下标分开，按当前原谱列出引用范围", () => {
   const prompt = systemPrompt(parse(derived), []);
   expect(prompt).toContain("layer、motif、color 都填字符串 id");
-  expect(prompt).toContain('{"op":"set_group","layer":"main","group":"p4m"}');
+  expect(prompt).toContain(
+    '{"op":"set_group","layer":"demo-layer","group":"p2"}',
+  );
+  expect(prompt).toContain("实际 id 以当前原谱为准");
   expect(prompt).toContain("index 是从 0 开始的整数下标");
   expect(prompt).toContain(
     JSON.stringify({

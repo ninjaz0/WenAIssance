@@ -1,7 +1,8 @@
+import { runAgent } from "@wenaissance/agent";
 import { check } from "@wenaissance/wenpu";
 import { expect, it } from "vitest";
 import { categories, loadFixture, loadInstructions } from "./cases.ts";
-import { mismatches } from "./evaluate.ts";
+import { mismatches, score } from "./evaluate.ts";
 
 const tasks = loadInstructions();
 
@@ -16,6 +17,35 @@ it("指令共 40 条，六类各至少 5 条，编号和中文指令唯一", () 
   expect(new Set(tasks.map((t) => t.id)).size).toBe(40);
   expect(new Set(tasks.map((t) => t.instruction)).size).toBe(40);
   for (const task of tasks) expect(task.instruction).toMatch(/\p{Script=Han}/u);
+});
+
+it("照抄系统提示的操作示例不能通过任何一题，示例图层和目标群也避开题目", async () => {
+  for (const task of tasks) {
+    const wenpu = loadFixture(task);
+    const result = await runAgent({
+      wenpu,
+      instruction: task.instruction,
+      maxRounds: 1,
+      llm: async ({ messages }) => {
+        const prompt = messages[0].content;
+        // 若新增示例，需要逐条重放，不能只测第一条。
+        expect(prompt.match(/"op"\s*:/g)).toHaveLength(1);
+        const example = prompt.match(/操作示例 (\{.*?\})。/)?.[1];
+        expect(example).toBeDefined();
+        return { choices: [{ message: { content: `{"ops":[${example}]}` } }] };
+      },
+    });
+    expect(score(task, result).passed, task.id).toBe(false);
+    const [op] = result.log.rounds[0].ops;
+    if (op.op !== "set_group") throw new Error("预期换群示例");
+    expect(
+      wenpu.layers.map((l) => l.id),
+      task.id,
+    ).not.toContain(op.layer);
+    for (const [key, value] of Object.entries(task.expect)) {
+      if (key.endsWith("/group")) expect(value, task.id).not.toBe(op.group);
+    }
+  }
 });
 
 it("每份起始纹谱均无 error，原谱不能直接通过正例，色值没有被 YAML 注释截断", () => {
