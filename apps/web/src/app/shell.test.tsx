@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { expect, it } from "vitest";
 import { routes, Shell } from "./shell";
+
 it("路由不重复", () => {
   expect(new Set(routes.map((r) => r.path)).size).toBe(routes.length);
 });
@@ -22,6 +23,9 @@ it.each([
   expect(html).toContain('aria-current="page"');
   const main = html.split("<main")[1];
   expect(main).toContain(`>${title}</h1>`);
-  expect(main).toContain(`docs/tasks/${owner}-`);
+  if (url.startsWith("/workbench/")) {
+    expect(main).toContain("找不到这份设计");
+    expect(main).toMatch(/href="\/"[^>]*>返回入口<\/a>/);
+  } else expect(main).toContain(`docs/tasks/${owner}-`);
   if (param) expect(main).toContain(`>${param}</code>`);
 });
