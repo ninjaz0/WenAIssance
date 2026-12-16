@@ -11,13 +11,39 @@ function generator(name: string) {
 const wan = generator("wan"),
   tortoise = generator("tortoise");
 
-it("卍字按整百分比取臂长和笔宽，越界夹紧，非法值回退，忽略未知参数", () => {
-  expect(wan({})).toEqual(wan({ arm: 20, stroke: 8, direction: "left" }));
-  expect(wan({ arm: 0, stroke: -1 })).toEqual(wan({ arm: 14, stroke: 3 }));
-  expect(wan({ arm: 99, stroke: 99 })).toEqual(wan({ arm: 26, stroke: 10 }));
-  expect(wan({ arm: 19.5, stroke: 8.4 })).toEqual(wan({}));
-  expect(wan({ arm: NaN, stroke: "3", direction: "x", n: 3 })).toEqual(wan({}));
+it("旧谱缺少形制时仍用 legacy，显式传入未知形制时沿用 linked", () => {
+  expect(wan({})).toEqual(
+    wan({ style: "legacy", arm: 20, stroke: 8, direction: "left" }),
+  );
+  const params = { style: "linked", arm: 25, stroke: 8, direction: "left" };
+  expect(wan({ style: "unknown" })).toEqual(wan(params));
+  expect(wan({ style: 1, arm: 17 })).toEqual(wan({ ...params, arm: 17 }));
 });
+
+const wanStyles = [
+  { style: "linked", defaultArm: 25, maxArm: 25 },
+  { style: "framed", defaultArm: 25, maxArm: 26 },
+  { style: "legacy", defaultArm: 20, maxArm: 26 },
+];
+
+it.each(wanStyles)(
+  "$style 的臂长和笔宽取整、夹紧，非法值回退，忽略未知参数",
+  ({ style, defaultArm, maxArm }) => {
+    expect(wan({ style, arm: NaN, stroke: "3", direction: "x", n: 3 })).toEqual(
+      wan({ style }),
+    );
+    for (const direction of ["left", "right"]) {
+      const params = { style, direction };
+      const withSize = (arm: number, stroke: number) =>
+        wan({ ...params, arm, stroke });
+      expect(wan(params)).toEqual(withSize(defaultArm, 8));
+      expect(withSize(0, -1)).toEqual(withSize(14, 3));
+      expect(withSize(99, 99)).toEqual(withSize(maxArm, 10));
+      expect(withSize(19.5, 8.4)).toEqual(withSize(20, 8));
+      expect(withSize(Infinity, NaN)).toEqual(wan(params));
+    }
+  },
+);
 
 // 全部边均为横竖线，非相邻边的包围盒只要相交，就存在交叉、重合或自接触。
 function simpleOrthogonal(points: Point[]) {
@@ -36,32 +62,72 @@ function simpleOrthogonal(points: Point[]) {
   });
 }
 
-it("卍字全部臂长、笔宽和旋向均为单一闭合轮廓，四边中点各留一个等宽接头", () => {
-  for (let arm = 14; arm <= 26; arm++)
-    for (let stroke = 3; stroke <= 10; stroke++)
-      for (const direction of ["left", "right"]) {
-        const { viewBox, paths } = wan({ arm, stroke, direction });
-        expect(viewBox).toEqual([-50, -50, 100, 100]);
-        expect(paths).toHaveLength(1);
-        const [{ d, fillIndex }] = paths;
-        expect(fillIndex).toBe(0);
-        expect(d).toMatch(/^M[^MZ]+Z$/);
-        const [outline] = flatten(d);
-        expect(simpleOrthogonal(outline)).toBe(true);
-        for (const axis of [0, 1]) {
-          expect(outline.every((p) => Math.abs(p[axis]) <= 50)).toBe(true);
-          for (const edge of [-50, 50]) {
-            const ends = outline
-              .filter((p) => p[axis] === edge)
-              .map((p) => p[1 - axis]);
-            expect(ends.sort((a, b) => a - b)).toEqual([
-              -stroke / 2,
-              stroke / 2,
-            ]);
+// 旧版回折和细框方格都从四边中点出笔，每个端面只应有两个顶点。
+function expectEdgeJoins(points: Point[], width: number) {
+  for (const axis of [0, 1])
+    for (const edge of [-50, 50]) {
+      const ends = points
+        .filter((p) => p[axis] === edge)
+        .map((p) => p[1 - axis]);
+      expect(ends.sort((a, b) => a - b)).toEqual([-width / 2, width / 2]);
+    }
+}
+
+it.each(wanStyles)(
+  "$style 全部臂长、笔宽和旋向的轮廓均闭合、无自交且不越界",
+  ({ style, maxArm }) => {
+    for (let arm = 14; arm <= maxArm; arm++)
+      for (let stroke = 3; stroke <= 10; stroke++)
+        for (const direction of ["left", "right"]) {
+          const { viewBox, paths } = wan({ style, arm, stroke, direction });
+          expect(viewBox).toEqual([-50, -50, 100, 100]);
+          const main = paths.filter((p) => p.fillIndex === 0);
+          expect(main).toHaveLength(1);
+          expect(main[0].d).toMatch(/^M[^MZ]+Z$(?!\n)/);
+          const loops = paths.flatMap(({ d, fillIndex }) => {
+            expect([0, 1]).toContain(fillIndex);
+            expect(d).toMatch(/^(M[^MZ]+Z)+$(?!\n)/);
+            return flatten(d);
+          });
+          expect(loops.every(simpleOrthogonal)).toBe(true);
+          const points = loops.flat();
+          expect(
+            points.every(([x, y]) => Math.abs(x) <= 50 && Math.abs(y) <= 50),
+          ).toBe(true);
+          if (style === "legacy") {
+            expect(paths).toHaveLength(1);
+            expectEdgeJoins(points, stroke);
           }
+          if (style === "framed") expectEdgeJoins(points, stroke / 2);
         }
+  },
+);
+
+it.each(["left", "right"])(
+  "linked %s 缺省臂端等宽直连，缩短后才出现半宽接笔",
+  (direction) => {
+    for (let stroke = 3; stroke <= 10; stroke++) {
+      const direct = wan({ style: "linked", direction, stroke }).paths;
+      const short = wan({ style: "linked", direction, stroke, arm: 24 }).paths;
+      expect(direct.map((p) => p.fillIndex)).toEqual([0]);
+      expect(short.map((p) => p.fillIndex)).toEqual([1, 0]);
+      const center = direction === "left" ? 25 : -25;
+      for (const [path, half] of [
+        [direct[0], stroke / 2],
+        [short[0], stroke / 4],
+      ] as const) {
+        const ends = flatten(path.d)
+          .flat()
+          .filter(([, y]) => y === -25)
+          .map(([x]) => x);
+        expect(ends.sort((a, b) => a - b)).toEqual([
+          center - half,
+          center + half,
+        ]);
       }
-});
+    }
+  },
+);
 
 it("龟背缺省为素格，笔宽夹紧取整，内框和圆点独立开关", () => {
   expect(tortoise({})).toEqual(

@@ -1,13 +1,12 @@
 import type { Point } from "../types.ts";
+import { paramValue, wanStroke, wanStyle, wanStyles } from "./params.ts";
 export type Geometry = {
   viewBox: [number, number, number, number];
   paths: { d: string; fillIndex: number }[];
 };
 type Generator = (params: Record<string, unknown>) => Geometry;
-function count(value: unknown, fallback: number, min: number, max: number) {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.min(max, Math.max(min, Math.round(value)))
-    : fallback;
+function count(value: unknown, defaultValue: number, min: number, max: number) {
+  return paramValue(value, { min, max, defaultValue });
 }
 
 // 方螺旋沿中心线向两侧各扩半个笔宽，拐角取相邻边的交点。
@@ -76,11 +75,9 @@ const rosette: Generator = (params) => {
   return { viewBox: [0, 0, 100, 100], paths };
 };
 
-const wan: Generator = ({ arm, stroke, direction }) => {
+function returningArm(a: number, r: number): Point[] {
   // 外折距字心 40，第一折离字心和外折都至少 14，最粗的笔画之间仍留 4。
-  const a = count(arm, 20, 14, 26),
-    b = 40,
-    r = count(stroke, 8, 3, 10) / 2;
+  const b = 40;
   // 右臂从中心向上折，绕回上边中点。正负偏移分别描出这条臂的两侧。
   function edge(t: number): Point[] {
     return [
@@ -92,18 +89,70 @@ const wan: Generator = ({ arm, stroke, direction }) => {
       [t, -50],
     ];
   }
-  // 四臂共用中心转角，连成单一轮廓，换旋向只需左右翻转。
-  let side: Point[] = [[r, r], ...edge(r), ...edge(-r).reverse()];
-  const outline: Point[] = [];
-  for (let k = 0; k < 4; k++) {
-    for (const [x, y] of side)
-      outline.push([direction === "right" ? -x : x, y]);
-    side = side.map(([x, y]) => [y, -x]);
+  return [[r, r], ...edge(r), ...edge(-r).reverse()];
+}
+
+const wan: Generator = (params) => {
+  const { direction } = params;
+  const style = wanStyle(params.style),
+    a = paramValue(params.arm, wanStyles[style].arm),
+    r = paramValue(params.stroke, wanStroke) / 2,
+    t = r / 2;
+  const paths: Geometry["paths"] = [];
+
+  // 四臂共用中心转角，连成单一轮廓。外围的接笔则各自闭合。
+  function fourfold(side: Point[], separate = false) {
+    const quarters: string[] = [];
+    for (let k = 0; k < 4; k++) {
+      quarters.push(
+        side.map(([x, y]) => [direction === "right" ? -x : x, y]).join("L"),
+      );
+      side = side.map(([x, y]) => [y, -x]);
+    }
+    return `M${quarters.join(separate ? "ZM" : "L")}Z`;
   }
-  return {
-    viewBox: [-50, -50, 100, 100],
-    paths: [{ d: `M${outline.join("L")}Z`, fillIndex: 0 }],
-  };
+
+  function bentArm(bend: number, end: number): Point[] {
+    return [
+      [r, r],
+      [bend + r, r],
+      [bend + r, -end],
+      [bend - r, -end],
+      [bend - r, -r],
+    ];
+  }
+
+  // 细线伸进主笔，主笔后画，避免接头处露底。
+  function stem(x: number, start: number, end: number) {
+    const points: Point[] = [
+      [x - t, -start + t],
+      [x + t, -start + t],
+      [x + t, -end],
+      [x - t, -end],
+    ];
+    paths.push({ d: fourfold(points, true), fillIndex: 1 });
+  }
+
+  let side: Point[];
+  if (style === "legacy") {
+    side = returningArm(a, r);
+  } else if (style === "framed") {
+    // 臂端接方框，框的四边中点各伸出一笔接邻框。
+    const outer = 40 + t,
+      inner = 40 - t;
+    const frame = `M-${outer} -${outer}H${outer}V${outer}H-${outer}Z`;
+    const hole = `M-${inner} -${inner}V${inner}H${inner}V-${inner}Z`;
+    paths.push({ d: frame + hole, fillIndex: 1 });
+    stem(a, a, 40);
+    stem(0, 40, 50);
+    side = bentArm(a, a);
+  } else {
+    // 邻字中心相差 (50, -50)，两臂在中点相接。
+    side = bentArm(25, a);
+    if (a < 25) stem(25, a, 25);
+  }
+  paths.push({ d: fourfold(side), fillIndex: 0 });
+  return { viewBox: [-50, -50, 100, 100], paths };
 };
 
 // 以中心到边的垂距定正六边形，顶点朝上。内轮廓反向，非零填充下保留格内底色。

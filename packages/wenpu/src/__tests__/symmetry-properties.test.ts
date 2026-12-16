@@ -1,5 +1,14 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect } from "vitest";
-import { check, parse, renderRegion, renderTile, symmetry } from "../index.ts";
+import {
+  applyOps,
+  check,
+  newWanParams,
+  parse,
+  renderRegion,
+  renderTile,
+  symmetry,
+} from "../index.ts";
 import { renderPixels } from "../node-raster.ts";
 import { identity, multiply, apply, translate } from "../symmetry/matrix.ts";
 import type { Matrix } from "../symmetry/matrix.ts";
@@ -11,6 +20,7 @@ import type {
   Point,
 } from "../types.ts";
 import { sample } from "./sample.ts";
+import wanP4 from "./fixtures/wan-p4.json" with { type: "json" };
 
 type Picture = Awaited<ReturnType<typeof renderPixels>>;
 function alpha(image: Picture, x: number, y: number) {
@@ -84,7 +94,33 @@ async function expectSeams(doc: Wenpu, dpi: number) {
     expect(ink).toBeGreaterThan(20);
     expect(delta / ink).toBeLessThan(0.16);
   }
-  return image;
+  return { image, large };
+}
+
+// 在 2×2 花回上从一个有墨像素出发，沿上下左右漫填，外边界按周期接回。
+// 只比对边缘无法发现主笔与接笔之间的断口。
+function expectConnected({ width, height, pixels }: Picture) {
+  const ink = new Uint8Array(width * height);
+  for (let i = 0; i < ink.length; i++)
+    ink[i] = Number(pixels[4 * i + 3] >= 128);
+  const start = ink.indexOf(1);
+  expect(start).toBeGreaterThanOrEqual(0);
+  const queue = [start];
+  ink[start] = 0;
+  function visit(i: number) {
+    if (!ink[i]) return;
+    ink[i] = 0;
+    queue.push(i);
+  }
+  for (let k = 0; k < queue.length; k++) {
+    const i = queue[k],
+      x = i % width;
+    visit(x === 0 ? i + width - 1 : i - 1);
+    visit(x === width - 1 ? i - width + 1 : i + 1);
+    visit((i - width + ink.length) % ink.length);
+    visit((i + width) % ink.length);
+  }
+  expect(ink.indexOf(1)).toBe(-1);
 }
 
 const wallpaper: Record<WallpaperGroup, number> = {
@@ -221,7 +257,7 @@ for (const { layer, order, ops, centered, ratio = 1 } of cases) {
     });
     it("跨界像素带与双倍花回内部接缝一致，区域原点可分数平移", async () => {
       const doc = pattern([0.018, 0.021], 11);
-      const image = await expectSeams(doc, dpi);
+      const { image } = await expectSeams(doc, dpi);
       const shifted = await renderPixels(
         renderRegion(doc, {
           widthMm: w,
@@ -239,6 +275,7 @@ for (const { layer, order, ops, centered, ratio = 1 } of cases) {
 
 async function continuous({
   group,
+  centered = false,
   gen,
   params = {},
   positions,
@@ -246,6 +283,7 @@ async function continuous({
   crossings,
 }: {
   group: WallpaperGroup;
+  centered?: boolean;
   gen: "wan" | "tortoise";
   params?: Record<string, unknown>;
   positions: Point[];
@@ -256,16 +294,18 @@ async function continuous({
     type: "wallpaper",
     id: "a",
     group,
+    centered,
     items: positions.map((at) => ({ motif: "f", at, size })),
   });
   doc.motifs.f = { kind: "gen", gen, params, fills: ["black"] };
   if (gen === "tortoise") doc.repeat.h = doc.repeat.w * Math.sqrt(3);
   expect(check(parse(doc)).filter((d) => d.level === "error")).toEqual([]);
-  const image = await expectSeams(doc, 254);
-  const { ops, centered } = symmetry.groups[group];
+  const { image, large } = await expectSeams(doc, 254);
+  if (gen === "wan") expectConnected(large);
+  const { ops } = symmetry.groups[group];
   for (const op of ops)
     expect(error(image, image, (x, y) => apply(op, [x, y]))).toBeLessThan(0.12);
-  if (centered === "implicit")
+  if (centered || symmetry.groups[group].centered === "implicit")
     expect(error(image, image, (x, y) => [x + 0.5, y + 0.5])).toBeLessThan(
       0.12,
     );
@@ -282,16 +322,112 @@ async function continuous({
   return image;
 }
 
+it("无形制的旧 p4 卍字在 200 dpi 下逐像素回放，四边仍接成一张网", async () => {
+  // 样例与主纹层 RGBA 基准均取自 338432a 的 README 和渲染器。
+  const doc = parse(wanP4);
+  expect(doc.motifs.m.params).not.toHaveProperty("style");
+  const image = await renderPixels(
+    renderTile(doc, { layers: ["main"] }).svg,
+    200,
+  );
+  expect(createHash("sha256").update(image.pixels).digest("hex")).toBe(
+    "100dca8d653d4cd3288f29cdefe20a29cdf9ff316e08f3daecbc4fac2cec4ad0",
+  );
+  expectConnected(image);
+  for (let i = 0; i < 6; i++) {
+    const middle = (i + 0.5) / 6;
+    expect(sampleAlpha(image, middle, 0)).toBe(1);
+    expect(sampleAlpha(image, 0, middle)).toBe(1);
+  }
+});
+
+it("新建错行直连卍字保存后重开，形制、尺寸和跨花回接笔不变", async () => {
+  const base = sample({
+    type: "wallpaper",
+    id: "a",
+    group: "p1",
+    centered: true,
+    items: [{ motif: "f", at: [0.25, 0.25], size: 40 }],
+  });
+  const created = applyOps(
+    base,
+    [
+      {
+        op: "replace_motif",
+        motif: "f",
+        def: {
+          kind: "gen",
+          gen: "wan",
+          params: newWanParams,
+          fills: ["black"],
+        },
+      },
+    ],
+    { actor: "human" },
+  );
+  const reopened = parse(JSON.parse(JSON.stringify(created)));
+  expect(reopened.motifs.f.params).toEqual({
+    style: "linked",
+    arm: 25,
+    stroke: 8,
+  });
+  expect(renderTile(reopened)).toEqual(renderTile(created));
+  const { large } = await expectSeams(reopened, 254);
+  expectConnected(large);
+});
+
+it.each(["left", "right"])(
+  "linked %s 错行直连和细接笔都跨花回连通",
+  async (direction) => {
+    for (const arm of [undefined, 14]) {
+      const image = await continuous({
+        group: "p1",
+        centered: true,
+        gen: "wan",
+        params: { style: "linked", direction, arm },
+        positions: [[0.25, 0.25]],
+        size: 40,
+        crossings: [0, 0.5],
+      });
+      // 左上字的上臂在上边界转弯，细接笔只占主笔中间的一半。
+      const left = direction === "left";
+      expect(sampleAlpha(image, 0.125, 0)).toBe(left ? 1 : 0);
+      expect(sampleAlpha(image, 0.375, 0)).toBe(left ? 0 : 1);
+      expect(sampleAlpha(image, left ? 0.53 : 0.03, 0)).toBe(
+        arm === undefined ? 1 : 0,
+      );
+    }
+  },
+);
+
+it.each(["left", "right"])(
+  "framed %s 四臂接框，框内透底，相邻方框连通",
+  async (direction) => {
+    const image = await continuous({
+      group: "p1",
+      gen: "wan",
+      params: { style: "framed", direction },
+      positions: [[0.5, 0.5]],
+      size: 40,
+      crossings: [0.5],
+    });
+    expect(sampleAlpha(image, 0.1, 0.3)).toBe(1);
+    expect(sampleAlpha(image, 0.15, 0.15)).toBe(0);
+    expect(sampleAlpha(image, 0.375, 0.25)).toBe(direction === "left" ? 1 : 0);
+    expect(sampleAlpha(image, 0.625, 0.25)).toBe(direction === "left" ? 0 : 1);
+  },
+);
+
 it.each([
   { direction: "left", arm: 20 },
   { direction: "right", arm: 14 },
 ])(
-  "p4 卍字按臂长 $arm 向 $direction 折，四臂接续",
+  "legacy p4 卍字按臂长 $arm 向 $direction 折，四臂接续",
   async ({ direction, arm }) => {
     const image = await continuous({
       group: "p4",
       gen: "wan",
-      params: { direction, arm },
+      params: { style: "legacy", direction, arm },
       positions: [[0.25, 0.25]],
       size: 20,
       crossings: [0.25, 0.75],
@@ -309,7 +445,7 @@ it("p4 每格一字时长臂细笔也跨过四边中点", async () => {
   await continuous({
     group: "p4",
     gen: "wan",
-    params: { arm: 26, stroke: 3 },
+    params: { style: "legacy", arm: 26, stroke: 3 },
     positions: [[0.5, 0.5]],
     size: 40,
     crossings: [0.5],
@@ -320,6 +456,7 @@ it("p4m 镜像卍字与方格相间，各接头连续", async () => {
   const image = await continuous({
     group: "p4m",
     gen: "wan",
+    params: { style: "legacy" },
     positions: [
       [0.125, 0.125],
       [0.375, 0.375],
