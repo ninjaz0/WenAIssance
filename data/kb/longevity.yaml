@@ -3,14 +3,17 @@ id: longevity
 name: 寿字纹
 aliases: []
 category: 天象与器物
-definition: 将寿字作为装饰图形，可与仙桃、仙鹤等母题组合。
-meaning: ""
-combos: []
+definition: 将“寿”字的笔画组织成装饰图形，可写成圆形篆字，称为团寿。
+meaning: 用“寿”字寄托对长寿的祝愿。明清织绣中，寿字也可与仙桃、仙鹤等图案相配。
+combos: [寿字与仙桃, 寿字与仙鹤, 团寿与菊花]
 periods: []
-carriers: [织绣]
-structures: []
+carriers: [织绣, 雕漆]
+structures: [团寿]
 usage_hint: null
 citations:
   - https://www.dpm.org.cn/Uploads/pdf/4634/T00010_00.pdf
+  - https://www.dpm.org.cn/Uploads/pdf/4634/T00011_00.pdf
+  - https://www.dpm.org.cn/collection/lacquerware/229357.html
+  - https://www.dpm.org.cn/collection/embroider/231366.html
 examples: []
 verified: { by: null, date: null, status: draft }

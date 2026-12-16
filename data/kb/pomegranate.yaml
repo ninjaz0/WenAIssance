@@ -3,14 +3,15 @@ id: pomegranate
 name: 石榴纹
 aliases: []
 category: 植物
-definition: 以石榴为装饰题材的图案，在陶瓷器上可见。
-meaning: ""
-combos: []
+definition: 以石榴为题材的装饰纹样，瓷器上可见带枝叶的石榴果实。
+meaning: 在传统吉祥图案中，石榴因籽多而寄托多子的愿望。与佛手、桃实同绘时，三种果实分别寄寓多子、多福、多寿，合称“三多”。
+combos: [石榴与佛手、桃实]
 periods: []
 carriers: [陶瓷]
-structures: []
+structures: [折枝]
 usage_hint: null
 citations:
   - https://www.dpm.org.cn/ceramics/talk/207216.html
+  - https://www.dpm.org.cn/collection/ceramic/227081.html
 examples: []
 verified: { by: null, date: null, status: draft }

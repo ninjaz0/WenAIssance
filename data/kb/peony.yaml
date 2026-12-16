@@ -3,14 +3,15 @@ id: peony
 name: 牡丹纹
 aliases: []
 category: 植物
-definition: 选取牡丹花形作装饰，可与缠枝构图结合。
-meaning: ""
-combos: []
+definition: 以牡丹花为主体的装饰纹样，可用相互缠绕的枝蔓串联花朵。
+meaning: 在传统吉祥图案中，牡丹常象征富贵。与瓶同绘可寓富贵平安，与白头翁鸟相配可寓富贵白头。
+combos: [牡丹与瓶, 牡丹与白头翁鸟]
 periods: []
 carriers: [五彩瓷]
-structures: []
+structures: [缠枝]
 usage_hint: null
 citations:
   - https://www.dpm.org.cn/collection/ceramic/226865.html
+  - https://www.dpm.org.cn/lemmas/241317.html
 examples: []
 verified: { by: null, date: null, status: draft }
