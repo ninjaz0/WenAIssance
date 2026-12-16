@@ -103,21 +103,38 @@ def _ops_out(ops: list[dict], to_work) -> list[dict]:
     return out
 
 
-def wallpaper_symmetry(cell, rc, work_shape, consistency) -> tuple[dict, list[str]]:
-    """在循环单元上判别，再把中心和轴放到工作图中央附近的那个花回里。"""
-    res = sym.wallpaper(cell, rc.kind, consistency)
-    m, (rw, rh) = rotation_affine(work_shape, rc.angle_deg)
+def tile_mapper(rc, work_shape, cell_shape):
+    """X 光高亮的花回：取工作图中心所在的那个花回，返回把单元坐标换到工作图的函数。
+
+    花回原点与 stack_cell 的取块位置一致：第 j 行起点是 (j * v[0], j * 高)，行内按宽度排开。
+    返回的函数 to_work(点, 是否方向)：方向只做旋转，不加平移。
+    """
+    m, _ = rotation_affine(work_shape, rc.angle_deg)
     inv = cv2.invertAffineTransform(m)
-    size = np.array([cell.shape[1], cell.shape[0]], float)
-    center_rot = m @ np.array([work_shape[1] / 2, work_shape[0] / 2, 1.0])
-    shift = np.floor(center_rot / size) * size
+    cw, ch = float(cell_shape[1]), float(cell_shape[0])
+    cx, cy = m @ np.array([work_shape[1] / 2, work_shape[0] / 2, 1.0])
+    j = np.floor(cy / ch)
+    row = j * float(rc.v[0])
+    origin = np.array([row + np.floor((cx - row) / cw) * cw, j * ch])
 
     def to_work(p, direction: bool):
         p = np.asarray(p, float)
         if direction:
             return inv[:, :2] @ p
-        return inv @ np.append(p + shift, 1.0)
+        return inv @ np.append(p + origin, 1.0)
 
+    return to_work
+
+
+def cell_quad(to_work, cell_shape) -> list[list[float]]:
+    """单元图四角（左上、右上、右下、左下）在工作图上的位置。"""
+    h, w = cell_shape[:2]
+    return [_pt(to_work((x, y), False)) for x, y in ((0, 0), (w, 0), (w, h), (0, h))]
+
+
+def wallpaper_symmetry(cell, rc, to_work, consistency) -> tuple[dict, list[str]]:
+    """在循环单元上判别，中心和轴换到 X 光高亮的那个花回里。"""
+    res = sym.wallpaper(cell, rc.kind, consistency)
     warnings = []
     if res.group is None:
         warnings.append("对称群判别不出来，只列出通过检验的操作")
@@ -185,12 +202,14 @@ def run(
         suffix = f"-{chosen}" if chosen else ""
         cell_url = storage.save(f"cells/{an_id}{suffix}.png", png(cell))
         ev_url = storage.save(f"cells/{an_id}{suffix}-evidence.png", png(ev_img))
+        to_work = tile_mapper(rc, (h, w), cell.shape)
         cell_info = {
             "image": cell_url,
             "width": int(cell.shape[1]),
             "height": int(cell.shape[0]),
             "evidence": ev_url,
             "evidence_max": emax,
+            "quad": cell_quad(to_work, cell.shape),
         }
         for i, (lat, r) in enumerate(zip(lattices, rcs, strict=True)):
             copies = (
@@ -215,7 +234,7 @@ def run(
         )
         composition = "wallpaper"
         symmetry, sym_warnings = wallpaper_symmetry(
-            cell, rc, (h, w), res["consistency"]
+            cell, rc, to_work, res["consistency"]
         )
         warnings.extend(sym_warnings)
     else:
