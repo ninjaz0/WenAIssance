@@ -476,6 +476,13 @@ export interface Cell {
    * 证据图里的最大证据数，灰度 255 对应它。
    */
   evidence_max: number;
+  /**
+   * X 光高亮的那个花回在工作图上的四个角，工作图像素，依次对应 image 的左上、右上、右下、左下。取工作图中央附近的一个花回，symmetry 里的中心和轴也落在这个花回里。12/16 起提供，旧记录可以没有。
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  quad?: [Point, Point, Point, Point];
   [k: string]: unknown;
 }
 export interface Symmetry {

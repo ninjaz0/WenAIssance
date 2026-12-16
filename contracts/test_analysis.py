@@ -84,3 +84,18 @@ def test_rejects_inconsistent(sample):
 @pytest.mark.parametrize("ref", ["/files/cells/an_x.png", "cells/a..b.png"])
 def test_accepts_plain_file_refs(ref):
     assert VALIDATOR.is_valid(variant(LATTICE, cell={**LATTICE["cell"], "image": ref}))
+
+
+def test_cell_quad_optional_four_points():
+    """X 光高亮花回的四个角：可省略；给了就必须是 4 个 [x, y]。"""
+    cell = LATTICE["cell"]
+    no_quad = {k: v for k, v in cell.items() if k != "quad"}
+    assert VALIDATOR.is_valid(variant(LATTICE, cell=no_quad))
+    assert VALIDATOR.is_valid(LATTICE)
+    for bad in (
+        cell["quad"][:3],
+        cell["quad"] + [[1, 1]],
+        [[0, 0], [1, 0], [1, 1], [0]],
+        [[0, 0], [1, 0], [1, 1], [0, "1"]],
+    ):
+        assert not VALIDATOR.is_valid(variant(LATTICE, cell={**cell, "quad": bad}))

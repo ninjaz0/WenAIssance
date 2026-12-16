@@ -45,6 +45,29 @@ describe("analysis：晶格候选、选中索引和循环单元一致", () => {
   });
 });
 
+it("analysis：循环单元的 quad 可省略，给了就必须是 4 个点", () => {
+  const quad = (value: unknown) => ({
+    ...lattice,
+    cell: { ...lattice.cell, quad: value },
+  });
+  const { quad: _, ...noQuad } = lattice.cell;
+  expect(validateAnalysis({ ...lattice, cell: noQuad })).toBe(true);
+  expect(validateAnalysis(quad(lattice.cell.quad))).toBe(true);
+  expect(validateAnalysis(quad(lattice.cell.quad.slice(0, 3)))).toBe(false);
+  expect(validateAnalysis(quad([...lattice.cell.quad, [1, 1]]))).toBe(false);
+  expect(validateAnalysis(quad([[0, 0], [1, 0], [1, 1], [0]]))).toBe(false);
+  expect(
+    validateAnalysis(
+      quad([
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, "1"],
+      ]),
+    ),
+  ).toBe(false);
+});
+
 it("analysis：工作图长边不超过 1400 像素", () => {
   const image = (patch: object) => ({
     ...lattice,
