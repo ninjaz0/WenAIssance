@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { createHttpLlm } from "@wenaissance/agent";
 import { loadInstructions } from "./cases.ts";
-import { evaluate, type Row } from "./evaluate.ts";
+import { runGroups } from "./checkpoint.ts";
+import { checkInvalidCases } from "./invalid.ts";
 import { mockLlm } from "./mock.ts";
+import { parseOptions } from "./options.ts";
 import { report } from "./report.ts";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -20,28 +21,21 @@ function httpLlm() {
 }
 
 async function main() {
-  const {
-    values: { llm },
-  } = parseArgs({
-    args: process.argv.slice(process.argv[2] === "--" ? 3 : 2),
-    options: { llm: { type: "string", default: "mock" } },
-  });
-  if (llm !== "mock" && llm !== "http") {
-    throw new Error("用法 pnpm eval:e4 --llm mock|http");
-  }
+  const tasks = loadInstructions();
+  const options = parseOptions(process.argv.slice(2), tasks);
+  const checks = checkInvalidCases(tasks);
+  const { llm, trial, stem } = options;
   const http = llm === "http" ? httpLlm() : undefined;
-  const rows: Row[] = [];
-  for (const task of loadInstructions()) {
-    rows.push(await evaluate(task, http ?? mockLlm(task.id)));
-  }
-  const result = report(rows, llm);
   const dir = join(root, "var", "e4");
   await mkdir(dir, { recursive: true });
-  const md = join(dir, `${llm}.md`);
-  const csv = join(dir, `${llm}.csv`);
+  const trace = join(dir, `${stem}.jsonl`);
+  const rows = await runGroups(trace, options, (id) => http ?? mockLlm(id));
+  const result = report(rows, llm, trial, checks);
+  const md = join(dir, `${stem}.md`);
+  const csv = join(dir, `${stem}.csv`);
   await writeFile(md, result.markdown, "utf8");
   await writeFile(csv, result.csv, "utf8");
-  console.log(`${result.summary}\n\n${md}\n${csv}`);
+  console.log(`${result.summary}\n\n${md}\n${csv}\n${trace}`);
 }
 
 main().catch((error) => {
