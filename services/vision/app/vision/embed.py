@@ -5,6 +5,10 @@
   向量是运行时数据，不进仓库；换电脑后重算即可，可随时中断后续算。
 - 查询：算查询图的向量，与库做点积取前 k。库只有一两千张，不需要向量数据库。
 
+模型权重优先从本地目录加载：环境变量 WEN_DINOV2_DIR 指定的目录，没有就用
+var/models/dinov2-base/（放 config.json 和 model.safetensors，来自锁定的版本）；
+都没有才从 Hugging Face 下载。网络不稳或要离线演示时，先把权重下到本地目录。
+
 torch 和 transformers 在可选依赖组 embed 里，默认不装：
 
     uv sync --directory services/vision --group embed
@@ -14,6 +18,7 @@ torch 和 transformers 在可选依赖组 embed 里，默认不装：
 
 import argparse
 import json
+import os
 import sys
 import time
 from collections.abc import Callable, Iterable
@@ -33,6 +38,7 @@ STD = np.array([0.229, 0.224, 0.225], np.float32)
 ROOT = Path(__file__).resolve().parents[4]
 MANIFEST = ROOT / "data" / "refs" / "manifest.jsonl"
 REFS = ROOT / "var" / "refs"
+LOCAL_MODEL = ROOT / "var" / "models" / "dinov2-base"
 
 Encode = Callable[[list[np.ndarray]], np.ndarray]
 
@@ -57,8 +63,16 @@ def normalize(v: np.ndarray) -> np.ndarray:
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
 
 
+def model_source() -> tuple[str, dict]:
+    """权重从哪里加载：本地目录（不联网）或 Hugging Face 的锁定版本。"""
+    local = Path(os.environ.get("WEN_DINOV2_DIR") or LOCAL_MODEL)
+    if (local / "config.json").exists() and (local / "model.safetensors").exists():
+        return str(local), {"local_files_only": True}
+    return MODEL, {"revision": REVISION}
+
+
 class Dinov2:
-    """DINOv2 编码器，首次使用时加载（下载约 350 MB，缓存在 Hugging Face 默认目录）。"""
+    """DINOv2 编码器，首次使用时加载（从 Hugging Face 下载约 350 MB）。"""
 
     def __init__(self, threads: int | None = None):
         import torch
@@ -67,8 +81,9 @@ class Dinov2:
         if threads:
             torch.set_num_threads(threads)
         self.torch = torch
+        source, kwargs = model_source()
         self.model = AutoModel.from_pretrained(
-            MODEL, revision=REVISION, use_safetensors=True
+            source, use_safetensors=True, **kwargs
         ).eval()
 
     def __call__(self, images: list[np.ndarray]) -> np.ndarray:

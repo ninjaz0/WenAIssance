@@ -96,3 +96,11 @@ def test_save_load_roundtrip_and_model_change(tmp_path):
     meta["revision"] = "other"
     (tmp_path / "vectors.json").write_text(json.dumps(meta), encoding="utf-8")
     assert embed.Index.load(tmp_path).ids == []
+
+
+def test_model_source_prefers_local_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("WEN_DINOV2_DIR", str(tmp_path))
+    assert embed.model_source() == (embed.MODEL, {"revision": embed.REVISION})
+    (tmp_path / "config.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "model.safetensors").write_bytes(b"")
+    assert embed.model_source() == (str(tmp_path), {"local_files_only": True})
