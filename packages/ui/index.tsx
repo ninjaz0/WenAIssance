@@ -34,6 +34,84 @@ export function Button({
   );
 }
 
+export function Tabs<T extends string>({
+  label,
+  items,
+  value,
+  onChange,
+}: {
+  label: string;
+  items: { id: T; label: ReactNode; content: ReactNode; disabled?: boolean }[];
+  value: T;
+  onChange: (id: T) => void;
+}) {
+  const prefix = useId();
+  const available = items.filter((item) => !item.disabled);
+  return (
+    <>
+      <div role="tablist" aria-label={label} className="ui-tabs">
+        {items.map((item) => (
+          <Button
+            key={item.id}
+            id={`${prefix}-tab-${item.id}`}
+            role="tab"
+            aria-selected={value === item.id}
+            aria-controls={`${prefix}-panel-${item.id}`}
+            tabIndex={value === item.id ? 0 : -1}
+            disabled={item.disabled}
+            onClick={() => onChange(item.id)}
+            onKeyDown={(event) => {
+              const current = available.indexOf(item);
+              let next: number;
+              switch (event.key) {
+                case "ArrowRight":
+                  next = (current + 1) % available.length;
+                  break;
+                case "ArrowLeft":
+                  next = (current + available.length - 1) % available.length;
+                  break;
+                case "Home":
+                  next = 0;
+                  break;
+                case "End":
+                  next = available.length - 1;
+                  break;
+                default:
+                  return;
+              }
+              event.preventDefault();
+              const id = available[next].id;
+              onChange(id);
+              document.getElementById(`${prefix}-tab-${id}`)?.focus();
+            }}
+          >
+            {item.label}
+          </Button>
+        ))}
+      </div>
+      {items.map((item) => (
+        <div
+          role="tabpanel"
+          key={item.id}
+          id={`${prefix}-panel-${item.id}`}
+          aria-labelledby={`${prefix}-tab-${item.id}`}
+          hidden={value !== item.id}
+        >
+          {item.content}
+        </div>
+      ))}
+    </>
+  );
+}
+
+export function TextInput(props: ComponentPropsWithoutRef<"input">) {
+  return <input className="ui-entry" {...props} />;
+}
+
+export function TextArea(props: ComponentPropsWithoutRef<"textarea">) {
+  return <textarea className="ui-entry" {...props} />;
+}
+
 export function Select({
   className = "",
   ...props

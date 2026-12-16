@@ -22,7 +22,13 @@ console.log(result.wenpu, result.log.rounds);
 
 `log.rounds` 按时间记录请求摘要、模型名、原始输出、解析后的操作、诊断、错误、耗时（毫秒）和服务提供的用量。展示原文及说明时需标明 AI 生成。日志可能含用户输入和模型文本，包本身不落盘。通过检查只表示候选可执行且无 error，指令是否满足由 E4 另做断言。
 
+可传入 `onRound(round)`。每次收到模型回复并处理完毕后，回调都会拿到该轮的独立日志快照，包括未通过的轮次。如果后续请求抛错，调用方仍可展示已收到的记录。未收到回复的请求不会生成一条空记录。
+
+可用 `beforeRender(candidate)` 在应用操作后、展开和检查候选前预估绘制量。返回非空的拒绝原因会立即回滚，不再请求模型。该轮的操作和原因保存在 `round.ops` 和 `round.error` 中，并通过 `onRound` 和返回日志交给调用方。
+
 ## HTTP 适配器
+
+每次运行可新建一个 `AbortController`，通过 `createHttpLlm({ baseUrl, accessCode, signal: controller.signal })` 绑定该次运行的全部请求，调用 `controller.abort()` 后由调用方捕获 `runAgent` 传出的 `AbortError`。
 
 浏览器同源时用 `createHttpLlm({ accessCode })`，Node 调用方传入带协议的服务地址，例如 `createHttpLlm({ baseUrl: "http://127.0.0.1:8000", accessCode })`。只向 A 的 `POST /api/llm/chat` 发送请求，有访问码时加 `X-Access-Code`。请勿把模型供应商的密钥交给前端。
 

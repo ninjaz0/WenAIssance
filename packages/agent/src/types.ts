@@ -25,6 +25,9 @@ export type AgentInput = {
   kb?: KbEntry[];
   llm: (request: ChatRequest) => Promise<ChatResponse>;
   maxRounds?: number;
+  onRound?: (round: RoundLog) => void;
+  /** 在展开前返回拒绝原因时，本轮写入日志并立即回滚。 */
+  beforeRender?: (candidate: Wenpu) => string | undefined;
 };
 
 export type RoundLog = {

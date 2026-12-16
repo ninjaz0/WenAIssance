@@ -88,6 +88,7 @@ export function createDesign(init: {
   name?: string;
   source?: Design["source"];
   main: Wenpu;
+  steps?: Step[];
 }): Design {
   const now = new Date().toISOString();
   // 局域网 HTTP 也可使用 getRandomValues。
@@ -103,7 +104,7 @@ export function createDesign(init: {
     wenpus: { main: init.main },
     outfit: null,
     recognition: null,
-    steps: [],
+    steps: init.steps ?? [],
   });
 }
 

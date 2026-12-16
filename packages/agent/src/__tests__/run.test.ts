@@ -4,6 +4,7 @@ import {
   type KbEntry,
   type Op,
 } from "@wenaissance/contracts";
+import * as engine from "@wenaissance/wenpu";
 import { parse, toText } from "@wenaissance/wenpu";
 import { expect, it, vi } from "vitest";
 import derived from "../../../../contracts/fixtures/wenpu/derived.json" with {
@@ -16,6 +17,7 @@ import raster from "../../../../contracts/fixtures/wenpu/minimal-raster.json" wi
   type: "json",
 };
 import { runAgent, type ChatRequest, type ChatResponse } from "../index.ts";
+import { describeCraft, systemPrompt } from "../prompt.ts";
 
 const wenpu = parse(generators);
 const instruction = "把墨色改为 #364A50";
@@ -210,6 +212,40 @@ it("连续四轮违反 C002 时回滚，候选诊断和建议值只留在结果�
   expect(result.diagnostics).toEqual(result.log.rounds[3].diagnostics);
 });
 
+it("提示词把字符串 id 和数字下标分开，按当前原谱列出引用范围", () => {
+  const prompt = systemPrompt(parse(derived), []);
+  expect(prompt).toContain("layer、motif、color 都填字符串 id");
+  expect(prompt).toContain(
+    '{"op":"set_group","layer":"demo-layer","group":"p2"}',
+  );
+  expect(prompt).toContain("实际 id 以当前原谱为准");
+  expect(prompt).toContain("index 是从 0 开始的整数下标");
+  expect(prompt).toContain(
+    JSON.stringify({
+      layer: ["ground", "main"],
+      motif: ["fret", "flower"],
+      color: ["paper", "ink"],
+    }),
+  );
+  expect(systemPrompt(parse(raster), [])).toContain('"motif":["diamond"]');
+});
+
+it("工艺字段沿用契约说明，process 的示例值和显式枚举都能传给模型", () => {
+  const fields = schemas.wenpu.$defs.craft.properties;
+  const prompt = systemPrompt(wenpu, []);
+  for (const [name, field] of Object.entries(fields)) {
+    expect(prompt).toContain(`${name}（${field.type}`);
+    expect(prompt).toContain(field.description);
+  }
+  expect(prompt).toContain("rotary、flat、digital");
+  const process = {
+    ...fields.process,
+    description: "工艺",
+    enum: ["test-a", "test-b"],
+  };
+  expect(describeCraft({ process })).toContain(JSON.stringify(process.enum));
+});
+
 it("卍字提示词区分旧谱和新建，给出各形制的臂长及连续铺排条件", async () => {
   const llm = scripted([color]);
   await runAgent({ wenpu, instruction, llm });
@@ -318,4 +354,70 @@ it("遵守自定义轮数，解析失败也回滚，不伪造规则号", async (
     runAgent({ wenpu, instruction, llm, maxRounds: 0 }),
   ).rejects.toThrow("正整数");
   expect(llm).toHaveBeenCalledTimes(1);
+});
+
+it("服务中断前已逐轮回传独立的操作和诊断快照，保留原异常", async () => {
+  const invalid: Op[] = [
+    { op: "set_group", layer: "main", group: "pg" },
+    { op: "set_centered", layer: "main", centered: true },
+  ];
+  const unavailable = new Error("503");
+  const onRound = vi.fn();
+  const llm = scripted()
+    .mockResolvedValueOnce({
+      model: "first",
+      choices: [{ message: { content: JSON.stringify({ ops: invalid }) } }],
+    })
+    .mockRejectedValueOnce(unavailable);
+  await expect(runAgent({ wenpu, instruction, llm, onRound })).rejects.toBe(
+    unavailable,
+  );
+  expect(onRound).toHaveBeenCalledTimes(1);
+  expect(onRound.mock.invocationCallOrder[0]).toBeLessThan(
+    llm.mock.invocationCallOrder[1],
+  );
+  expect(onRound.mock.calls[0][0]).toMatchObject({
+    ops: invalid,
+    model: "first",
+    diagnostics: expect.arrayContaining([
+      expect.objectContaining({ rule: "S001" }),
+    ]),
+    elapsedMs: expect.any(Number),
+  });
+  expect(wenpu.provenance.ai).toEqual([]);
+});
+
+it("展开前拒绝候选，回传本轮操作和原因，不展开、不检查候选或追加调用", async () => {
+  const ops: Op[] = [{ op: "set_div", layer: "main", div: [32, 40] }];
+  const llm = scripted(ops);
+  const onRound = vi.fn();
+  const render = vi.spyOn(engine, "renderTile");
+  const check = vi.spyOn(engine, "check");
+  try {
+    const result = await runAgent({
+      wenpu,
+      instruction,
+      llm,
+      onRound,
+      beforeRender(candidate) {
+        const layer = candidate.layers[0];
+        if (layer.type !== "fill" && layer.div?.[0] === 32)
+          return "超过预览上限";
+      },
+    });
+    expect(result.wenpu).toBe(wenpu);
+    expect(result.ops).toEqual([]);
+    expect(result.log).toMatchObject({
+      status: "rolled_back",
+      rounds: [{ ops, error: "超过预览上限", diagnostics: [] }],
+    });
+    expect(onRound).toHaveBeenCalledExactlyOnceWith(result.log.rounds[0]);
+    expect(render).not.toHaveBeenCalled();
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(check.mock.calls[0][0]).toBe(wenpu);
+    expect(llm).toHaveBeenCalledTimes(1);
+  } finally {
+    render.mockRestore();
+    check.mockRestore();
+  }
 });

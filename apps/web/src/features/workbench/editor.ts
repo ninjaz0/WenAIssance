@@ -1,13 +1,27 @@
-import type { Layer, Op, Wenpu } from "@wenaissance/contracts";
+import type { Layer, Op, Step, Wenpu } from "@wenaissance/contracts";
 import { applyOps, symmetry } from "../../../../../packages/wenpu/src/index";
 import { updateWenpu } from "../../app/design-store";
+import { guard } from "./complexity";
 
 export type Pattern = Exclude<Layer, { type: "fill" }>;
 export type Edit = (operation: Op) => void;
 export type History = { past: Wenpu[]; future: Wenpu[] };
 export type Command = Op | "undo" | "redo";
 
-// 只在落盘成功后推进历史。撤销/重做恢复原子操作产生的完整快照，连同对应的溯源。
+// 只在落盘成功后推进历史。AI 候选已由 runAgent 应用操作并记录溯源，不能重放。
+export function recordEdit(
+  id: string,
+  slot: string,
+  current: Wenpu,
+  history: History,
+  next: Wenpu,
+  step?: Step,
+): History {
+  guard(next, current);
+  updateWenpu(id, slot, next, step);
+  return { past: [...history.past.slice(-49), current], future: [] };
+}
+
 export function commit(
   id: string,
   slot: string,
@@ -16,22 +30,21 @@ export function commit(
   command: Command,
 ): History {
   const { past, future } = history;
-  const next =
-    command === "undo"
-      ? past.at(-1)
-      : command === "redo"
-        ? future.at(-1)
-        : applyOps(current, [command], {
-            actor: "human",
-            at: new Date().toISOString(),
-          });
+  if (typeof command === "object") {
+    const next = applyOps(current, [command], {
+      actor: "human",
+      at: new Date().toISOString(),
+    });
+    return recordEdit(id, slot, current, history, next);
+  }
+  const next = command === "undo" ? past.at(-1) : future.at(-1);
   if (!next) return history;
   updateWenpu(id, slot, next);
   if (command === "undo")
     return { past: past.slice(0, -1), future: [...future, current] };
   return {
     past: [...past.slice(-49), current],
-    future: command === "redo" ? future.slice(0, -1) : [],
+    future: future.slice(0, -1),
   };
 }
 

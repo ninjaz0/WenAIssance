@@ -2,6 +2,7 @@ import type { Diagnostic, Layer, Wenpu } from "@wenaissance/contracts";
 import { Button, ColorField, colorSets, Panel, Select } from "@wenaissance/ui";
 import { useRef } from "react";
 import { renderTile, toText } from "../../../../../packages/wenpu/src/index";
+import { layerCost } from "./complexity";
 import {
   type Edit,
   type Location,
@@ -22,7 +23,7 @@ function Thumbnail({ w, layer }: { w: Wenpu; layer: Layer }) {
       />
     );
   if (
-    layer.items.length > 50 ||
+    layerCost(w, layer).cost > 50 ||
     layer.items.some((item) => w.motifs[item.motif]?.kind === "raster")
   )
     return (
@@ -247,51 +248,68 @@ export function Inspector({
         检查器
       </h2>
       <div aria-live="polite">
-        {!diagnostics && <p className="wb-muted">正在检查…</p>}
-        {diagnostics?.length === 0 && (
-          <p className="wb-ok">
-            <Icon name="check" />
-            检查通过
-          </p>
-        )}
-        {(Object.keys(levels) as Diagnostic["level"][]).map((level) => {
-          const group = diagnostics?.filter((d) => d.level === level);
-          if (!group?.length) return null;
-          return (
-            <div key={level} data-level={level}>
-              <h3>
-                {levels[level]} · {group.length}
-              </h3>
-              {group.map((d) => {
-                const target = locate(w, d.path);
-                const content = (
-                  <>
-                    <b>{d.rule}</b>{" "}
-                    {target?.item !== undefined && `实例 ${target.item + 1} · `}
-                    {d.message}
-                    {d.suggest != null && (
-                      <small>建议值 {suggestion(d.suggest)}</small>
-                    )}
-                  </>
-                );
-                const key = `${d.rule}-${d.path}-${d.message}`;
-                return target ? (
-                  <Button
-                    key={key}
-                    title="在预览中定位"
-                    onClick={() => highlight(target)}
-                  >
-                    {content}
-                  </Button>
-                ) : (
-                  <p key={key}>{content}</p>
-                );
-              })}
-            </div>
-          );
-        })}
+        <Diagnostics diagnostics={diagnostics} w={w} highlight={highlight} />
       </div>
     </Panel>
+  );
+}
+
+// 历史回合的路径指向当时的候选，只有当前检查器可以定位到画布。
+export function Diagnostics({
+  diagnostics,
+  w,
+  highlight,
+}: {
+  diagnostics: Diagnostic[] | undefined;
+  w?: Wenpu;
+  highlight?: (target: Location) => void;
+}) {
+  return (
+    <div className="wb-diagnostics">
+      {!diagnostics && <p className="wb-muted">正在检查…</p>}
+      {diagnostics?.length === 0 && (
+        <p className="wb-ok">
+          <Icon name="check" />
+          检查通过
+        </p>
+      )}
+      {(Object.keys(levels) as Diagnostic["level"][]).map((level) => {
+        const group = diagnostics?.filter((d) => d.level === level);
+        if (!group?.length) return null;
+        return (
+          <div key={level} data-level={level}>
+            <h3>
+              {levels[level]} · {group.length}
+            </h3>
+            {group.map((d) => {
+              const target = w && locate(w, d.path);
+              const content = (
+                <>
+                  <b>{d.rule}</b>{" "}
+                  {target?.item !== undefined && `实例 ${target.item + 1} · `}
+                  {d.message}
+                  {d.suggest != null && (
+                    <small>建议值 {suggestion(d.suggest)}</small>
+                  )}
+                </>
+              );
+              const key = `${d.rule}-${d.path}-${d.message}`;
+              return target && highlight ? (
+                <Button
+                  key={key}
+                  title="在预览中定位"
+                  onClick={() => highlight(target)}
+                >
+                  {content}
+                </Button>
+              ) : (
+                <p key={key}>{content}</p>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
