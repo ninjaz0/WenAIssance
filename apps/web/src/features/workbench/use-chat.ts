@@ -1,0 +1,230 @@
+import {
+  type Design,
+  type KbEntry,
+  validateKbEntry,
+  type Wenpu,
+} from "@wenaissance/contracts";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type AgentInput,
+  type AgentLog,
+  createHttpLlm,
+  LlmHttpError,
+  type RoundLog,
+  runAgent,
+} from "../../../../../packages/agent/src/index";
+import { diff } from "../../../../../packages/wenpu/src/index";
+import { complexity, guard, PreviewLimitError } from "./complexity";
+
+const baseUrl = import.meta.env.VITE_API_BASE ?? "";
+type Request = { instruction: string; accessCode: string; scripted: boolean };
+type Message = { instruction: string; missingKb: boolean };
+type Base = { designId: string; slot: string; wenpu: Wenpu };
+type Reply = Message &
+  (
+    | { phase: "running"; base: Base; round: number }
+    | {
+        phase: "error";
+        message: string;
+        needsCode: boolean;
+        rounds?: RoundLog[];
+      }
+    | { phase: "cancelled" }
+    | {
+        phase: "candidate";
+        base: Base;
+        next: Wenpu;
+        log: AgentLog;
+        changes: ReturnType<typeof diff>;
+        original: boolean;
+      }
+    | { phase: "rolled_back" | "adopted" | "discarded"; log: AgentLog }
+  );
+
+async function knowledge(signal: AbortSignal): Promise<KbEntry[] | undefined> {
+  try {
+    const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/api/kb`, {
+      signal,
+    });
+    if (!response.ok) return;
+    const entries: unknown = await response.json();
+    if (
+      Array.isArray(entries) &&
+      entries.every((entry) => validateKbEntry(entry))
+    )
+      return entries;
+  } catch {
+    signal.throwIfAborted();
+  }
+}
+
+function failure(error: unknown) {
+  if (error instanceof PreviewLimitError)
+    return { message: error.message, needsCode: false };
+  if (error instanceof LlmHttpError) {
+    if (error.status === 401 || error.status === 403)
+      return { message: "请填写或检查访问码后重试。", needsCode: true };
+    if (error.status === 429)
+      return { message: "今日额度已用完，请稍后再试。", needsCode: false };
+    if (error.code === "INVALID_RESPONSE")
+      return {
+        message: "模型服务返回的数据格式有误，请稍后重试。",
+        needsCode: false,
+      };
+  }
+  return {
+    message: "模型服务暂不可用，请稍后重试。当前纹谱未修改。",
+    needsCode: false,
+  };
+}
+
+// 存储每次保存都会重新解析整份设计。只有槽位引用变化时才比较完整纹谱，含名称和溯源。
+export function matchesBase(base: Base, design: Design, slot: string) {
+  if (base.designId !== design.id || base.slot !== slot) return false;
+  const current = design.wenpus[slot];
+  return (
+    base.wenpu === current ||
+    JSON.stringify(base.wenpu) === JSON.stringify(current)
+  );
+}
+
+export function useChat(design: Design, slot: string) {
+  const w = design.wenpus[slot];
+  const [reply, setReply] = useState<Reply>();
+  const active = useRef<AbortController | null>(null);
+  const base = reply && "base" in reply ? reply.base : undefined;
+  const stale = useMemo(
+    () => !!base && !matchesBase(base, design, slot),
+    [base, design, slot],
+  );
+  useEffect(
+    () => () => {
+      active.current?.abort();
+      active.current = null;
+    },
+    [],
+  );
+  // 其他组件也能通过设计存储更新当前槽位，迟到的结果不能覆盖新稿。
+  useEffect(() => {
+    if (!stale) return;
+    active.current?.abort();
+    active.current = null;
+    setReply(
+      (previous) =>
+        previous && {
+          instruction: previous.instruction,
+          missingKb: previous.missingKb,
+          phase: "error",
+          message: "原稿已经变化，请基于最新纹谱重新发送。",
+          needsCode: false,
+        },
+    );
+  }, [stale]);
+  const candidate = reply?.phase === "candidate" && !stale ? reply : undefined;
+  const running = reply?.phase === "running";
+  async function send({ instruction, accessCode, scripted }: Request) {
+    if (!instruction || active.current || candidate) return;
+    const controller = new AbortController();
+    active.current = controller;
+    const { signal } = controller;
+    const message: Message = { instruction, missingKb: false };
+    const base = { designId: design.id, slot, wenpu: w };
+    const completed: RoundLog[] = [];
+    setReply({ ...message, phase: "running", base, round: 0 });
+    try {
+      guard(w);
+      const kb = await knowledge(signal);
+      signal.throwIfAborted();
+      message.missingKb = kb === undefined;
+      const model: AgentInput["llm"] =
+        import.meta.env.DEV && scripted
+          ? (await import("./scripted-llm")).scriptedLlm
+          : createHttpLlm({ baseUrl, accessCode, signal });
+      const result = await runAgent({
+        wenpu: w,
+        instruction,
+        kb: kb ?? [],
+        beforeRender: (candidate) => complexity(candidate).warning,
+        onRound(round) {
+          if (active.current === controller && !signal.aborted)
+            completed.push(round);
+        },
+        async llm(request) {
+          signal.throwIfAborted();
+          setReply({
+            ...message,
+            phase: "running",
+            base,
+            round: completed.length + 1,
+          });
+          const response = await model(request);
+          signal.throwIfAborted();
+          return response;
+        },
+      });
+      signal.throwIfAborted();
+      const { log } = result;
+      if (log.status === "rolled_back") {
+        setReply({ ...message, phase: "rolled_back", log });
+      } else {
+        setReply({
+          ...message,
+          phase: "candidate",
+          base,
+          next: result.wenpu,
+          log,
+          original: false,
+          changes: diff(w, result.wenpu).filter(
+            (c) => !c.path.startsWith("/provenance/"),
+          ),
+        });
+      }
+    } catch (error) {
+      if (active.current !== controller) return;
+      if (
+        signal.aborted ||
+        (error instanceof Error && error.name === "AbortError")
+      )
+        setReply({ ...message, phase: "cancelled" });
+      else
+        setReply({
+          ...message,
+          phase: "error",
+          rounds: completed,
+          ...failure(error),
+        });
+    } finally {
+      if (active.current === controller) active.current = null;
+    }
+  }
+
+  function cancel() {
+    if (reply?.phase !== "running") return;
+    active.current?.abort();
+    active.current = null;
+    setReply({
+      instruction: reply.instruction,
+      missingKb: reply.missingKb,
+      phase: "cancelled",
+    });
+  }
+  function decide(phase: "adopted" | "discarded") {
+    if (!candidate) return;
+    const { instruction, missingKb, log } = candidate;
+    setReply({ instruction, missingKb, log, phase });
+  }
+  function compare() {
+    if (candidate) setReply({ ...candidate, original: !candidate.original });
+  }
+  return {
+    reply,
+    candidate,
+    running,
+    locked: running || !!candidate,
+    send,
+    cancel,
+    decide,
+    compare,
+  };
+}
+export type ChatSession = ReturnType<typeof useChat>;

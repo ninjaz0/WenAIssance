@@ -3,6 +3,7 @@ import { type Op, validateDesign } from "@wenaissance/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import analysis from "../../../../../contracts/fixtures/analysis/met-69767.json";
 import {
   applyOps,
   parse,
@@ -23,7 +24,6 @@ import {
   locate,
   newLayer,
 } from "./editor";
-import draft from "./fixtures/met-69767-draft.json";
 import { region } from "./preview";
 
 const main = exportDesign("demo").wenpus.main;
@@ -166,21 +166,24 @@ it.each([
   expect(page(createDesign({ main: w }).id)).toContain(label);
 });
 it("从 A 的 met-69767 草稿创建设计，工作台的 2×2 花回逐像素重复，接缝无透明线", async () => {
-  const main = parse(draft);
+  const main = parse(analysis.wenpu_draft);
   const design = createDesign({
     source: {
       image: null,
-      analysis: { id: "an_met69767" },
+      analysis,
       refs: main.sources,
     },
     main,
   });
   const html = page(design.id);
-  expect(html).toContain(draft.name);
+  expect(html).toContain(main.name);
   expect(html).toContain("无缝预览");
   const svg = region(exportDesign(design.id).wenpus.main);
   const cell = await readFile(
-    new URL("./fixtures/met-69767-cell.png", import.meta.url),
+    new URL(
+      "../../../../../contracts/fixtures/analysis/met-69767-cell.png",
+      import.meta.url,
+    ),
   );
   const { pixels, width, height } = await renderPixels(
     svg,

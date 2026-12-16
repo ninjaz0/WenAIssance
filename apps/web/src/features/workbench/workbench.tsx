@@ -1,17 +1,32 @@
 import type { Design, Wenpu } from "@wenaissance/contracts";
-import { Button, Panel, Select } from "@wenaissance/ui";
-import { useEffect, useState } from "react";
+import { Button, Panel, Select, Tabs } from "@wenaissance/ui";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { createDesign, useDesign } from "../../app/design-store";
-import { type Command, commit, type History, type Location } from "./editor";
+import { createDesign, exportDesign, useDesign } from "../../app/design-store";
+import { Candidate, Chat } from "./chat";
+import { complexity, sampleLayer } from "./complexity";
+import {
+  type Command,
+  commit,
+  type History,
+  type Location,
+  recordEdit,
+} from "./editor";
 import { Genes } from "./genes";
 import { Icon } from "./icon";
 import { Inspector, Layers, Palette, TextView } from "./panels";
 import { Preview } from "./preview";
+import { matchesBase, useChat } from "./use-chat";
+import { useImages } from "./use-images";
+
+// 步骤时间是采用时间，纹谱溯源时间是生成时间。另存时通过备注关联两者。
+function candidateNote(slot: string, generated: string) {
+  return `槽位 ${slot} · 候选生成于 ${generated}`;
+}
 
 function Editor({
   design,
-  w,
+  w: current,
   slot,
 }: {
   design: Design;
@@ -23,14 +38,23 @@ function Editor({
   const [history, setHistory] = useState<History>({ past: [], future: [] });
   const [selected, setSelected] = useState<string>();
   const [item, setItem] = useState(0);
-  const [focus, setFocus] = useState<Location>();
+  const [focus, setFocus] = useState<{ source: Wenpu; target: Location }>();
   const [error, setError] = useState("");
   const [leaving, setLeaving] = useState(false);
+  const [panel, setPanel] = useState<"genes" | "chat">("genes");
+  const chat = useChat(design, slot);
+  const { candidate, locked } = chat;
+  const w = candidate && !candidate.original ? candidate.next : current;
   const layer =
     w.layers.find((l) => l.id === selected) ??
     w.layers.find((l) => l.type !== "fill") ??
     w.layers[0];
   const index = layer.type !== "fill" && layer.items[item] ? item : 0;
+  const size = useMemo(() => complexity(w), [w]);
+  const reduced = useMemo(
+    () => (size.warning ? sampleLayer(w, layer) : undefined),
+    [size.warning, w, layer],
+  );
   const slots = Object.keys(design.wenpus);
   const demo = design.id === "ds_demo";
   const preview = design.preview;
@@ -38,6 +62,11 @@ function Editor({
     preview && typeof preview === "object" && "attachments" in preview
       ? preview.attachments
       : undefined;
+  const originalImages = useImages(
+    size.warning ? reduced : current,
+    attachments,
+  );
+  const candidateImages = useImages(candidate?.next, attachments, true);
   function select(id: string, n = 0) {
     setSelected(id);
     setItem(n);
@@ -47,11 +76,12 @@ function Editor({
     const next =
       target?.layer === undefined ? undefined : w.layers[target.layer];
     if (next) select(next.id, target?.item);
-    setFocus(target);
+    setFocus({ source: w, target });
   }
   function edit(command: Command) {
+    if (locked) return;
     try {
-      setHistory(commit(design.id, slot, w, history, command));
+      setHistory(commit(design.id, slot, current, history, command));
       setError("");
       setFocus(undefined);
       if (typeof command === "object" && command.op === "add_layer")
@@ -62,9 +92,48 @@ function Editor({
       setError(e instanceof Error ? e.message : "保存失败，请重试");
     }
   }
+  function adopt() {
+    const ai = candidate?.next.provenance.ai.at(-1);
+    if (leaving || !candidate || !ai?.at || !candidateImages.ready) return;
+    const chars = Array.from(candidate.instruction.replace(/\s+/g, " "));
+    const summary =
+      chars.length > 40 ? `${chars.slice(0, 40).join("")}…` : chars.join("");
+    try {
+      // 同一批事件内存储可能已更新，界面还来不及重绘。也能防止重复采用。
+      if (!matchesBase(candidate.base, exportDesign(design.id), slot)) return;
+      setHistory(
+        recordEdit(design.id, slot, current, history, candidate.next, {
+          actor: "ai",
+          at: new Date().toISOString(),
+          model: ai.model,
+          action: `对话改纹谱：${summary}`,
+          note: candidateNote(slot, ai.at),
+        }),
+      );
+      chat.decide("adopted");
+      setFocus(undefined);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "采用失败，请重试");
+    }
+  }
   function save() {
     try {
-      const copy = createDesign({ main: w, source: design.source });
+      const steps = design.steps.filter(
+        (step) =>
+          step.actor === "ai" &&
+          current.provenance.ai.some(
+            (ai) =>
+              ai.at &&
+              ai.model === step.model &&
+              step.note === candidateNote(slot, ai.at),
+          ),
+      );
+      const copy = createDesign({
+        main: current,
+        source: design.source,
+        steps,
+      });
       // 路由切换期间地址栏可能已更新，但控件仍属于旧的示例副本。
       setLeaving(true);
       navigate(`/workbench/${copy.id}`);
@@ -119,11 +188,13 @@ function Editor({
           <span className="wb-muted">
             {demo ? "示例 · 刷新后复原" : "已保存在本机"}
           </span>
-          {w.provenance.ai.length > 0 && <span>含 AI 生成内容</span>}
+          {current.provenance.ai.length > 0 && (
+            <span className="wb-ai">含 AI 生成内容</span>
+          )}
         </div>
         <div className="wb-tools">
           <Button
-            disabled={!history.past.length}
+            disabled={locked || !history.past.length}
             title="撤销 (Ctrl / ⌘ Z)"
             onClick={() => edit("undo")}
           >
@@ -131,7 +202,7 @@ function Editor({
             撤销
           </Button>
           <Button
-            disabled={!history.future.length}
+            disabled={locked || !history.future.length}
             title="重做 (Ctrl / ⌘ Shift Z)"
             onClick={() => edit("redo")}
           >
@@ -141,6 +212,7 @@ function Editor({
           {demo && (
             <Button
               variant="primary"
+              disabled={locked}
               title="把当前纹谱存为新设计"
               onClick={save}
             >
@@ -151,29 +223,107 @@ function Editor({
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
-      <div className="wb-content">
+      <div
+        className="wb-content"
+        data-panel={panel}
+        data-candidate={!!candidate}
+      >
         <div className="wb-stack-panels">
-          <Layers w={w} current={layer} select={select} edit={edit} />
-          <Palette w={w} edit={edit} />
-          <Inspector w={w} highlight={highlight} />
+          <fieldset className="wb-edit-controls" disabled={locked}>
+            <Layers w={w} current={layer} select={select} edit={edit} />
+            <Palette w={w} edit={edit} />
+          </fieldset>
+          {size.warning ? (
+            <Panel compact className="wb-inspector">
+              <h2>
+                <Icon name="inspector" />
+                检查器
+              </h2>
+              <p className="wb-muted">已暂停完整检查。降低复杂度后自动恢复。</p>
+            </Panel>
+          ) : (
+            <Inspector w={w} highlight={highlight} />
+          )}
         </div>
         <div className="wb-center">
-          <Preview
-            w={w}
-            layer={layer}
-            focus={focus}
-            attachments={attachments}
-          />
+          <Candidate chat={chat} adopt={adopt} assets={candidateImages} />
+          {size.warning && (
+            <div role="alert" className="wb-limit">
+              <strong>{size.warning}</strong>
+              <p>
+                {reduced
+                  ? "预览已降级，仅展示当前层最多 128 个源实例，省略对称和等分。"
+                  : "预览已暂停，缩小实例后可恢复。"}
+                原稿保留。
+              </p>
+            </div>
+          )}
+          {size.warning ? (
+            reduced && (
+              <Preview
+                w={reduced}
+                layer={reduced.layers[0]}
+                index={0}
+                assets={originalImages}
+                focus={undefined}
+              />
+            )
+          ) : (
+            <Preview
+              w={w}
+              layer={layer}
+              index={index}
+              expanded={size.total}
+              edit={panel === "genes" && !locked ? edit : undefined}
+              focus={focus?.source === w ? focus.target : undefined}
+              assets={
+                candidate && !candidate.original
+                  ? candidateImages
+                  : originalImages
+              }
+            />
+          )}
           <TextView w={w} />
         </div>
-        <Genes
-          key={layer.id}
-          w={w}
-          layer={layer}
-          index={index}
-          selectItem={(n) => select(layer.id, n)}
-          edit={edit}
-        />
+        <Panel compact className="wb-sidebar">
+          <Tabs
+            label="编辑方式"
+            value={panel}
+            onChange={setPanel}
+            items={[
+              {
+                id: "genes",
+                label: (
+                  <>
+                    <Icon name="tune" />
+                    基因面板
+                  </>
+                ),
+                disabled: locked,
+                content: (
+                  <Genes
+                    key={layer.id}
+                    w={w}
+                    layer={layer}
+                    index={index}
+                    selectItem={(n) => select(layer.id, n)}
+                    edit={edit}
+                  />
+                ),
+              },
+              {
+                id: "chat",
+                label: (
+                  <>
+                    <Icon name="chat" />
+                    AI 对话
+                  </>
+                ),
+                content: <Chat chat={chat} steps={design.steps} />,
+              },
+            ]}
+          />
+        </Panel>
       </div>
     </div>
   );

@@ -4,10 +4,10 @@ import generators from "../../../../contracts/fixtures/wenpu/generators.json" wi
   type: "json",
 };
 import {
+  type ChatRequest,
   createHttpLlm,
   LlmHttpError,
   runAgent,
-  type ChatRequest,
 } from "../index.ts";
 
 const request: ChatRequest = {
@@ -59,6 +59,29 @@ it("保留服务路径前缀，用请求头传入访问码，支持 vision 模�
       body: JSON.stringify({ ...request, model: "vision" }),
     },
   );
+});
+
+it("取消进行中的请求时，runAgent 透传 AbortError 且不重试", async () => {
+  const controller = new AbortController();
+  const fetch = vi.fn<typeof globalThis.fetch>((_url, init) => {
+    const signal = init?.signal;
+    if (!signal) throw Error("未传入取消信号");
+    return new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), {
+        once: true,
+      });
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const pending = runAgent({
+    wenpu: parse(generators),
+    instruction: "换色",
+    llm: createHttpLlm({ signal: controller.signal }),
+  });
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][1]?.signal).toBe(controller.signal);
 });
 
 it("BASE 服务错误保留状态码、业务码和原文，Agent 不重复扣费", async () => {

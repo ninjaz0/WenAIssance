@@ -1,3 +1,4 @@
+import limits from "../../limits.json" with { type: "json" };
 import type {
   Wenpu,
   CheckContext,
@@ -99,12 +100,12 @@ export function check(w: Wenpu, ctx: CheckContext = {}): Diagnostic[] {
     if (!layer.items.length) return;
     const cell = layout(layer, w.repeat);
     const count = cell.count * layer.items.length;
-    if (count > 2000)
+    if (count > limits.maxCellInstances)
       report(
         "S006",
         "warning",
         `${path}/items`,
-        `单元展开为 ${count} 个实例，超过 2000 个，请减少实例或降低群阶`,
+        `单元展开为 ${count} 个实例，超过 ${limits.maxCellInstances} 个，请减少实例或降低群阶`,
       );
     layer.items.forEach((item, j) => {
       const base = `${path}/items/${j}`;

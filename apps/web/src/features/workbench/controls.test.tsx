@@ -1,73 +1,23 @@
 // @vitest-environment jsdom
-import { Blob as NodeBlob } from "node:buffer";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fireEvent, screen } from "@testing-library/dom";
-import { type Diagnostic, validateDesign } from "@wenaissance/contracts";
+import type { Diagnostic } from "@wenaissance/contracts";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
+import analysis from "../../../../../contracts/fixtures/analysis/met-69767.json";
 import { applyOps, parse } from "../../../../../packages/wenpu/src/index";
 import { createDesign, exportDesign } from "../../app/design-store";
-import { Shell } from "../../app/shell";
-import draft from "./fixtures/met-69767-draft.json";
 import { region } from "./preview";
+import { background, change, click, field, open, stored } from "./test-helpers";
 
-let root: Root;
-beforeEach(() => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  root = createRoot(document.body.appendChild(document.createElement("div")));
-});
-
-afterEach(async () => {
-  await act(() => root.unmount());
-  document.body.replaceChildren();
-  localStorage.clear();
-  vi.unstubAllGlobals();
-});
-
-async function open(id: string) {
-  await act(() =>
-    root.render(
-      <MemoryRouter initialEntries={[`/workbench/${id}`]}>
-        <Shell />
-      </MemoryRouter>,
-    ),
-  );
-  // jsdom 走浏览器路由，工作台组件按需加载。
-  await act(() => vi.dynamicImportSettled());
-}
-const field = (name: string) => screen.getByLabelText(name);
 const input = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
-const click = (name: string | RegExp) =>
-  act(() => {
-    fireEvent.click(screen.getByRole("button", { name }));
-  });
-const change = (name: string, value: string) =>
-  act(() => {
-    fireEvent.change(field(name), { target: { value } });
-  });
 async function enter(name: string, value: string) {
   await act(() => field(name).focus());
   await change(name, value);
   await act(() => {
     fireEvent.keyDown(field(name), { key: "Enter" });
   });
-}
-
-function background() {
-  const sheet = document.querySelector<HTMLElement>(".wb-sheet");
-  if (!sheet) throw Error("找不到纹样画布");
-  return sheet.style.backgroundImage;
-}
-
-function stored() {
-  const key = localStorage.key(0);
-  const json = key && localStorage.getItem(key);
-  const design: unknown = json && JSON.parse(json);
-  if (!validateDesign(design)) throw Error("本机设计不符合契约");
-  return design;
 }
 
 it("示例可另存，换群、换色、移动只按提交落盘，撤销和重做恢复同一份纹谱", async () => {
@@ -350,11 +300,12 @@ it("大纹谱的旧诊断即使晚到，也不覆盖最新检查结果", async (
 });
 
 it("A 的位图草稿载入后，画布用内嵌图片平铺", async () => {
-  // jsdom 26 的 Blob 没有 arrayBuffer，使用与 Node Response 配套的实现。
-  vi.stubGlobal("Blob", NodeBlob);
-  const main = parse(draft);
+  const main = parse(analysis.wenpu_draft);
   const image = await readFile(
-    resolve(import.meta.dirname, "fixtures/met-69767-cell.png"),
+    resolve(
+      import.meta.dirname,
+      "../../../../../contracts/fixtures/analysis/met-69767-cell.png",
+    ),
   );
   const fetchImage = vi.fn(
     async (_url: URL) =>
@@ -367,7 +318,7 @@ it("A 的位图草稿载入后，画布用内嵌图片平铺", async () => {
     main,
     source: {
       image: null,
-      analysis: { id: "an_met69767" },
+      analysis,
       refs: main.sources,
     },
   });

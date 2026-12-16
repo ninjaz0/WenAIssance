@@ -33,9 +33,11 @@ function isChatResponse(value: unknown): value is ChatResponse {
 export function createHttpLlm({
   baseUrl = "",
   accessCode,
+  signal,
 }: {
   baseUrl?: string;
   accessCode?: string;
+  signal?: AbortSignal;
 } = {}): AgentInput["llm"] {
   const url = `${baseUrl.replace(/\/+$/, "")}/api/llm/chat`;
   return async (request) => {
@@ -47,8 +49,11 @@ export function createHttpLlm({
       method: "POST",
       headers,
       body: JSON.stringify(request),
+      signal,
     });
     const body: unknown = await response.json().catch(() => null);
+    // 读取响应体时也可能取消，不能把取消误报为无效 JSON。
+    signal?.throwIfAborted();
     if (object(body) && object(body.error)) {
       const { code, message } = body.error;
       if (typeof code === "string" && typeof message === "string") {
