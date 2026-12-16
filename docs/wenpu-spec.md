@@ -307,6 +307,32 @@ n 是不带前导零的正整数。先把实例换算到毫米坐标，以单元
 [派生示例](../contracts/fixtures/wenpu/derived.json) 的父谱为 [wp_gen](../contracts/fixtures/wenpu/generators.json)。
 AI 步骤覆盖 [0, 9)，人工步骤覆盖 [9, 18)。两步共 18 条操作，含全部 17 种操作。
 
+### 6.1 设计卡溯源摘要
+
+`lineage(origin, current)` 比较调用方提供的原谱与当前纹谱，返回第 9 节的 `Lineage`。它只读取纹谱，不查找父谱、不写入契约。设计卡可直接显示两三句的 `summaryText`，展开时再列出各组和步骤。摘要优先展示骨式、母题和配色，超过四类改动时提示其余类别数，`changed` 保留全部类别。
+
+没有原谱可供比较时传 `null`。解纹草稿也可能没有 `parent`，因此摘要只说明无法比较继承与改动，有来源时另列来源编号（最多三个）。`inherited` 和 `changed` 均为空，仍返回当前谱的步骤和完整署名。已知原谱时按传入的两份内容比较，调用方负责确认派生关系。
+
+| 类别 | `inherited` 保留条件与 `ids` 含义 | `changed` 计数单位 |
+|---|---|---|
+| `group` | 同编号、同类型的图层沿用原群，返回图层编号 | 换群的图层 |
+| `cell` | 同编号、同类型的图层保留实际单元宽高和带心状态，返回图层编号。计入隐含带心 | 改等分或带心的图层，同层只算一次 |
+| `motif` | 编号和定义都相同的母题编号 | 增删或替换的母题，换生成器时其参数一并计入 |
+| `palette` | 编号和色值都相同的色号 | 按色号统计换色、标注或增删。换色时一并清空色名和近似标记只算一处 |
+| `source` | 署名相同的来源编号 | 增删或更新的来源 |
+| `params` | — | 同一生成器母题内有变化的参数键 |
+| `repeat`、`craft` | — | 花回和工艺目标各自整体计一次 |
+| `layer` | — | 增删、替换或调整属性的图层 |
+| `item` | — | 实例发生变化的图层。实例没有编号，按层统计可避免插入导致的下标移动被多算 |
+
+改动取自 `diff` 的最终差异。色卡、图层、来源重排各算一次。省略的等分、带心、图层透明度、实例旋转与镜像按缺省值比较。父谱、日志和步骤本身不计入改动。每组的 `changes` 保留对应的原始 `Change`，例如只看色值时可在 `palette` 组筛选以 `/hex` 结尾的路径。
+
+`steps` 只读当前谱的完整 `provenance`，包括已随派生复制的历史。按操作区间起点排定位置，缺少区间的说明跟在同一参与方的上一条记录后面，第一条说明排在操作之前。有 `at` 的记录按时间先后排列，同一时刻保持日志顺序，无时间的记录保留位置。缺少时间和区间时无法还原两方之间的确切先后。未登记的操作交给 K004 检查，不推断参与方。
+
+AI 每步单列并保留模型。相邻人工步骤的操作区间首尾相接，且都只含同一种微调时，合成一条。微调包括 `transform_item`、`set_color`、`set_gen_param`、`set_layer`、`set_repeat`、`set_div`、`set_craft`。合并后保留第一步的时间、合并区间和去重后的备注。`count` 是合并前的步骤数，摘要也按合并前计数。两次试色后恢复原色仍可在步骤中看到，改动中不再列出换色。
+
+`sources` 先取当前谱，再补原谱。编号、标题、持有方和许可都相同才合并，保留当前谱的著录并汇总 `used_for`。许可不同或缺失时分列，不代填许可。设计卡还需汇总设计级 `source.refs` 与其余实际使用的纹谱来源，并单独保留设计级 `steps`。见[运行示例](../packages/wenpu/README.md#设计卡溯源摘要)。
+
 ## 7. 检查规则
 
 `parse` 先校验 schema，失败时抛出带位置的错误。`check(w, ctx?)` 对通过校验的纹谱返回 [Diagnostic](../contracts/diagnostic.schema.json) 数组。
@@ -433,6 +459,35 @@ type Change = {
   before?: unknown
   after?: unknown
   text: string
+}
+
+type LineageGene = {
+  category: "group" | "cell" | "motif" | "palette" | "source"
+  ids: string[]
+  text: string
+}
+type LineageChange = {
+  category: LineageGene["category"] | "params" | "repeat" | "craft" | "layer" | "item"
+  count: number
+  text: string
+  changes: Change[]
+}
+type LineageStep = (
+  | { actor: "ai"; model: string }
+  | { actor: "human"; model: null }
+) & {
+  at: string | null
+  ops: [number, number] | null
+  action: string
+  note: string | null
+  count: number
+}
+type Lineage = {
+  inherited: LineageGene[]
+  changed: LineageChange[]
+  steps: LineageStep[]
+  sources: Source[]
+  summaryText: string
 }
 ```
 

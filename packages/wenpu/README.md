@@ -210,6 +210,29 @@ console.log(symmetry.parseRosetteGroup("D6"), symmetry.rosetteOps("D6"));
 console.log(symmetry.equivalents("cm", { w: 40, h: 20 }, [3, 5]));
 ```
 
+## 设计卡溯源摘要
+
+在仓库根目录把下段保存为 `lineage-demo.mjs`，执行 `node lineage-demo.mjs`。示例使用同一组原谱和派生稿，AI 模型名来自示例日志。
+
+```js
+import originJson from "./contracts/fixtures/wenpu/generators.json" with { type: "json" };
+import currentJson from "./contracts/fixtures/wenpu/derived.json" with { type: "json" };
+import { lineage, parse } from "./packages/wenpu/src/index.ts";
+
+const report = lineage(parse(originJson), parse(currentJson));
+console.log(report.summaryText);
+for (const group of report.changed) console.log(group.category, group.text);
+for (const step of report.steps) {
+  const by = step.actor === "ai" ? `AI · ${step.model}` : "人工";
+  console.log(by, step.action, step.note ?? "");
+}
+for (const source of report.sources) console.log(source.title, source.license ?? "许可待确认");
+```
+
+设计卡正文可用 `summaryText`。`inherited` 的每组包含保留下来的编号，`changed` 的每组可展开 `changes` 查看逐条差异。以换色为例，先找 `category === "palette"` 的组，再按 `change.path.endsWith("/hex")` 取色值明细。连续的同类人工微调会合并，AI 步骤逐条列出。
+
+没有原谱时用 `lineage(null, current)`，仍能读取步骤和署名。来源与许可只覆盖传入的纹谱，设计记录的来源和流程步骤需另行展示。见[溯源规则](../../docs/wenpu-spec.md#61-设计卡溯源摘要)。
+
 ## 浏览器光栅化
 
 以下代码可放在已声明工作区依赖的前端模块中。示例用一个 20 毫米的底色花回，结果为 200 × 200 像素。带图片时 `rasterize` 先通过 `fetch` 内联外部图片。
