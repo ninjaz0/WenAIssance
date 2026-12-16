@@ -5,8 +5,9 @@
 
 import cv2
 import numpy as np
+import pytest
 
-from app.vision.lattice import explain, prepare, search
+from app.vision.lattice import _resize_masked, explain, prepare, search
 from tests.synth import pattern, same_lattice
 
 
@@ -35,6 +36,15 @@ def test_too_few_periods_returns_none():
     assert explain(z, ones, a * k, b * k * 2) is None  # 纵向不到 1.5 个周期
 
 
+def test_explain_can_compare_blocks_when_one_checkerboard_fold_is_hidden():
+    y, x = np.indices((96, 96))
+    # 交错遮掉一半重复块，剩下的块仍可按行、列互相验证。
+    mask = (x // 16 + y // 16) % 2 == 0
+    z = ((x // 2 + 3 * (y // 2)) % 8).astype(np.float32)
+    score = explain(z, mask, np.array([16, 0]), np.array([0, 16]))
+    assert score == pytest.approx(1.0)
+
+
 def _alternating(seed: int = 4) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """团花和夹花横向交替（类似 Met 67953）：自相关在半周期上也有高峰，真周期是两倍宽。"""
     rng = np.random.default_rng(seed)
@@ -61,3 +71,39 @@ def test_alternating_motifs_pick_full_period():
     assert lats, info
     assert same_lattice(a, b, lats[0].a, lats[0].b), (lats[0].a, lats[0].b)
     assert lats[0].explain is not None and lats[0].explain > 0.3
+
+
+def test_resizing_uses_valid_area_and_rejects_insufficient_coverage():
+    gray = np.array([[10, 255, 10, 20], [255, 255, 30, 255]], np.uint8)
+    weight = (gray != 255).astype(np.float32)
+    small, coverage = _resize_masked(gray, weight, (2, 1))
+    np.testing.assert_array_equal(coverage, [[0, 0.75]])
+    np.testing.assert_array_equal(small, [[0, 20]])
+
+
+def test_regular_holes_in_flat_image_do_not_create_a_lattice():
+    y, x = np.indices((1024, 1024))
+    mask = (((x - 1) % 80 >= 35) | ((y - 1) % 80 >= 35)).astype(np.uint8)
+    for fill in (100, 0, 255):
+        gray = np.where(mask, 100, fill).astype(np.uint8)
+        assert not search(gray, mask)[0]
+
+
+@pytest.mark.parametrize("size", [(480, 360), (971, 733)])
+def test_masked_pixels_cannot_change_lattice_or_explanation(size):
+    # 小图只缩放解释力用图，大图还需缩放自相关用图。
+    w, h = size
+    img, a, b = pattern((w // 6, 0), (0, h // 6), size=size, seed=5)
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    mask = np.full(gray.shape, 255, np.uint8)
+    mask[31:124, 63:236] = 0
+    gray[mask == 0] = 0
+    expected, info = search(gray, mask)
+    assert expected and same_lattice(a, b, expected[0].a, expected[0].b)
+    gray[mask == 0] = 255
+    actual, new_info = search(gray, mask)
+    assert new_info == info
+    for old, new in zip(expected, actual, strict=True):
+        np.testing.assert_array_equal(old.a, new.a)
+        np.testing.assert_array_equal(old.b, new.b)
+        assert (old.score, old.explain) == (new.score, new.explain)

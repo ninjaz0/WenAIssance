@@ -212,6 +212,7 @@ def explain(
     """解释力：把每个像素按晶格坐标折回一个单元，分 2 折交叉验证的决定系数。
 
     重复块 (i, j) 按 i + j 的奇偶分两折，一折上按单元内位置分格求均值，预测另一折。
+    有遮挡时再分别按行、列奇偶分组，汇总各次有对照样本的位置上的误差。
     格子边长取最短基向量的 1/8，限制在 0.75 到 2 像素之间，小周期也能分得开。返回被解释的方差比例；某个方向上不到 MIN_PERIODS 个周期时
     返回 None，因为这时重复根本验证不了。
     """
@@ -234,17 +235,21 @@ def explain(
         ((st[1] - j) * nb).astype(int), nb - 1
     )
     x = z[ys, xs].astype(float)
-    fold = ((i + j) % 2).astype(int)
+    # 遮挡可能集中在棋盘格的一侧，单用这一种分组会漏掉仍可互相验证的重复块。
+    splits = (i + j,) if mask.all() else (i + j, i, j)
+    mean = x.mean()
     sse = sst = 0.0
-    for k in (0, 1):
-        train, test = fold == k, fold != k
-        total = np.bincount(bins[train], x[train], na * nb)
-        count = np.bincount(bins[train], None, na * nb)
-        seen = count[bins[test]] > 0
-        pred = total[bins[test][seen]] / count[bins[test][seen]]
-        xt = x[test][seen]
-        sse += float(((xt - pred) ** 2).sum())
-        sst += float(((xt - x.mean()) ** 2).sum())
+    for split in splits:
+        fold = (split % 2).astype(int)
+        for k in (0, 1):
+            train = fold == k
+            total = np.bincount(bins[train], x[train], na * nb)
+            count = np.bincount(bins[train], None, na * nb)
+            test = ~train & (count[bins] > 0)
+            pred = total[bins[test]] / count[bins[test]]
+            xt = x[test]
+            sse += float(((xt - pred) ** 2).sum())
+            sst += float(((xt - mean) ** 2).sum())
     return 1 - sse / sst if sst > 0 else None
 
 
@@ -303,15 +308,36 @@ def refine(
     return best
 
 
+def _resize_masked(
+    gray: np.ndarray, weight: np.ndarray, size: tuple[int, int]
+) -> tuple[np.ndarray, np.ndarray]:
+    """仅对有效面积求平均，保留覆盖率供下一次缩放使用。"""
+    if size == gray.shape[::-1]:
+        return gray, weight
+    if np.all(weight == 1):
+        return cv2.resize(gray, size, interpolation=cv2.INTER_AREA), np.ones(
+            size[::-1], np.float32
+        )
+    coverage = cv2.resize(weight, size, interpolation=cv2.INTER_AREA)
+    weighted = cv2.resize(gray * weight, size, interpolation=cv2.INTER_AREA)
+    # 有效面积不足一半的像素不参与搜索，也不为下一级提供样本。
+    coverage[coverage < 0.5] = 0
+    mean = np.divide(
+        weighted, coverage, out=np.zeros_like(weighted), where=coverage > 0
+    )
+    if np.issubdtype(gray.dtype, np.integer):
+        np.rint(mean, out=mean)
+    return mean.astype(gray.dtype, copy=False), coverage
+
+
 def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
     """返回前三候选（工作图像素）和调试信息。"""
     h, w = gray.shape
     f = min(1.0, SEARCH_LONG_SIDE / max(h, w))
-    small = cv2.resize(
-        gray, (max(1, round(w * f)), max(1, round(h * f))), interpolation=cv2.INTER_AREA
-    )
-    small_mask = cv2.resize(
-        mask, (small.shape[1], small.shape[0]), interpolation=cv2.INTER_NEAREST
+    small, small_mask = _resize_masked(
+        gray,
+        (mask > 0).astype(np.float32),
+        (max(1, round(w * f)), max(1, round(h * f))),
     )
     acf, frac = autocorr(prepare(small, small_mask, 1.0), small_mask)
     min_dist = max(8.0, 0.03 * min(small.shape))
@@ -328,13 +354,10 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
         pool += variants(c, acf, frac, min_dist)
 
     # 解释力在再缩一半的图上算，单元格约 2 像素见方
-    half = cv2.resize(
+    half, half_mask = _resize_masked(
         small,
+        small_mask,
         (max(1, small.shape[1] // 2), max(1, small.shape[0] // 2)),
-        interpolation=cv2.INTER_AREA,
-    )
-    half_mask = cv2.resize(
-        small_mask, (half.shape[1], half.shape[0]), interpolation=cv2.INTER_NEAREST
     )
     z = prepare(half, half_mask, 0.5)
     k = half.shape[1] / small.shape[1]
