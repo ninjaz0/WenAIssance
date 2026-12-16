@@ -28,7 +28,7 @@ def test_endpoints():
         assert admit_save(then + timedelta(minutes=1), 1, 2)
         assert not admit_save(then + timedelta(minutes=2), 1, 2)
         assert admit_save(then + timedelta(days=1), 1, 2)
-        fixture = ROOT / "docs/contract-drafts/fixtures/design/demo.json"
+        fixture = ROOT / "contracts/fixtures/design/demo.json"
         data = json.loads(fixture.read_text("utf-8"))
         headers = {"X-Access-Code": os.getenv("ACCESS_CODE", "")}
         assert client.get("/api/designs/missing").status_code == 404
@@ -48,7 +48,7 @@ def test_endpoints():
             qr, params={"origin": "http://127.0.0.1:5174"}
         ).content.startswith(b"\x89PNG")
 
-        # Python 的 $ 也匹配末尾换行之前，. 和 \s 的范围也与 JS 不同，草案写明字符集合。
+        # Python 的 $ 也匹配末尾换行之前，. 和 \s 的范围也与 JS 不同，契约写明字符集合。
         def ai(model: str) -> dict:
             return {
                 **data,

@@ -1,0 +1,63 @@
+"""读取仓库根目录的 `.env` 和环境变量。环境变量优先。"""
+
+import math
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import dotenv_values
+
+VERSION = "0.1.0"
+ROOT = Path(__file__).resolve().parents[4]
+
+
+def _blank_to_none(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    return value or None
+
+
+@dataclass(frozen=True)
+class Settings:
+    llm_base_url: str | None = None
+    llm_api_key: str | None = None
+    llm_vision_model: str | None = None
+    llm_text_model: str | None = None
+    access_code: str | None = None
+    daily_budget: int | None = None
+    var_dir: Path = field(default_factory=lambda: ROOT / "var")
+    contracts_dir: Path = field(default_factory=lambda: ROOT / "contracts")
+    llm_timeout: float = 60
+
+    @property
+    def files_dir(self) -> Path:
+        """`/files/...` 对应的目录。"""
+        return self.var_dir / "files"
+
+
+def load_settings(env_file: Path | None = None) -> Settings:
+    file_values = dotenv_values(env_file or ROOT / ".env")
+    merged = {**file_values, **os.environ}
+
+    def get(name: str) -> str | None:
+        return _blank_to_none(merged.get(name))
+
+    try:
+        timeout = float(get("LLM_TIMEOUT") or Settings.llm_timeout)
+    except ValueError:
+        raise ValueError("LLM_TIMEOUT 必须是有限正数（秒）") from None
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("LLM_TIMEOUT 必须是有限正数（秒）")
+    budget = get("DAILY_BUDGET")
+    var_dir = get("VAR_DIR")
+    return Settings(
+        llm_base_url=get("LLM_BASE_URL"),
+        llm_api_key=get("LLM_API_KEY"),
+        llm_vision_model=get("LLM_VISION_MODEL"),
+        llm_text_model=get("LLM_TEXT_MODEL"),
+        llm_timeout=timeout,
+        access_code=get("ACCESS_CODE"),
+        daily_budget=int(budget) if budget else None,
+        var_dir=Path(var_dir) if var_dir else ROOT / "var",
+    )

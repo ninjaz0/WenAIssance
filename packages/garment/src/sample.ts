@@ -117,6 +117,22 @@ export function snapshot(sample: Sample, at: string, id: string) {
     sample,
     (role) => set[mapping[role]],
   );
+  const local = style === "pleated" || style === "shawl";
+  const plan = {
+    version: "0.1",
+    id: `of_${id.replace(/^ds_/, "")}`,
+    template: template.id,
+    params: style === "mamian" ? params : template.defaults,
+    patterns: mapping,
+    assign: Object.fromEntries(
+      Object.entries(template.slots).map(([name, slot]) => [
+        name,
+        { slot, ...region[name] },
+      ]),
+    ),
+    placement: null,
+    diagnostics: [],
+  };
   return {
     version: "0.1",
     id,
@@ -132,21 +148,7 @@ export function snapshot(sample: Sample, at: string, id: string) {
     wenpus: collection
       ? { ...collection.records, original: collection.origin }
       : Object.fromEntries(slots.map((k) => [k, tiles[color][k].record])),
-    outfit: {
-      version: "0.1",
-      id: `of_${id.replace(/^ds_/, "")}`,
-      template: template.id,
-      params: style === "mamian" ? params : template.defaults,
-      patterns: mapping,
-      assign: Object.fromEntries(
-        Object.entries(template.slots).map(([name, slot]) => [
-          name,
-          { slot, ...region[name] },
-        ]),
-      ),
-      placement: null,
-      diagnostics: [],
-    },
+    outfit: local ? null : plan,
     steps: [
       ...(sample.steps ?? []),
       {
@@ -161,6 +163,7 @@ export function snapshot(sample: Sample, at: string, id: string) {
     ],
     // 界面附加项，回读时都可缺省：配色序号决定布底与描金线，开合度只影响示意图。
     preview: {
+      ...(local ? { localOutfit: plan } : {}),
       description: sample.description?.trim() || undefined,
       material: sample.material,
       ...(collection?.raster ? { attachments: collection.attachments } : {}),
@@ -364,7 +367,15 @@ async function read(
   progress: Progress,
   editing: boolean,
 ) {
-  const { outfit, wenpus } = design;
+  const { wenpus } = design;
+  const preview = isObject(design.preview) ? design.preview : {};
+  const local = preview.localOutfit;
+  const outfit =
+    design.outfit === null &&
+    isObject(local) &&
+    (local.template === "pleated" || local.template === "shawl")
+      ? local
+      : design.outfit;
   need(isObject(outfit), "设计还没有服装方案");
   need(isObject(wenpus), "设计没有纹谱");
   const style = outfit.template;
@@ -432,7 +443,7 @@ async function read(
         ? patterns.inner
         : roles.ground;
   // preview 是界面附加项，无效时用默认值；附图只在引用它的纹谱渲染时校验。
-  const preview = isObject(design.preview) ? design.preview : {};
+
   const color = integer(preview.color, 0, palettes.length - 1)
     ? preview.color
     : 0;

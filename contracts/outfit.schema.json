@@ -1,0 +1,237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wenaissance.local/contracts/outfit.schema.json",
+  "title": "Outfit",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "0.1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^of_[A-Za-z0-9_-]+$(?!\\n)"
+    },
+    "template": {
+      "type": "string",
+      "pattern": "^(scarf|mamian|garmentcode:[^\\n\\r\\u2028\\u2029]+)$(?!\\n)"
+    },
+    "params": {
+      "type": "object"
+    },
+    "patterns": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "assign": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "slot": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scale": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "offset": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "rotate": {
+            "type": "number"
+          }
+        },
+        "required": ["slot"]
+      }
+    },
+    "placement": {
+      "anyOf": [
+        {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "diagnostics": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "diagnostic.schema.json"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "rule": {
+                    "type": "string",
+                    "pattern": "^G[0-9]{3}$(?!\\n)"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "只收服装类 G 诊断。S005 等纹谱检查结果在页面上展示，不写入方案。"
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "template",
+    "params",
+    "patterns",
+    "assign",
+    "placement",
+    "diagnostics"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "template": {
+            "const": "mamian"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "waist": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "length": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "door": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "p": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "d": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "width": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "knee": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "kneeHeight": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "hem": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "hemHeight": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "waist",
+              "length",
+              "door",
+              "count",
+              "p",
+              "d",
+              "width",
+              "knee",
+              "kneeHeight",
+              "hem",
+              "hemHeight"
+            ]
+          },
+          "assign": {
+            "type": "object",
+            "required": [
+              "skirt_door",
+              "pleat_face",
+              "pleat_inner",
+              "knee_band",
+              "hem_band"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "template": {
+            "const": "scarf"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "type": "object",
+            "properties": {
+              "side": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "border": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "center": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": ["side", "border", "center"]
+          },
+          "assign": {
+            "type": "object",
+            "required": ["center", "ground", "border", "corner"]
+          }
+        }
+      }
+    }
+  ]
+}

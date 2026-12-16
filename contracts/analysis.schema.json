@@ -1,0 +1,459 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wenaissance.local/contracts/analysis.schema.json",
+  "title": "Analysis",
+  "description": "解纹结果，由 POST /api/analyze 产出。坐标除 roi 外都是工作图像素（框选、拉正、缩放后的图，长边不超过 1400）。",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "0.1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^an_.+"
+    },
+    "image": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^img_.+"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1400,
+          "description": "工作图宽，像素。长边不超过 1400。"
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1400,
+          "description": "工作图高，像素。长边不超过 1400。"
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "工作图相对原图的缩放比例，工作图像素 = 原图像素 × scale。"
+        }
+      },
+      "required": ["id", "width", "height", "scale"]
+    },
+    "source": {
+      "anyOf": [
+        {
+          "$ref": "source.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "图片出处。用户自拍的图为 null。设计卡读这里。"
+    },
+    "roi": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": ["rect", "quad"]
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/point"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "原图像素，左上、右上、右下、左下顺序。"
+        }
+      },
+      "required": ["type", "points"]
+    },
+    "composition": {
+      "$ref": "#/$defs/composition"
+    },
+    "lattices": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/lattice"
+      },
+      "maxItems": 3,
+      "description": "晶格候选，最优的排第一。二方连续只有 a 有意义；单独纹样和团花为空数组。"
+    },
+    "chosen": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "当前采用 lattices 的第几个候选，必须落在数组内；没有候选时为 null。"
+    },
+    "cell": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/cell"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "按 chosen 叠出的循环单元；有候选时必填，没有候选时为 null。"
+    },
+    "symmetry": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/symmetry"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "对称判别结果，12/16 起提供；之前为 null。"
+    },
+    "palette": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/swatch"
+      },
+      "maxItems": 8
+    },
+    "motifs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/motif"
+      },
+      "description": "用户点选出的母题，可为空数组。"
+    },
+    "px_per_mm": {
+      "anyOf": [
+        {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "工作图每毫米多少像素，知道实物尺寸时才有。"
+    },
+    "wenpu_draft": {
+      "$ref": "wenpu.schema.json",
+      "description": "纹谱草稿，必须能通过检查器且没有错误级诊断。"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "timing_ms": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "image",
+    "roi",
+    "composition",
+    "lattices",
+    "chosen",
+    "cell",
+    "symmetry",
+    "palette",
+    "motifs",
+    "px_per_mm",
+    "wenpu_draft",
+    "warnings",
+    "timing_ms"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "lattices": {
+            "type": "array",
+            "maxItems": 0
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "chosen": {
+            "type": "null"
+          },
+          "cell": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "chosen": {
+            "type": "integer"
+          },
+          "cell": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "lattices": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "chosen": {
+            "type": "integer",
+            "maximum": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "lattices": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "chosen": {
+            "type": "integer",
+            "maximum": 1
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "point": {
+      "title": "Point",
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "[x, y]，像素。"
+    },
+    "fileRef": {
+      "title": "FileRef",
+      "type": "string",
+      "pattern": "^(?:/files/)?(?!\\.\\.?(?:/|$))[A-Za-z0-9_.-]+(?:/(?!\\.\\.?(?:/|$))[A-Za-z0-9_.-]+)*$(?!\\n)",
+      "description": "视觉服务的 /files/ 地址；示例文件里用相对示例文件的路径。路径段只含字母、数字、下划线、点和连字符，不能是 . 或 ..，不带查询串和片段。"
+    },
+    "composition": {
+      "title": "Composition",
+      "enum": ["wallpaper", "frieze", "rosette", "single", "unknown"]
+    },
+    "lattice": {
+      "title": "Lattice",
+      "type": "object",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/point",
+          "description": "第一基向量，像素。"
+        },
+        "b": {
+          "$ref": "#/$defs/point",
+          "description": "第二基向量，像素。二方连续时为 [0, 0]。"
+        },
+        "kind": {
+          "enum": ["rect", "centered", "hex", "oblique"]
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "copies": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "工作图里参与叠加的重复块数。"
+        }
+      },
+      "required": ["a", "b", "kind", "score", "copies"]
+    },
+    "cell": {
+      "title": "Cell",
+      "type": "object",
+      "properties": {
+        "image": {
+          "$ref": "#/$defs/fileRef",
+          "description": "循环单元图，已归一到矩形花回。"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "evidence": {
+          "$ref": "#/$defs/fileRef",
+          "description": "证据图：每个像素由几个重复块支持，灰度，与 image 同尺寸。"
+        },
+        "evidence_max": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "证据图里的最大证据数，灰度 255 对应它。"
+        }
+      },
+      "required": ["image", "width", "height", "evidence", "evidence_max"]
+    },
+    "symmetry": {
+      "title": "Symmetry",
+      "type": "object",
+      "properties": {
+        "group": {
+          "anyOf": [
+            {
+              "$ref": "wenpu.schema.json#/$defs/wallpaperGroup"
+            },
+            {
+              "$ref": "wenpu.schema.json#/$defs/friezeGroup"
+            },
+            {
+              "$ref": "wenpu.schema.json#/$defs/rosetteGroup"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "判别不出来时为 null，不硬猜。"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "ops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/symmetryOp"
+          },
+          "description": "通过检验的对称操作，供 X 光画中心和轴。"
+        }
+      },
+      "required": ["group", "confidence", "ops"]
+    },
+    "symmetryOp": {
+      "title": "SymmetryOp",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": ["rot2", "rot3", "rot4", "rot6"]
+            },
+            "score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "center": {
+              "$ref": "#/$defs/point"
+            }
+          },
+          "required": ["type", "score", "center"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": ["mirror", "glide"]
+            },
+            "score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "axis": {
+              "type": "object",
+              "properties": {
+                "point": {
+                  "$ref": "#/$defs/point"
+                },
+                "dir": {
+                  "$ref": "#/$defs/point",
+                  "description": "方向向量，不要求单位长度。"
+                }
+              },
+              "required": ["point", "dir"]
+            }
+          },
+          "required": ["type", "score", "axis"]
+        }
+      ]
+    },
+    "swatch": {
+      "title": "Swatch",
+      "type": "object",
+      "properties": {
+        "hex": {
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$(?!\\n)"
+        },
+        "name": {
+          "type": ["string", "null"],
+          "description": "最近的传统色名。"
+        },
+        "approx": {
+          "type": "boolean",
+          "description": "色名是否为近似，界面据此标“近似”。"
+        },
+        "share": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "面积占比。"
+        }
+      },
+      "required": ["hex", "name", "approx", "share"]
+    },
+    "motif": {
+      "title": "AnalysisMotif",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "bbox": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "[x, y, 宽, 高]，循环单元图像素。"
+        },
+        "mask": {
+          "$ref": "#/$defs/fileRef"
+        },
+        "svg": {
+          "type": ["string", "null"],
+          "description": "矢量化结果；失败时为 null，保留位图。"
+        }
+      },
+      "required": ["id", "bbox", "mask", "svg"]
+    }
+  }
+}

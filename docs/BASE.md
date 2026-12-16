@@ -75,6 +75,7 @@ LLM_BASE_URL=          # OpenAI 兼容接口的地址
 LLM_API_KEY=
 LLM_VISION_MODEL=      # 能看图的模型
 LLM_TEXT_MODEL=        # 写纹谱操作的模型
+LLM_TIMEOUT=  # 模型接口超时秒数，缺省 60
 IMAGE_API_PROVIDER=    # P1 才用
 IMAGE_API_KEY=         # P1 才用
 ACCESS_CODE=           # 留空则本地不校验
@@ -297,13 +298,14 @@ inlineImages(svg: string, load?: (url: string) => Promise<Blob>): Promise<string
                                                  // 把外部图片换成 data URI；导出 SVG 前调用，默认用 fetch
 applyOps(w: Wenpu, ops: Op[], meta?: ApplyMeta): Wenpu   // 纯函数，自动写 provenance
 diff(a: Wenpu, b: Wenpu): Change[]
+lineage(origin: Wenpu | null, current: Wenpu): Lineage  // 设计卡的继承、改动、步骤和署名
 toText(w: Wenpu): string                         // 中文文本视图
 rasterize(svg: string, pxPerMm: number): Promise<ImageBitmap>   // 浏览器里用，内部先调 inlineImages
 symmetry.groups                                  // 各群的操作表
 symmetry.equivalents(group, cell, point): Point[]               // C 的对花求解要用
 ```
 
-`RenderOptions = { layers?: string[]; resolveHref?: (href: string) => string }`。`resolveHref` 把位图母题的 `href` 换成能加载的地址，缺省原样输出。`CheckContext`、`ApplyMeta`、`OpError`、`Change` 的定义见 `docs/wenpu-spec.md`。
+`RenderOptions = { layers?: string[]; resolveHref?: (href: string) => string }`。`resolveHref` 把位图母题的 `href` 换成能加载的地址，缺省原样输出。`CheckContext`、`ApplyMeta`、`OpError`、`Change`、`Lineage` 的定义见 `docs/wenpu-spec.md`。
 
 ### 5.2 `packages/agent`（B）
 
@@ -495,3 +497,5 @@ exportDesign(id: string): Design
 - v0.1 · 2026-12-14：main 已建分支保护规则。协作流程改为：所有合并请求至少一人批准，不再有"自己目录自己合"。
 - v0.1 · 2026-12-14：不接 CI，因为私有仓库的 Actions 分钟数有限。合并前由作者在本地跑 `pnpm check`；每个里程碑前按 2.2 节在 Windows 和 macOS 上各手动跑一遍。
 - v0.1 · 2026-12-14：冻结前的起草修改，补齐纹谱的位图尺寸、图层语义、原子操作和溯源，更新渲染接口与开发代理，`version` 仍为 `"0.1"`。
+- v0.1 · 2026-12-15 合入 C 起草的 `outfit`、`design`、`kb-entry` 契约和四份示例。`design.source.refs` 复用 `Source`，`source.analysis` 和 `recognition` 暂接受对象或 null。
+- v0.1 · 2026-12-15 第 5.1 节新增 `lineage`，按原谱和当前纹谱生成设计卡溯源摘要。保留 `diff` 及现有接口，契约不变。

@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
+import demo from "../../../../../contracts/fixtures/design/demo.json";
 import derived from "../../../../../contracts/fixtures/wenpu/derived.json";
 import generators from "../../../../../contracts/fixtures/wenpu/generators.json";
 import tiles from "../../../../../data/garments/tiles.json";
-import demo from "../../../../../docs/contract-drafts/fixtures/design/demo.json";
 import type { PatternEngine } from "../../../../../packages/garment/src/derive";
 import { restore } from "../../../../../packages/garment/src/sample";
 import * as wenpu from "../../../../../packages/wenpu/src/index";

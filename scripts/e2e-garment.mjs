@@ -486,10 +486,7 @@ try {
   console.log("本机作品保存、分享隔离、继续编辑及移除通过");
   // 契约示例不带 preview，保存后也能打开只读页并显示设计步骤。
   const demo = await readFile(
-    resolve(
-      import.meta.dirname,
-      "../docs/contract-drafts/fixtures/design/demo.json",
-    ),
+    resolve(import.meta.dirname, "../contracts/fixtures/design/demo.json"),
   );
   const response = await page.request.post(new URL("/api/designs", base).href, {
     data: demo,

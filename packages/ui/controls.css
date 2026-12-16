@@ -1,0 +1,193 @@
+/* 工作区使用紧凑面板，保留介绍页的宽间距面板。 */
+:root {
+  --muted: #616e66;
+  --soft: #eaeae0;
+  --wash: #f4e8de;
+  --control: #faf9f3;
+  --success: #37705a;
+  --warning: #92591a;
+  --focus: #b84429;
+  --faint-ink: #233d391c;
+  --frame: #9a382cca;
+  --grid: #36695b99;
+}
+.ui-panel {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.ui-button,
+.ui-select,
+.ui-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+}
+.ui-button {
+  justify-content: center;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ui-button[data-variant="outline"],
+.ui-field,
+.ui-select {
+  background: var(--control);
+  border-color: var(--line);
+}
+.ui-button[data-variant="primary"] {
+  background: var(--vermilion);
+  color: var(--surface);
+  padding-inline: 15px;
+}
+.ui-button[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--vermilion);
+}
+.ui-button:disabled,
+.ui-select:disabled,
+.ui-switch:has(:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+.ui-select {
+  width: 100%;
+  cursor: pointer;
+  appearance: auto;
+}
+.ui-panel :focus-visible,
+.ui-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.ui-number {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.ui-number > span:first-child {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ui-field {
+  width: 100%;
+  justify-content: space-between;
+}
+.ui-field input {
+  min-width: 0;
+  width: 100%;
+  color: var(--ink);
+  outline: none;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.ui-field:focus-within {
+  border-color: var(--focus);
+}
+.ui-field:has(:invalid) {
+  border-color: var(--vermilion);
+  background: var(--wash);
+}
+.ui-field > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ui-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+.ui-switch input {
+  appearance: none;
+  width: 32px;
+  height: 18px;
+  border-radius: 12px;
+  background: var(--line);
+  cursor: inherit;
+  padding: 3px;
+}
+.ui-switch input::before {
+  display: block;
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--surface);
+  border-radius: 50%;
+}
+.ui-switch input:checked {
+  background: var(--ink);
+}
+.ui-switch input:checked::before {
+  transform: translateX(14px);
+}
+.ui-color {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 32px minmax(0, 1fr) 82px;
+  gap: 9px;
+}
+.ui-color > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-color input[type="color"] {
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 5px;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--control);
+}
+.ui-color input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.ui-color input::-webkit-color-swatch {
+  border: 1px solid var(--faint-ink);
+  border-radius: 5px;
+}
+.ui-color .ui-field {
+  padding: 4px 7px;
+  min-height: 30px;
+}
+.ui-color input[type="text"] {
+  font:
+    12px ui-monospace,
+    monospace;
+  text-align: center;
+}
+@media (hover: hover) {
+  .ui-button:enabled:hover {
+    background: var(--soft);
+  }
+  .ui-button[data-variant="primary"]:enabled:hover {
+    background: var(--ink);
+  }
+  .ui-select:enabled:hover,
+  .ui-field:hover {
+    border-color: var(--muted);
+  }
+}
+@media (pointer: coarse) {
+  .ui-button,
+  .ui-select,
+  .ui-field,
+  .ui-switch {
+    min-height: 44px;
+  }
+  .ui-field input {
+    font-size: 16px;
+  }
+}
