@@ -2,7 +2,7 @@
 
 import type { Analysis } from "@wenaissance/contracts";
 import { Button, Panel } from "@wenaissance/ui";
-import { workImage } from "./api";
+import { serviceUrl, workImage } from "./api";
 import { latticeLines } from "./geometry";
 
 const COMPOSITION: Record<Analysis["composition"], string> = {
@@ -56,7 +56,8 @@ export function Result({
         </div>
         <p className="az-meta">
           {COMPOSITION[analysis.composition]}
-          {analysis.symmetry?.group && ` · 对称群 ${analysis.symmetry.group}`}
+          {analysis.symmetry?.group &&
+            ` · 推测对称群 ${analysis.symmetry.group}（置信度 ${analysis.symmetry.confidence.toFixed(2)}）`}
           {` · 用时 ${(analysis.timing_ms / 1000).toFixed(1)} 秒`}
         </p>
       </Panel>
@@ -80,15 +81,20 @@ export function Result({
                 <span>
                   {KIND[lat.kind]}晶格 a {vec(lat.a)}
                   {analysis.composition !== "frieze" && ` b ${vec(lat.b)}`} ·
-                  得分 {lat.score.toFixed(2)} · {lat.copies} 块参与叠加
+                  得分 {lat.score.toFixed(2)} ·{" "}
+                  {i === chosen
+                    ? `${lat.copies} 块参与叠加`
+                    : `预计约 ${lat.copies} 块`}
                 </span>
               </li>
             ))}
           </ol>
         )}
-        <p className="az-hint">
-          图上红线是当前候选的晶格。线没有对齐重复的花纹时，换一个候选试试。
-        </p>
+        {lattices.length > 0 && (
+          <p className="az-hint">
+            图上红线是当前候选的晶格。线没有对齐重复的花纹时，换一个候选试试。
+          </p>
+        )}
       </Panel>
 
       {cell && (
@@ -96,13 +102,17 @@ export function Result({
           <h2>循环单元</h2>
           <div className="az-cells">
             <figure>
-              <img src={cell.image} alt="循环单元" />
+              <img src={serviceUrl(cell.image)} alt="循环单元" />
               <figcaption>
                 {cell.width} × {cell.height} 像素
               </figcaption>
             </figure>
             <figure>
-              <img src={cell.evidence} alt="证据图" className="az-evidence" />
+              <img
+                src={serviceUrl(cell.evidence)}
+                alt="证据图"
+                className="az-evidence"
+              />
               <figcaption>
                 证据图：越亮越多重复块支持，最多 {cell.evidence_max} 块
               </figcaption>

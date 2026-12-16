@@ -47,14 +47,22 @@ function cross(o: Point, a: Point, b: Point) {
   return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
 }
 
-/** 框选能不能交给服务：边长至少 16 像素；四点要构成不自交的凸四边形。 */
+/** 服务端的最小框选面积（像素²），与 services/vision 的 validate_roi 一致。 */
+export const MIN_ROI_AREA = 64 * 64;
+
+/** 多边形面积（鞋带公式），点按顺序排列。 */
+export function area(points: readonly Point[]): number {
+  let sum = 0;
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length] as Point;
+    sum += p[0] * q[1] - q[0] * p[1];
+  });
+  return Math.abs(sum) / 2;
+}
+
+/** 框选能不能交给服务：面积不小于服务端下限；四点要构成不自交的凸四边形。 */
 export function roiProblem(roi: Roi): string | null {
   const p = roi.points;
-  const side = (i: number) => {
-    const [a, b] = [p[i], p[(i + 1) % 4]];
-    return Math.hypot(a[0] - b[0], a[1] - b[1]);
-  };
-  if ([0, 1, 2, 3].some((i) => side(i) < 16)) return "框选太小，请框大一点";
   if (roi.type === "quad") {
     const turns = [0, 1, 2, 3].map((i) =>
       Math.sign(cross(p[i], p[(i + 1) % 4], p[(i + 2) % 4])),
@@ -62,13 +70,61 @@ export function roiProblem(roi: Roi): string | null {
     if (turns.some((t) => t === 0) || new Set(turns).size !== 1)
       return "四个点要按顺序围成凸四边形，请拖动角点调整";
   }
+  if (area(p) < MIN_ROI_AREA) return "框选太小，请框大一点";
   return null;
+}
+
+/**
+ * 移动第 index 个角点到 to（夹在图内）。矩形保持横平竖直：对角点不动，其余两点跟着变。
+ */
+export function moveCorner(
+  roi: Roi,
+  index: number,
+  to: Point,
+  size: Size,
+): Roi {
+  const p: Point = [
+    Math.round(clamp(to[0], 0, size.width)),
+    Math.round(clamp(to[1], 0, size.height)),
+  ];
+  if (roi.type === "rect") {
+    const opposite = roi.points[(index + 2) % 4] as Point;
+    return { type: "rect", points: rectFrom(p, opposite) };
+  }
+  const points = roi.points.map((q, i) => (i === index ? p : q)) as Quad;
+  return { type: "quad", points };
 }
 
 export type Segment = [number, number, number, number];
 
+/** 把线段裁到 [0, w] × [0, h] 内（Liang–Barsky），完全在外时返回 null。 */
+export function clipSegment(seg: Segment, size: Size): Segment | null {
+  const [x1, y1, x2, y2] = seg;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, q] of [
+    [-dx, x1],
+    [dx, size.width - x1],
+    [-dy, y1],
+    [dy, size.height - y1],
+  ] as const) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return null;
+  }
+  if (t0 === t1) return null;
+  return [x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy];
+}
+
 /**
- * 工作图上的晶格线段 [x1, y1, x2, y2]，以图中心为原点。
+ * 工作图上的晶格线段 [x1, y1, x2, y2]，以图中心为原点，裁到图内，不会画到图外挡住别的控件。
  * 四方连续沿 a、b 各画一族平行线；二方连续（b 为零向量）只在 a 方向上画垂直于 a 的分隔线。
  * a 太短时返回空数组，避免画出成千上万条线。
  */
@@ -90,7 +146,7 @@ export function latticeLines(size: Size, a: Point, b: Point): Segment[] {
     const lines: Segment[] = [];
     for (let k = -n; k <= n; k++)
       lines.push(line(o[0] + k * a[0], o[1] + k * a[1], d));
-    return lines;
+    return clipAll(lines, size);
   }
   const lines: Segment[] = [];
   for (const [u, v, lv] of [
@@ -102,5 +158,11 @@ export function latticeLines(size: Size, a: Point, b: Point): Segment[] {
     for (let k = -n; k <= n; k++)
       lines.push(line(o[0] + k * u[0], o[1] + k * u[1], d));
   }
-  return lines;
+  return clipAll(lines, size);
 }
+
+const clipAll = (lines: Segment[], size: Size) =>
+  lines.flatMap((seg) => {
+    const clipped = clipSegment(seg, size);
+    return clipped ? [clipped] : [];
+  });

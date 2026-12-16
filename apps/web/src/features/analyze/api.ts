@@ -1,4 +1,5 @@
 // 调用视觉服务的解纹接口。返回值先过 analysis 契约，不合格的结果不交给页面。
+// 请求和 /files/ 资源都按 VITE_API_BASE 解析；留空时走同源，契约里仍存相对地址。
 
 import { type Analysis, validateAnalysis } from "@wenaissance/contracts";
 import type { Roi } from "./geometry";
@@ -22,17 +23,34 @@ const MESSAGES: Record<number, string> = {
   429: "请求太频繁，请稍后再试",
 };
 
+/** 视觉服务的地址前缀。BASE 2.4：留空走同源，只有前端要连别处的服务时才填。 */
+function apiBase(): string {
+  const raw: unknown = import.meta.env.VITE_API_BASE;
+  return typeof raw === "string" ? raw.trim().replace(/\/+$/, "") : "";
+}
+
+/** 把服务返回的相对地址（/api/…、/files/…）换成能请求的地址。绝对地址和 data、blob 地址原样返回。 */
+export function serviceUrl(path: string): string {
+  if (!path.startsWith("/") || path.startsWith("//")) return path;
+  return `${apiBase()}${path}`;
+}
+
+export const isAbort = (err: unknown) =>
+  err instanceof DOMException && err.name === "AbortError";
+
 async function call(
-  url: string,
+  path: string,
   init: RequestInit,
   code: string,
+  signal?: AbortSignal,
 ): Promise<Analysis> {
   const headers = new Headers(init.headers);
   if (code) headers.set("X-Access-Code", code);
   let response: Response;
   try {
-    response = await fetch(url, { ...init, headers });
-  } catch {
+    response = await fetch(serviceUrl(path), { ...init, headers, signal });
+  } catch (err) {
+    if (isAbort(err) || signal?.aborted) throw err;
     throw new ApiError(0, "offline", "连不上视觉服务，请确认已运行 pnpm dev");
   }
   const body: unknown = await response.json().catch(() => null);
@@ -60,18 +78,24 @@ export function analyze(
   image: Blob,
   roi: Roi | null,
   code = "",
+  signal?: AbortSignal,
 ): Promise<Analysis> {
   const form = new FormData();
   form.append("file", image, image instanceof File ? image.name : "photo.jpg");
   if (roi) form.append("roi", JSON.stringify(roi));
-  return call("/api/analyze", { method: "POST", body: form }, code);
+  return call("/api/analyze", { method: "POST", body: form }, code, signal);
 }
 
 export function choose(
   id: string,
   index: number,
   code = "",
+  signal?: AbortSignal,
 ): Promise<Analysis> {
+  if (!id)
+    return Promise.reject(
+      new ApiError(0, "no_analysis", "还没有解纹结果，请先解纹"),
+    );
   return call(
     `/api/analyze/${encodeURIComponent(id)}/choose`,
     {
@@ -80,42 +104,84 @@ export function choose(
       body: JSON.stringify({ index }),
     },
     code,
+    signal,
   );
 }
 
 /** 服务按约定把工作图存在 /files/work/<解纹编号>.png。 */
 export const workImage = (analysis: Analysis) =>
-  `/files/work/${analysis.id}.png`;
+  serviceUrl(`/files/work/${analysis.id}.png`);
 
-/**
- * 上传前用画布重画一遍：按 EXIF 摆正手机照片，长边缩到 3000 像素以内，铺白底转 JPEG。
- * 框选坐标以重画后的图为准。浏览器不支持时原样上传。
- */
-export async function prepare(file: File, maxSide = 3000): Promise<Blob> {
-  if (
-    typeof createImageBitmap !== "function" ||
-    typeof document === "undefined"
-  )
-    return file;
+type Drawable = {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  close?: () => void;
+};
+
+/** 解码成可画到画布上的图，按 EXIF 摆正。先用 createImageBitmap，不支持或失败时用 <img>。 */
+async function decode(file: Blob): Promise<Drawable | null> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file, {
+        imageOrientation: "from-image",
+      });
+      return {
+        source: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        close: () => bitmap.close(),
+      };
+    } catch {
+      // 落到 <img>
+    }
+  }
+  if (typeof Image !== "function" || typeof URL.createObjectURL !== "function")
+    return null;
+  const url = URL.createObjectURL(file);
   try {
-    const bitmap = await createImageBitmap(file, {
-      imageOrientation: "from-image",
-    });
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const img = new Image();
+    img.src = url;
+    // 浏览器给 <img> 和 drawImage 默认按 EXIF 摆正（image-orientation: from-image）。
+    if (typeof img.decode !== "function") return null;
+    await img.decode();
+    if (!img.naturalWidth || !img.naturalHeight) return null;
+    return { source: img, width: img.naturalWidth, height: img.naturalHeight };
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function redraw(file: Blob, maxSide: number): Promise<Blob | null> {
+  if (typeof document === "undefined") return null;
+  const image = await decode(file);
+  if (!image) return null;
+  try {
+    const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
     const ctx = canvas.getContext("2d");
-    if (!ctx) return file;
+    if (!ctx) return null;
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((done) =>
+    ctx.drawImage(image.source, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob | null>((done) =>
       canvas.toBlob(done, "image/jpeg", 0.92),
     );
-    return blob ?? file;
   } catch {
-    return file;
+    return null;
+  } finally {
+    image.close?.();
   }
+}
+
+/** 预览与上传必须使用同一份已摆正的像素，不能退回可能含 EXIF 方向的原件。 */
+export async function prepare(file: File, maxSide = 3000): Promise<Blob> {
+  const drawn = await redraw(file, maxSide);
+  if (!drawn)
+    throw new Error("这张图片无法读取或摆正，请在相册里重新保存，或换一张图。");
+  return drawn;
 }
