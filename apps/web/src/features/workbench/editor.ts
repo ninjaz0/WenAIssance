@@ -46,6 +46,7 @@ export const generatorNames: Record<string, string> = {
   rosette: "团花",
   wan: "卍字不到头",
   tortoise: "龟背",
+  ruyi_cloud: "如意云头",
 };
 
 // 和 S001 使用同一份群表及 0.1% 单元比例容差。

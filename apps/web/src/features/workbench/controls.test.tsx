@@ -8,10 +8,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { parse } from "../../../../../packages/wenpu/src/index";
+import { applyOps, parse } from "../../../../../packages/wenpu/src/index";
 import { createDesign, exportDesign } from "../../app/design-store";
 import { Shell } from "../../app/shell";
 import draft from "./fixtures/met-69767-draft.json";
+import { region } from "./preview";
 
 let root: Root;
 beforeEach(() => {
@@ -148,6 +149,73 @@ it("选择生成器参数、带心、色卡和图层显隐，每个控件产生�
   ]);
 });
 
+it("打开旧卍字保留回折和原始参数，切换形制同步范围、数值、预览和操作记录", async () => {
+  const main = applyOps(
+    exportDesign("demo").wenpus.main,
+    [
+      {
+        op: "replace_motif",
+        motif: "flower",
+        def: { kind: "gen", gen: "wan", params: {}, fills: ["ink"] },
+      },
+    ],
+    { actor: "human" },
+  );
+  await open(createDesign({ main }).id);
+  expect(stored().wenpus.main).toEqual(main);
+  function verify(style: string, label: string, value: string, max: string) {
+    expect(input("形制").value).toBe(style);
+    expect(input(label)).toMatchObject({ value, min: "14", max });
+    expect(decodeURIComponent(background())).toContain(
+      region(stored().wenpus.main),
+    );
+  }
+  verify("legacy", "第一折长度", "20", "26");
+  const legacy = background();
+  await change("形制", "framed");
+  verify("framed", "第一折长度", "25", "26");
+  expect(background()).not.toBe(legacy);
+  await enter("第一折长度", "26");
+  verify("framed", "第一折长度", "26", "26");
+  const framed = background();
+  await change("形制", "linked");
+  verify("linked", "折后主笔长", "25", "25");
+  expect(background()).not.toBe(framed);
+  await change("形制", "legacy");
+  verify("legacy", "第一折长度", "20", "26");
+  expect(background()).toBe(legacy);
+  expect(stored().wenpus.main.provenance.ops.slice(1)).toEqual(
+    [
+      { style: "framed", arm: 25 },
+      { arm: 26 },
+      { style: "linked", arm: 25 },
+      { style: "legacy", arm: 20 },
+    ].map((params) => ({ op: "set_gen_param", motif: "flower", params })),
+  );
+});
+
+it("切换到卍字显式保存直连参数，重复值和越界输入都不写入历史", async () => {
+  const { id } = createDesign({ main: exportDesign("demo").wenpus.main });
+  await open(id);
+  await change("生成器类型", "wan");
+  const saved = stored().wenpus.main;
+  const params = { style: "linked", arm: 25, stroke: 8 };
+  expect(saved.motifs.flower.params).toEqual(params);
+  expect(saved.provenance.ops).toMatchObject([
+    { op: "replace_motif", def: { gen: "wan", params } },
+  ]);
+  const first = background();
+  await enter("折后主笔长", "25");
+  await enter("折后主笔长", "26");
+  expect(input("折后主笔长").validity.rangeOverflow).toBe(true);
+  await act(() => field("折后主笔长").blur());
+  expect(input("折后主笔长").value).toBe("25");
+  expect(stored().wenpus.main).toEqual(saved);
+  expect(background()).toBe(first);
+  await click("撤销");
+  expect(input("生成器类型").value).toBe("rosette");
+});
+
 it("按规格编辑卍字和龟背，参数与预览一起更新", async () => {
   const { id } = createDesign({
     main: exportDesign("demo").wenpus.main,
@@ -155,13 +223,15 @@ it("按规格编辑卍字和龟背，参数与预览一起更新", async () => {
   await open(id);
   const main = () => exportDesign(id).wenpus.main;
   await change("生成器类型", "wan");
-  expect(input("第一折长度").value).toBe("20");
+  expect(input("折后主笔长").value).toBe("25");
   const first = background();
-  await enter("第一折长度", "23");
+  await enter("折后主笔长", "23");
+  expect(background()).not.toBe(first);
   await enter("笔画宽度", "7");
   await change("旋向", "right");
   expect(background()).not.toBe(first);
   expect(main().motifs.flower.params).toEqual({
+    style: "linked",
     arm: 23,
     stroke: 7,
     direction: "right",
@@ -183,6 +253,56 @@ it("按规格编辑卍字和龟背，参数与预览一起更新", async () => {
   expect(
     main().provenance.ops.filter((op) => op.op === "set_gen_param"),
   ).toHaveLength(6);
+});
+
+it("打开 Agent 换入的如意云头可调形制、中瓣高度和笔宽，也能来回切换生成器", async () => {
+  const main = applyOps(
+    exportDesign("demo").wenpus.main,
+    [
+      {
+        op: "replace_motif",
+        motif: "flower",
+        def: { kind: "gen", gen: "ruyi_cloud", params: {}, fills: ["ink"] },
+      },
+    ],
+    { actor: "ai", model: "mock" },
+  );
+  await open(createDesign({ main }).id);
+  expect(input("生成器类型").value).toBe("ruyi_cloud");
+  expect(input("形制").value).toBe("head");
+  expect(input("中瓣高度")).toMatchObject({
+    value: "22",
+    min: "16",
+    max: "28",
+  });
+  expect(input("肩部笔宽")).toMatchObject({ value: "9", min: "6", max: "10" });
+  const head = background();
+  await change("形制", "band");
+  const band = background();
+  expect(band).not.toBe(head);
+  await enter("中瓣高度", "28");
+  const raised = background();
+  expect(raised).not.toBe(band);
+  await enter("肩部笔宽", "6");
+  expect(background()).not.toBe(raised);
+  const edited = stored().wenpus.main;
+  expect(edited.motifs.flower.params).toEqual({
+    style: "band",
+    peak: 28,
+    stroke: 6,
+  });
+  expect(edited.provenance.ops.slice(1)).toEqual(
+    [{ style: "band" }, { peak: 28 }, { stroke: 6 }].map((params) => ({
+      op: "set_gen_param",
+      motif: "flower",
+      params,
+    })),
+  );
+  await change("生成器类型", "rosette");
+  expect(input("花瓣数").value).toBe("8");
+  await change("生成器类型", "ruyi_cloud");
+  expect(input("形制").value).toBe("head");
+  expect(background()).toBe(head);
 });
 
 it("大纹谱的旧诊断即使晚到，也不覆盖最新检查结果", async () => {

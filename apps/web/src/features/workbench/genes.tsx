@@ -1,6 +1,14 @@
 import type { Item, Layer, Motif, Wenpu } from "@wenaissance/contracts";
 import { NumberField, Panel, Select, Switch } from "@wenaissance/ui";
-import { symmetry } from "../../../../../packages/wenpu/src/index";
+import {
+  newWanParams,
+  paramValue,
+  ruyiParams,
+  symmetry,
+  wanStroke,
+  wanStyle,
+  wanStyles,
+} from "../../../../../packages/wenpu/src/index";
 import {
   type Edit,
   generatorNames,
@@ -141,16 +149,13 @@ function Arrangement({
 }
 
 const numeric = {
-  meander: [["turns", "回折次数", 1, 6, 2]],
-  rosette: [
-    ["n", "花瓣数", 3, 32, 8],
-    ["layers", "层数", 1, 6, 2],
-  ],
-  wan: [
-    ["arm", "第一折长度", 14, 26, 20, "%"],
-    ["stroke", "笔画宽度", 3, 10, 8, "%"],
-  ],
-  tortoise: [["stroke", "边线宽度", 2, 8, 4, "%"]],
+  meander: { turns: { label: "回折次数", min: 1, max: 6, defaultValue: 2 } },
+  rosette: {
+    n: { label: "花瓣数", min: 3, max: 32, defaultValue: 8 },
+    layers: { label: "层数", min: 1, max: 6, defaultValue: 2 },
+  },
+  tortoise: { stroke: { label: "边线宽度", min: 2, max: 8, defaultValue: 4 } },
+  ruyi_cloud: ruyiParams,
 } as const;
 
 function Generator({
@@ -163,8 +168,30 @@ function Generator({
   edit: Edit;
 }) {
   const { gen, params } = motif;
-  if (!Object.hasOwn(numeric, gen))
-    return <p className="wb-block">生成器「{gen}」暂无可调参数</p>;
+  const style = gen === "wan" ? wanStyle(params.style) : undefined;
+  const fields = style
+    ? { arm: wanStyles[style].arm, stroke: wanStroke }
+    : Object.hasOwn(numeric, gen)
+      ? numeric[gen as keyof typeof numeric]
+      : undefined;
+  if (!fields) return <p className="wb-block">生成器「{gen}」暂无可调参数</p>;
+  function switchGenerator(next: string) {
+    if (gen === next) return;
+    edit({
+      op: "replace_motif",
+      motif: id,
+      def: { ...motif, gen: next, params: next === "wan" ? newWanParams : {} },
+    });
+  }
+  function switchWanStyle(value: string) {
+    const next = wanStyle(value);
+    if (style === next) return;
+    edit({
+      op: "set_gen_param",
+      motif: id,
+      params: { style: next, arm: wanStyles[next].arm.defaultValue },
+    });
+  }
   function set(key: string, value: unknown) {
     edit({ op: "set_gen_param", motif: id, params: { [key]: value } });
   }
@@ -180,13 +207,7 @@ function Generator({
             aria-label="生成器类型"
             title="切换后会重置这个母题的参数，所有同名实例一起更新"
             value={gen}
-            onChange={(e) =>
-              edit({
-                op: "replace_motif",
-                motif: id,
-                def: { ...motif, gen: e.currentTarget.value, params: {} },
-              })
-            }
+            onChange={(e) => switchGenerator(e.currentTarget.value)}
           >
             {Object.entries(generatorNames).map(([key, name]) => (
               <option key={key} value={key}>
@@ -196,25 +217,48 @@ function Generator({
           </Select>
         )}
       </h3>
+      {style && (
+        <>
+          <Select
+            aria-label="形制"
+            title="切换形制时重置臂长，保留笔宽和旋向"
+            value={style}
+            onChange={(e) => switchWanStyle(e.currentTarget.value)}
+          >
+            {Object.entries(wanStyles).map(([key, spec]) => (
+              <option key={key} value={key}>
+                {spec.name}
+              </option>
+            ))}
+          </Select>
+          {style === "linked" && (
+            <p className="wb-muted">第一折固定在字宽的 25% 处</p>
+          )}
+        </>
+      )}
+      {gen === "ruyi_cloud" && (
+        <Select
+          aria-label="形制"
+          value={params.style === "band" ? "band" : "head"}
+          onChange={(e) => set("style", e.currentTarget.value)}
+        >
+          <option value="head">三瓣双卷</option>
+          <option value="band">垂云横襕</option>
+        </Select>
+      )}
       <div className="wb-pair">
-        {numeric[gen as keyof typeof numeric].map(
-          ([key, label, min, max, fallback, unit]) => (
-            <NumberField
-              key={key}
-              label={label}
-              unit={unit}
-              value={
-                typeof params[key] === "number" && Number.isFinite(params[key])
-                  ? Math.min(max, Math.max(min, Math.round(params[key])))
-                  : fallback
-              }
-              step={1}
-              min={min}
-              max={max}
-              onCommit={(n) => set(key, n)}
-            />
-          ),
-        )}
+        {Object.entries(fields).map(([key, spec]) => (
+          <NumberField
+            key={key}
+            label={spec.label}
+            unit={gen === "wan" || gen === "tortoise" ? "%" : undefined}
+            value={paramValue(params[key], spec)}
+            step={1}
+            min={spec.min}
+            max={spec.max}
+            onCommit={(n) => set(key, n)}
+          />
+        ))}
       </div>
       {gen === "wan" && (
         <Select
