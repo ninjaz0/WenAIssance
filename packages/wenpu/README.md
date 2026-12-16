@@ -23,28 +23,32 @@ CLI 在输入 JSON 所在目录解析相对图片路径。SVG 和 PNG 都会内�
 
 ### 卍字不到头
 
-`wan-p4.json` 用 `p4` 在边长 50.8 毫米的单元内排成两行两列。每字宽 25.4 毫米，在 200 dpi 下正好是 200 像素。把 `direction` 改为 `"right"` 可换成卐。
+`wan-linked.json` 显式指定新建卍字的 `linked` 形制、臂长和笔宽。每个花回为 40 × 40 毫米，`p1` 开带心后，字心分别在 `[0.25, 0.25]` 和 `[0.75, 0.75]`。相邻行错开半格，臂端等宽直连。下面的命令导出 3 × 3 个花回。
 
 ```json
 {
   "version": "0.1", "id": "wp_wan", "name": "卍字不到头", "unit": "mm", "sources": [],
-  "palette": [{ "id": "paper", "hex": "#F8EBCD" }, { "id": "ink", "hex": "#943931" }],
+  "palette": [{ "id": "paper", "hex": "#FFFFFF" }, { "id": "ink", "hex": "#194B52" }],
   "motifs": {
-    "m": { "kind": "gen", "gen": "wan", "params": { "arm": 20, "stroke": 8, "direction": "left" }, "fills": ["ink"] }
+    "m": { "kind": "gen", "gen": "wan", "params": { "style": "linked", "arm": 25, "stroke": 8 }, "fills": ["ink"] }
   },
-  "repeat": { "w": 152.4, "h": 152.4 },
+  "repeat": { "w": 40, "h": 40 },
   "layers": [
     { "type": "fill", "id": "ground", "color": "paper" },
-    { "type": "wallpaper", "id": "main", "group": "p4", "div": [3, 3],
-      "items": [{ "motif": "m", "at": [0.25, 0.25], "size": 25.4 }] }
+    { "type": "wallpaper", "id": "main", "group": "p1", "centered": true,
+      "items": [{ "motif": "m", "at": [0.25, 0.25], "size": 40 }] }
   ],
   "provenance": { "parent": null, "ops": [], "ai": [], "human": [] }
 }
 ```
 
 ```sh
-pnpm wenpu render wan-p4.json --png --dpi 200
+pnpm wenpu render wan-linked.json --png --region 120x120 --dpi 254 --out final-linked.png
 ```
+
+- 保留 `"style": "linked"`，将 `arm` 改为 20 可在臂端留出半宽细接笔。加上 `"direction": "right"` 可换成卐。
+- 画细框方格时用 `{ "style": "framed" }`，把 `centered` 设为 `false`，`at` 改为 `[0.5, 0.5]`，保持 `size = 40`。
+- 旧纹谱省略 `style` 时沿用 `legacy` 回折，无需改稿。若从上例试画旧版四字排法，改用 `{ "style": "legacy", "arm": 20, "stroke": 8 }`、`p4`、`centered = false`、`size = 20`，保留 `at = [0.25, 0.25]`。
 
 ### 龟背锦
 
@@ -69,6 +73,96 @@ pnpm wenpu render wan-p4.json --png --dpi 200
 
 ```sh
 pnpm wenpu render tortoise-p6m.json --png --dpi 254
+```
+
+### 三瓣双卷
+
+`ruyi-head.json` 用 `ruyi_cloud` 的空参数画一朵云头。下例用 `p1` 开带心，格角和格心交错排布。中瓣高度 `peak` 缺省为 22，肩部笔宽 `stroke` 缺省为 9。只保留 `"fills": ["ink"]` 可改为单色。
+
+```json
+{
+  "version": "0.1", "id": "wp_ruyi_head", "name": "三瓣双卷", "unit": "mm", "sources": [],
+  "palette": [
+    { "id": "paper", "hex": "#FAEED3" }, { "id": "ink", "hex": "#154C56" },
+    { "id": "accent", "hex": "#D9A248" }
+  ],
+  "motifs": {
+    "cloud": { "kind": "gen", "gen": "ruyi_cloud",
+      "params": {}, "fills": ["ink", "accent"] }
+  },
+  "repeat": { "w": 40, "h": 46 },
+  "layers": [
+    { "type": "fill", "id": "ground", "color": "paper" },
+    { "type": "wallpaper", "id": "main", "group": "p1", "div": [1, 1], "centered": true,
+      "items": [{ "motif": "cloud", "at": [0, 0], "size": 30, "rotate": 0, "mirror": false }] }
+  ],
+  "provenance": { "parent": null, "ops": [], "ai": [], "human": [] }
+}
+```
+
+```sh
+pnpm wenpu render ruyi-head.json --png --region 120x138 --dpi 254 --out final-head.png
+```
+
+### 四合如意
+
+`ruyi-four.json` 复用三瓣双卷。把一朵左右对称的云头放在左上方，尖端指向左上角，再用 `rosette` 层的 `C4` 绕格心旋转。四朵分别朝向四角，组合图案具有 `D4` 的旋转和镜像对称性。直接用 `D4` 展开会在同一位置重复绘制。
+
+推荐 `size` 取单元宽的 17/40，下面的 40 毫米正方形单元取 17 毫米。在 `peak` 16–28、`stroke` 6–10 范围内调节时，四朵云头之间仍有空隙。旧示例若用 17.5 毫米，将 `peak` 提到 27 或 28 前请先缩至 17 毫米。
+
+```json
+{
+  "version": "0.1", "id": "wp_ruyi_four", "name": "四合如意", "unit": "mm", "sources": [],
+  "palette": [
+    { "id": "paper", "hex": "#173F50" }, { "id": "ink", "hex": "#E9BC70" },
+    { "id": "accent", "hex": "#AA4334" }
+  ],
+  "motifs": {
+    "cloud": { "kind": "gen", "gen": "ruyi_cloud",
+      "params": { "style": "head", "peak": 22, "stroke": 9 }, "fills": ["ink", "accent"] }
+  },
+  "repeat": { "w": 40, "h": 40 },
+  "layers": [
+    { "type": "fill", "id": "ground", "color": "paper" },
+    { "type": "rosette", "id": "main", "group": "C4", "div": [1, 1], "centered": false,
+      "items": [{ "motif": "cloud", "at": [0.25, 0.25], "size": 17, "rotate": -45, "mirror": false }] }
+  ],
+  "provenance": { "parent": null, "ops": [], "ai": [], "human": [] }
+}
+```
+
+```sh
+pnpm wenpu check ruyi-four.json
+pnpm wenpu render ruyi-four.json --png --region 120x120 --dpi 254 --out final-four.png
+```
+
+### 垂云横襕
+
+`ruyi-band.json` 用带饰层 `frieze / p1` 横向排布下垂云头。推荐花回宽高比 16∶13，关带心。保持 `size` 等于单元宽，左右的接弧和上沿细线就能各自对接。下例导出 5 列 3 行，改为 `--region 160x26` 可单独取一条横襕。
+
+```json
+{
+  "version": "0.1", "id": "wp_ruyi_band", "name": "垂云横襕", "unit": "mm", "sources": [],
+  "palette": [
+    { "id": "paper", "hex": "#F5F3E9" }, { "id": "ink", "hex": "#13365C" },
+    { "id": "accent", "hex": "#417DA5" }
+  ],
+  "motifs": {
+    "cloud": { "kind": "gen", "gen": "ruyi_cloud",
+      "params": { "style": "band" }, "fills": ["ink", "accent"] }
+  },
+  "repeat": { "w": 32, "h": 26 },
+  "layers": [
+    { "type": "fill", "id": "ground", "color": "paper" },
+    { "type": "frieze", "id": "main", "group": "p1", "div": [1, 1], "centered": false,
+      "items": [{ "motif": "cloud", "at": [0.5, 0.5], "size": 32, "rotate": 0, "mirror": false }] }
+  ],
+  "provenance": { "parent": null, "ops": [], "ai": [], "human": [] }
+}
+```
+
+```sh
+pnpm wenpu render ruyi-band.json --png --region 160x78 --dpi 254 --out final-band.png
 ```
 
 ## 在 Node 中运行公共接口
@@ -163,7 +257,7 @@ bitmap.close();
 - 群表使用 SVG 顺序的六元矩阵。壁纸和带饰用比例坐标，团花用以单元中心为原点的毫米坐标。`equivalents` 的输入和输出均为毫米，自动补齐带心平移并去重。
 - `parse` 复用契约校验。`check` 同步检查业务规则，可传 `{ boundEdges: { band: 250 }, kb: [] }`。S004 在长边 256 像素的网格上估算覆盖率，位图按外框计算。C003 按目标 dpi 估算横纵扫描线上的线宽和间隙，曲线用折线近似，尖角、斜线和亚像素细节需人工复核。
 - `applyOps` 只改变操作涉及的内容。派生时由调用方先指定新编号、名称及父谱。AI 步骤必须给出 `model`。省略步骤信息时只追加操作日志，K004 会提示未登记项。
-- 生成器支持 `meander`（回纹）、`rosette`（团花）、`wan`（卍字）和 `tortoise`（龟背）。[参数范围与连续铺排](../../docs/wenpu-spec.md#22-母题与用色)见规格第 2.2 节。未注册的生成器触发 S002，渲染时跳过。
+- 生成器支持 `meander`（回纹）、`rosette`（团花）、`wan`（卍字）、`tortoise`（龟背）和 `ruyi_cloud`（如意云头）。[参数范围与连续铺排](../../docs/wenpu-spec.md#22-母题与用色)见规格第 2.2 节。未注册的生成器触发 S002，渲染时跳过。
 - Node 子路径 `@wenaissance/wenpu/node` 使用 `@resvg/resvg-wasm` 2.6.2（MPL-2.0）。`rasterizePng` 返回 PNG 字节，`renderPixels` 返回宽高和 RGBA 像素。两者的第三个参数都可以传入与 `inlineImages` 相同的加载函数。
 
 [纹谱规格](../../docs/wenpu-spec.md) · [契约与示例](../../contracts/fixtures/wenpu/)
