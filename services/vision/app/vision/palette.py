@@ -1,13 +1,47 @@
-"""色卡：Lab 空间聚类，合并相近颜色，最多 8 色（PLAN 8.1 第 9 步）。
+"""色卡：Lab 聚类和合并，按最终色值匹配近似传统色名（PLAN 8.1）。"""
 
-传统色名表 12/15 接入，之前 name 为 null。
-"""
+import csv
+from functools import cache
 
 import cv2
 import numpy as np
 
+from ..core.settings import ROOT
+
 MAX_COLORS = 8
 MERGE_DELTA_E = 12.0
+
+
+def _to_lab(rgb: np.ndarray) -> np.ndarray:
+    # 浮点输入得到原始 Lab 尺度，避免把 8 位编码中的亮度差放大 2.55 倍。
+    pixels = rgb.astype(np.float32).reshape(-1, 1, 3) / 255
+    return cv2.cvtColor(pixels, cv2.COLOR_RGB2LAB).reshape(-1, 3)
+
+
+@cache
+def _color_table() -> tuple[list[str], np.ndarray]:
+    path = ROOT / "data" / "colors" / "traditional.csv"
+    with path.open(encoding="utf-8", newline="") as file:
+        rows = list(csv.DictReader(file))
+    rgb = [list(bytes.fromhex(row["hex"][1:])) for row in rows]
+    return [row["name"] for row in rows], _to_lab(np.array(rgb))
+
+
+def nearest_name(rgb: np.ndarray) -> str:
+    """取 ΔE76 最小的色名。色差相同时按表中顺序选第一个。"""
+    names, colors = _color_table()
+    distances = np.linalg.norm(colors - _to_lab(rgb), axis=1)
+    return names[int(distances.argmin())]
+
+
+def _swatch(rgb: np.ndarray, share: float) -> dict:
+    # 按实际显示的 RGB 匹配，保留取样色，不用色名表里的参考色替换它。
+    return {
+        "hex": f"#{bytes(rgb).hex().upper()}",
+        "name": nearest_name(rgb),
+        "approx": True,
+        "share": round(share, 4),
+    }
 
 
 def extract(
@@ -21,6 +55,9 @@ def extract(
     rng = np.random.default_rng(seed)
     if len(pixels) > 20000:
         pixels = pixels[rng.choice(len(pixels), 20000, replace=False)]
+    # 纯色直接保留原值，也避免 kmeans 把单个有效像素当成三个一维样本。
+    if np.all(pixels == pixels[0]):
+        return [_swatch(pixels[0, ::-1], 1.0)]
     lab = (
         cv2.cvtColor(pixels.reshape(-1, 1, 3), cv2.COLOR_BGR2LAB)
         .reshape(-1, 3)
@@ -54,13 +91,6 @@ def extract(
     out = []
     for center, n in sorted(groups, key=lambda g: -g[1]):
         lab_px = np.clip(center, 0, 255).astype(np.uint8).reshape(1, 1, 3)
-        b, g, r = cv2.cvtColor(lab_px, cv2.COLOR_LAB2BGR).reshape(3)
-        out.append(
-            {
-                "hex": f"#{int(r):02X}{int(g):02X}{int(b):02X}",
-                "name": None,
-                "approx": False,
-                "share": round(n / total, 4),
-            }
-        )
+        rgb = cv2.cvtColor(lab_px, cv2.COLOR_LAB2RGB).reshape(3)
+        out.append(_swatch(rgb, n / total))
     return out

@@ -47,7 +47,13 @@ def _draft(
         "unit": "mm",
         "sources": [source] if source else [],
         "palette": [
-            {"id": f"c{i + 1}", "hex": s["hex"]} for i, s in enumerate(swatches)
+            {
+                "id": f"c{i + 1}",
+                "hex": s["hex"],
+                "name": s["name"],
+                "approx": s["approx"],
+            }
+            for i, s in enumerate(swatches)
         ],
         "motifs": {
             "cell": {
@@ -149,7 +155,6 @@ def run(
         chosen = None
         warnings.append("没有找到重复结构，整张图作为一个位图母题。可以缩小框选再试")
 
-    warnings.append("传统色名表 12/15 接入，暂无色名")
     return {
         "version": "0.1",
         "id": an_id,
