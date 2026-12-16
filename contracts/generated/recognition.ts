@@ -6,6 +6,10 @@
 export type KbId = string;
 export type Composition = "wallpaper" | "frieze" | "rosette" | "single" | "unknown";
 /**
+ * https 地址。只允许 RFC 3986 的 ASCII 字符（非 ASCII 先百分号编码），不用 \s 或 . 这类在 Ajv 和 Python 两端含义不同的写法；空白、控制字符、U+0085、U+FEFF 等一律拒绝。
+ */
+export type HttpsUrl = string;
+/**
  * 视觉服务的 /files/ 地址；示例文件里用相对示例文件的路径。路径段只含字母、数字、下划线、点和连字符，不能是 . 或 ..，不带查询串和片段。
  */
 export type FileRef = string;
@@ -59,7 +63,7 @@ export interface Recognition {
      */
     name: string;
     /**
-     * 调用时间，UTC。
+     * 调用时间，UTC，以 Z 结尾。
      */
     at: string;
     [k: string]: unknown;
@@ -85,14 +89,14 @@ export interface SimilarArtifact {
    * 相似文物的出处，必须带馆藏页链接和许可。
    */
   source: Source & {
-    url: string;
+    url: HttpsUrl;
     license: string;
     [k: string]: unknown;
   };
   /**
    * 缩略图。本地缓存用 /files/ 地址，否则用馆藏的 https 图片地址。
    */
-  image: FileRef;
+  image: FileRef | HttpsUrl;
   /**
    * 相似度。
    */

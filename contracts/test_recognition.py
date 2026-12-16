@@ -36,6 +36,14 @@ def variant(base, **changes):
     return sample
 
 
+def with_image(image):
+    return variant(HIT, similar=[{**SIMILAR, "image": image}])
+
+
+def with_at(at):
+    return variant(HIT, model={**HIT["model"], "at": at})
+
+
 def with_source(**changes):
     source = {**SIMILAR["source"], **changes}
     source = {k: v for k, v in source.items() if v is not None}
@@ -50,6 +58,10 @@ VALID = {
     "本地缩略图": variant(
         HIT, similar=[{**SIMILAR, "image": "/files/refs/met-67953.jpg"}]
     ),
+    "缩略图地址含 URL 允许的各类符号": with_image(
+        "https://a.example/p_1-2~3/x.jpg?q=%E9%BE%99&b=[1]@!$'()*+,;=:#f"
+    ),
+    "调用时间带毫秒": with_at("2026-12-15T08:00:00.123Z"),
 }
 
 INVALID = {
@@ -72,6 +84,24 @@ INVALID = {
     "编号前缀不对": variant(HIT, id="an_123"),
     "缺模型信息": {k: v for k, v in HIT.items() if k != "model"},
     "调用时间格式不对": variant(HIT, model={"name": "m", "at": "昨天"}),
+    # 以下边界在 Ajv 和 Python 两端须一致，对照 recognition.test.ts
+    "缩略图地址含 U+0005": with_image("https://a\u0005b.jpg"),
+    "缩略图地址含退格": with_image("https://a\bb.jpg"),
+    "缩略图地址含 U+0085": with_image("https://a\u0085b.jpg"),
+    "缩略图地址含 U+FEFF": with_image("https://a\ufeffb.jpg"),
+    "缩略图地址含 U+00A0": with_image("https://a\u00a0b.jpg"),
+    "缩略图地址含全角空格": with_image("https://a\u3000b.jpg"),
+    "缩略图地址含空格": with_image("https://a b.jpg"),
+    "缩略图地址含反斜杠": with_image("https://a\\b.jpg"),
+    "缩略图地址含未编码中文": with_image("https://a.example/龙.jpg"),
+    "缩略图地址末尾换行": with_image("https://a.example/b.jpg\n"),
+    "缩略图地址只有协议头": with_image("https://"),
+    "馆藏链接末尾换行": with_source(url="https://x.org/1\n"),
+    "馆藏链接末尾空格": with_source(url="https://x.org/1 "),
+    "馆藏链接含 U+FEFF": with_source(url="https://x.org/\ufeff1"),
+    "调用时间带时区偏移": with_at("2026-12-15T08:00:00+08:00"),
+    "调用时间末尾换行": with_at("2026-12-15T08:00:00Z\n"),
+    "调用时间小写 z": with_at("2026-12-15T08:00:00z"),
 }
 
 

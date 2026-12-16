@@ -76,7 +76,8 @@
         "at": {
           "type": "string",
           "format": "date-time",
-          "description": "调用时间，UTC。"
+          "pattern": "Z$(?!\\n)",
+          "description": "调用时间，UTC，以 Z 结尾。"
         }
       },
       "required": ["name", "at"]
@@ -121,6 +122,12 @@
     }
   },
   "$defs": {
+    "httpsUrl": {
+      "title": "HttpsUrl",
+      "type": "string",
+      "pattern": "^https://[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]+$(?!\\n)",
+      "description": "https 地址。只允许 RFC 3986 的 ASCII 字符（非 ASCII 先百分号编码），不用 \\s 或 . 这类在 Ajv 和 Python 两端含义不同的写法；空白、控制字符、U+0085、U+FEFF 等一律拒绝。"
+    },
     "kbId": {
       "title": "KbId",
       "type": "string",
@@ -160,8 +167,7 @@
               "type": "object",
               "properties": {
                 "url": {
-                  "type": "string",
-                  "pattern": "^https://"
+                  "$ref": "#/$defs/httpsUrl"
                 },
                 "license": {
                   "type": "string",
@@ -179,8 +185,7 @@
               "$ref": "analysis.schema.json#/$defs/fileRef"
             },
             {
-              "type": "string",
-              "pattern": "^https://[^\\s]+$(?!\\n)"
+              "$ref": "#/$defs/httpsUrl"
             }
           ],
           "description": "缩略图。本地缓存用 /files/ 地址，否则用馆藏的 https 图片地址。"
