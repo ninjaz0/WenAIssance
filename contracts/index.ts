@@ -5,6 +5,7 @@ import design from "./design.schema.json" with { type: "json" };
 import diagnostic from "./diagnostic.schema.json" with { type: "json" };
 import kbEntry from "./kb-entry.schema.json" with { type: "json" };
 import outfit from "./outfit.schema.json" with { type: "json" };
+import recognition from "./recognition.schema.json" with { type: "json" };
 import source from "./source.schema.json" with { type: "json" };
 import wenpu from "./wenpu.schema.json" with { type: "json" };
 import type {
@@ -13,6 +14,7 @@ import type {
   Diagnostic,
   KbEntry,
   Outfit,
+  Recognition,
   Source,
   Wenpu,
 } from "./generated/index.ts";
@@ -31,6 +33,7 @@ export const schemas = {
   diagnostic,
   kbEntry,
   outfit,
+  recognition,
   source,
   wenpu,
 };
@@ -44,6 +47,7 @@ export const validateAnalysis = validator.compile<Analysis>(analysis);
 export const validateDesign = validator.compile<Design>(design);
 export const validateKbEntry = validator.compile<KbEntry>(kbEntry);
 export const validateOutfit = validator.compile<Outfit>(outfit);
+export const validateRecognition = validator.compile<Recognition>(recognition);
 export const validateWenpu = validator.compile<Wenpu>(wenpu);
 export const validateDiagnostic = validator.compile<Diagnostic>(diagnostic);
 export const validateSource = validator.compile<Source>(source);
