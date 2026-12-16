@@ -64,11 +64,11 @@
 | `rosette` | 团花、宝相花 | `n` 花瓣数 3–32（8），`layers` 层数 1–6（2） | — |
 | `wan` | 卍字不到头 | `style` 形制 `"linked"`（新建）、`"framed"` 或 `"legacy"`（省略时），`arm` 见下表，`stroke` 主笔宽 3–10（8），`direction` 上臂向 `"left"` 折成卍（缺省）或向 `"right"` 折成卐 | 正方形 h = w，依形制铺排 |
 | `tortoise` | 龟背 | `stroke` 共边笔宽 2–8（4），`double` 加内六边形 `true` 或 `false`（缺省），`ornament` 内饰 `"none"`（缺省）或 `"dot"` 圆点 | `p6m` 或 `cmm`，h = √3 × w，隐含带心 |
-| `ruyi_cloud` | 如意云头 | 暂定 | — |
+| `ruyi_cloud` | 如意云头 | `style` 形制 `"head"`（缺省）或 `"band"`，`peak` 中瓣高度 16–28（22），`stroke` 肩部笔宽 6–10（9） | 单朵用壁纸 `p1` 开带心，四合如意用团花 `C4`，横襕用带饰 `p1` 关带心 |
 
 生成器 `rosette` 画一个母题。图层 `rosette` 可以用任何母题按点群排成团花。
 数值参数四舍五入到整数后限制在表中范围内。类型不符、非有限数或无效选项取缺省值，忽略未知参数。
-`arm` 和 `stroke` 的单位都是母题宽度 `size` 的 1%。例如 `size = 20`、`stroke = 4` 时笔宽为 0.8 毫米。
+卍字和龟背的 `arm`、`stroke` 均按母题宽度 `size` 的百分比计。例如 `size = 20`、`stroke = 4` 时笔宽为 0.8 毫米。如意云头的单位见下文。
 
 **卍字连续铺排**用第 1 节的单元宽高 w、h。以下均用正方形单元，放一个不旋转、不镜像的实例。
 
@@ -91,6 +91,48 @@
 **龟背连续铺排**在格心放一个 `at = [0.5, 0.5]`、`size = w` 的实例。正六边形尖顶朝上，高 2w/√3，带心平移补齐相邻错行。即便用允许任意矩形的 `cmm`，共边也要求 h = √3 × w。每格向内画半个笔宽，合成一条共边。可选内框宽半笔，与外框相隔一笔。框线用 `fills[0]`，圆点用 `fills[1]`，只给一色时复用该色。
 
 镜轴或旋转中心上的实例可能触发 S003 重叠警告，按上述排法缩小实例会断开接头。见[可运行示例](../packages/wenpu/README.md#连续纹示例)。
+
+**如意云头**用三次贝塞尔曲线勾出两侧内卷的轮廓。云头本体宽按 100 个绘图单位计。`peak` 是中瓣尖端到两肩凹处的高差，`stroke` 是肩部最宽处的笔宽，卷梢逐渐收细。主笔、上沿和接弧用 `fills[0]`，内嵌色带用 `fills[1]`，仅给一色时复用主色。
+
+| `style` | 外框宽 × 高 | 推荐铺排 |
+|---|---|---|
+| `head` 三瓣双卷（缺省） | 100 × (64 + `peak`) | `wallpaper / p1`，开带心。单元 40 × 46 毫米，`at = [0, 0]`、`size = 30`，格角和格心各一朵 |
+| `band` 垂云横襕 | 144 × (75 + `peak`) | `frieze / p1`，关带心。推荐花回宽高比 16∶13，单元 32 × 26 毫米，`at = [0.5, 0.5]`、`size = 32` |
+
+横襕的 `size` 包含两侧接弧，每个绘图单位为 `size / 144` 毫米。左右相接要求实例不旋转、`size = w`。上沿细线和下方的连弧各自贯通。调节行距时保持 `h ≥ w × (75 + peak) / 144` 可避免上下行重叠。
+
+**四合如意配方**　用 `head` 母题配合 `rosette` 图层。把一朵云头的对称轴对到正方形的对角线上，再由 `C4` 生成四个方向。组合图案在 `D4` 的四次旋转和四次镜像下都不变，无需叠画镜像副本。
+
+正方形单元关带心，`at = [0.25, 0.25]`、`rotate = -45`，推荐 `size = 17w/40`。在边长 40 毫米的单元里取 17 毫米，可在整个 `peak` 16–28、`stroke` 6–10 范围内保留云头间隙。取 17.5 毫米时，`peak` 达到 27 或 28 会出现粘连。
+
+```json
+{
+  "version": "0.1", "id": "wp_ruyi_four", "name": "四合如意", "unit": "mm", "sources": [],
+  "palette": [
+    { "id": "paper", "hex": "#173F50" }, { "id": "ink", "hex": "#E9BC70" },
+    { "id": "accent", "hex": "#AA4334" }
+  ],
+  "motifs": {
+    "cloud": { "kind": "gen", "gen": "ruyi_cloud",
+      "params": { "style": "head", "peak": 22, "stroke": 9 }, "fills": ["ink", "accent"] }
+  },
+  "repeat": { "w": 40, "h": 40 },
+  "layers": [
+    { "type": "fill", "id": "ground", "color": "paper" },
+    { "type": "rosette", "id": "main", "group": "C4", "div": [1, 1], "centered": false,
+      "items": [{ "motif": "cloud", "at": [0.25, 0.25], "size": 17, "rotate": -45, "mirror": false }] }
+  ],
+  "provenance": { "parent": null, "ops": [], "ai": [], "human": [] }
+}
+```
+
+**形制依据与核实程度**
+
+- 单朵参考故宫博物院[《如意式云头纹》](https://www.dpm.org.cn/lemmas/244511.html)和[《阴山汪古景教图像的初步研究》第 68 页图十](https://www.dpm.org.cn/Uploads/File/2020/08/31/u5f4cce6389799.pdf#page=9)。图中两侧内勾、下端合尖，单朵示例把尖端转向上方。
+- 四合构图参考故宫博物院[《云肩》](https://www.dpm.org.cn/lemmas/239915.html)及国立传统艺术中心藏[《米色素緞彩繡四合如意雲頭雲肩》（11200008009）](https://collections.culture.tw/Object?RNO=MTEyMDAwMDgwMDk%3D&SYSUID=17)，取四片云头朝外的排列。
+- 横襕参考故宫博物院[《青花花卉纹执壶》（故00145498）](https://www.dpm.org.cn/collection/ceramic/226776.html)颈部和[《画珐琅花果纹碗》（故00118134）](https://www.dpm.org.cn/collection/enamel/233905.html)口沿下方的成列云头。
+
+已核对以上图版与著录。形制简化、馆藏实例未完全核实。具体曲线、接弧、配色和用于织物横襕的花回比例均为本实现的绘制选择。
 
 ### 2.3 工艺
 

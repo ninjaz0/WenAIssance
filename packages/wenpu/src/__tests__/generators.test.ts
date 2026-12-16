@@ -9,7 +9,8 @@ function generator(name: string) {
   return build;
 }
 const wan = generator("wan"),
-  tortoise = generator("tortoise");
+  tortoise = generator("tortoise"),
+  ruyi = generator("ruyi_cloud");
 
 it("旧谱缺少形制时仍用 legacy，显式传入未知形制时沿用 linked", () => {
   expect(wan({})).toEqual(
@@ -173,3 +174,88 @@ it("龟背内外框都是同心正六边形，顶点依次相隔正负 60°，�
     }
   }
 });
+
+it("如意云头缺省为三瓣双卷，非法形制和参数回退，未知参数忽略", () => {
+  expect(ruyi({})).toEqual(ruyi({ style: "head", peak: 22, stroke: 9 }));
+  expect(ruyi({ style: "unknown", peak: NaN, stroke: "9", n: 4 })).toEqual(
+    ruyi({}),
+  );
+});
+
+// 按检查器的精度展平曲线。最后一段贝塞尔已回到起点时，跳过重复的闭合点。
+function simpleContour(points: Point[]) {
+  const [first] = points,
+    last = points[points.length - 1];
+  if (first[0] === last[0] && first[1] === last[1])
+    points = points.slice(0, -1);
+  const n = points.length;
+  const edges = points
+    .map((a, index) => {
+      const b = points[(index + 1) % n];
+      return {
+        index,
+        a,
+        b,
+        left: Math.min(a[0], b[0]),
+        right: Math.max(a[0], b[0]),
+      };
+    })
+    .sort((a, b) => a.left - b.left);
+  function cross(a: Point, b: Point, p: Point) {
+    return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  }
+  for (let i = 0; i < n; i++) {
+    const { a, b, right } = edges[i];
+    if (a[0] === b[0] && a[1] === b[1]) return false;
+    for (let j = i + 1; j < n && edges[j].left <= right; j++) {
+      const gap = Math.abs(edges[i].index - edges[j].index);
+      if (gap === 1 || gap === n - 1) continue;
+      const { a: c, b: d } = edges[j];
+      if (
+        Math.max(a[1], b[1]) < Math.min(c[1], d[1]) ||
+        Math.max(c[1], d[1]) < Math.min(a[1], b[1])
+      )
+        continue;
+      if (
+        cross(a, b, c) * cross(a, b, d) <= 0 &&
+        cross(c, d, a) * cross(c, d, b) <= 0
+      )
+        return false;
+    }
+  }
+  return n >= 3;
+}
+
+it.each(["head", "band"])(
+  "如意云头 %s 参数取整、夹紧，所有轮廓闭合且无自交",
+  (style) => {
+    const make = (peak: number, stroke: number) =>
+      ruyi({ style, peak, stroke });
+    expect(make(-1, 0)).toEqual(make(16, 6));
+    expect(make(99, 99)).toEqual(make(28, 10));
+    expect(make(21.5, 9.4)).toEqual(ruyi({ style }));
+    expect(make(Infinity, NaN)).toEqual(ruyi({ style }));
+    for (let peak = 16; peak <= 28; peak++)
+      for (let stroke = 6; stroke <= 10; stroke++) {
+        const { viewBox, paths } = make(peak, stroke);
+        const [x, y, w, h] = viewBox;
+        expect([w, h]).toEqual(
+          style === "head" ? [100, 64 + peak] : [144, 75 + peak],
+        );
+        expect(paths.map((p) => p.fillIndex)).toEqual(
+          style === "head" ? [0, 1] : [0, 0, 1],
+        );
+        for (const { d } of paths) {
+          expect(d).toMatch(/^(M[^MZ]+Z)+$(?!\n)/);
+          const loops = flatten(d);
+          expect(loops.length).toBeGreaterThan(0);
+          expect(loops.every(simpleContour)).toBe(true);
+          expect(
+            loops
+              .flat()
+              .every(([u, v]) => x <= u && u <= x + w && y <= v && v <= y + h),
+          ).toBe(true);
+        }
+      }
+  },
+);
