@@ -16,6 +16,7 @@ import raster from "../../../../contracts/fixtures/wenpu/minimal-raster.json" wi
   type: "json",
 };
 import { runAgent, type ChatRequest, type ChatResponse } from "../index.ts";
+import { describeCraft, systemPrompt } from "../prompt.ts";
 
 const wenpu = parse(generators);
 const instruction = "把墨色改为 #364A50";
@@ -208,6 +209,40 @@ it("连续四轮违反 C002 时回滚，候选诊断和建议值只留在结果�
     expect(round.ops).toEqual(invalid);
   }
   expect(result.diagnostics).toEqual(result.log.rounds[3].diagnostics);
+});
+
+it("提示词把字符串 id 和数字下标分开，按当前原谱列出引用范围", () => {
+  const prompt = systemPrompt(parse(derived), []);
+  expect(prompt).toContain("layer、motif、color 都填字符串 id");
+  expect(prompt).toContain(
+    '{"op":"set_group","layer":"demo-layer","group":"p2"}',
+  );
+  expect(prompt).toContain("实际 id 以当前原谱为准");
+  expect(prompt).toContain("index 是从 0 开始的整数下标");
+  expect(prompt).toContain(
+    JSON.stringify({
+      layer: ["ground", "main"],
+      motif: ["fret", "flower"],
+      color: ["paper", "ink"],
+    }),
+  );
+  expect(systemPrompt(parse(raster), [])).toContain('"motif":["diamond"]');
+});
+
+it("工艺字段沿用契约说明，process 的示例值和显式枚举都能传给模型", () => {
+  const fields = schemas.wenpu.$defs.craft.properties;
+  const prompt = systemPrompt(wenpu, []);
+  for (const [name, field] of Object.entries(fields)) {
+    expect(prompt).toContain(`${name}（${field.type}`);
+    expect(prompt).toContain(field.description);
+  }
+  expect(prompt).toContain("rotary、flat、digital");
+  const process = {
+    ...fields.process,
+    description: "工艺",
+    enum: ["test-a", "test-b"],
+  };
+  expect(describeCraft({ process })).toContain(JSON.stringify(process.enum));
 });
 
 it("卍字提示词区分旧谱和新建，给出各形制的臂长及连续铺排条件", async () => {

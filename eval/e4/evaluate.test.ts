@@ -1,4 +1,8 @@
-import { runAgent, type ChatRequest } from "@wenaissance/agent";
+import {
+  isCheckerMessage,
+  runAgent,
+  type ChatRequest,
+} from "@wenaissance/agent";
 import { expect, it, vi } from "vitest";
 import { loadFixture, loadInstructions } from "./cases.ts";
 import { evaluateGroup, score, type Score } from "./evaluate.ts";
@@ -69,9 +73,30 @@ it("对照移除原谱诊断，但仍保留格式纠错，坏 JSON 不计入已�
     violations: 0,
     checked: 1,
   });
-  expect(JSON.stringify(llm.mock.calls[0])).toContain("C004");
-  expect(JSON.stringify(llm.mock.calls.slice(2))).not.toContain("C004");
+  // 工艺字段的静态说明也提到 C004，只有检查器消息属于反馈。
+  const original = llm.mock.calls[0][0].messages;
+  expect(original.find(isCheckerMessage)?.content).toContain("C004");
+  for (const [request] of llm.mock.calls.slice(2)) {
+    expect(request.messages[0]).toEqual(original[0]);
+    expect(request.messages.some(isCheckerMessage)).toBe(false);
+    expect(JSON.stringify(request.messages.slice(1))).not.toContain("C004");
+  }
   expect(JSON.stringify(llm.mock.calls[3])).toContain("JSON 解析失败");
+});
+
+it("mock 开反馈仍通过全部 40 条，只有三条普通指令依赖诊断修复", async () => {
+  const repaired: string[] = [];
+  for (const task of tasks) {
+    const result = await runAgent({
+      wenpu: loadFixture(task),
+      instruction: task.instruction,
+      llm: mockLlm(task.id),
+    });
+    const outcome = score(task, result);
+    expect(outcome.passed, task.id).toBe(true);
+    if (!outcome.first) repaired.push(task.id);
+  }
+  expect(repaired).toEqual(["structure-06", "structure-08", "craft-04"]);
 });
 
 it("通过检查但没有执行用户指令，不得分", async () => {
