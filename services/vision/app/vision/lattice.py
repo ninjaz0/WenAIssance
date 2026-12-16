@@ -2,8 +2,10 @@
 
 1. 在缩小到 512 像素的图上算带掩膜的归一化自相关，找峰。
 2. 峰两两组合成基向量对，约化后去重，按"晶格节点上的平均自相关"打分。
-3. 得分不低于最高分 85% 的候选里取面积最小的，避开倍周期；半周期因为节点落在低谷，得分自然低。
-4. 前三候选 = 最优解 + 它的半周期、倍周期变体里得分最高的两个。
+3. 按"解释力"排序（PLAN 8.1 第 5 步）：自相关得分最高的几组，连同它们的半周期、倍周期变体，
+   逐个把图按晶格折回一个单元，用一半重复块建模、在另一半上算能解释多少方差。
+   半周期解释不了，倍周期训练块少一半会略低。取解释力不比最好的低 10% 的候选里面积最小的。
+4. 前三候选 = 最优解 + 它的半周期、倍周期变体里解释力最高的两个。
 5. 在全分辨率的自相关上用高倍节点精修基向量。
 """
 
@@ -16,13 +18,18 @@ from .geom import cross
 
 SEARCH_LONG_SIDE = 512
 MIN_OVERLAP = 0.3
+POOL = 8  # 参与解释力排序的自相关候选数
+MIN_EXPLAIN = 0.05  # 留出块上解释的方差比例低于它，就不算找到了晶格
+EXPLAIN_DROP = 0.1  # 解释力相对最好值下降不超过 10% 都算"没有明显下降"
+MIN_PERIODS = 1.5  # 每个基向量方向上至少要有这么多个周期，否则验证不了重复
 
 
 @dataclass
 class Lattice:
     a: np.ndarray  # 工作图像素
     b: np.ndarray
-    score: float
+    score: float  # 晶格节点上的平均自相关
+    explain: float | None = None  # 留出块上的解释力，见 explain()
 
     @property
     def area(self) -> float:
@@ -32,13 +39,15 @@ class Lattice:
 def prepare(gray: np.ndarray, mask: np.ndarray, blur: float) -> np.ndarray:
     """去光照梯度、轻度平滑、按掩膜标准化。"""
     g = gray.astype(np.float32)
+    m = mask > 0
+    if m.sum() < 16:
+        return np.zeros_like(g)
+    # 掩膜外（已知破损）先填有效区均值，免得滤波把破损的颜色抹进周围
+    g = np.where(m, g, float(g[m].mean())).astype(np.float32)
     if blur > 0:
         g = cv2.GaussianBlur(g, (0, 0), blur)
     sigma = max(gray.shape) / 12
     g = g - cv2.GaussianBlur(g, (0, 0), sigma)
-    m = mask > 0
-    if m.sum() < 16:
-        return np.zeros_like(g)
     g = np.where(m, g - g[m].mean(), 0).astype(np.float32)
     # 局部对比度归一：污渍、反光这类大块异常按面积而不是按反差影响自相关
     local = np.sqrt(cv2.GaussianBlur(g * g, (0, 0), max(2.0, min(gray.shape) / 40)))
@@ -163,6 +172,7 @@ def candidates(acf: np.ndarray, frac: np.ndarray, min_dist: float) -> list[Latti
 
 
 def pick_best(cands: list[Lattice], tolerance: float = 0.85) -> Lattice | None:
+    """自相关得分不低于最高分 85% 的候选里取面积最小的。"""
     if not cands:
         return None
     top = max(c.score for c in cands)
@@ -171,17 +181,98 @@ def pick_best(cands: list[Lattice], tolerance: float = 0.85) -> Lattice | None:
 
 
 def variants(best: Lattice, acf, frac, min_dist: float) -> list[Lattice]:
-    """最优解的半周期和倍周期版本。"""
+    """最优解的半周期和倍周期版本。
+
+    倍周期的节点是原晶格节点的子集，自相关得分应与原晶格相同；节点太少算不出时沿用原得分。
+    """
     a, b = best.a, best.b
-    raw = [(a / 2, b), (a, b / 2), ((a + b) / 2, b), (2 * a, b), (a, 2 * b)]
+    raw = [
+        (a / 2, b, False),
+        (a, b / 2, False),
+        ((a + b) / 2, b, False),
+        (2 * a, b, True),
+        (a, 2 * b, True),
+    ]
     out = []
-    for va, vb in raw:
+    for va, vb, double in raw:
         if min(np.hypot(*va), np.hypot(*vb)) < min_dist * 0.5:
             continue
         ra, rb = reduce_basis(va, vb)
-        out.append(Lattice(ra, rb, lattice_score(acf, frac, ra, rb)))
+        score = lattice_score(acf, frac, ra, rb)
+        if double and score < 0:
+            score = best.score
+        out.append(Lattice(ra, rb, score))
     out.sort(key=lambda c: -c.score)
     return out
+
+
+def explain(
+    z: np.ndarray, mask: np.ndarray, a: np.ndarray, b: np.ndarray
+) -> float | None:
+    """解释力：把每个像素按晶格坐标折回一个单元，分 2 折交叉验证的决定系数。
+
+    重复块 (i, j) 按 i + j 的奇偶分两折，一折上按单元内位置分格求均值，预测另一折。
+    格子边长取最短基向量的 1/8，限制在 0.75 到 2 像素之间，小周期也能分得开。返回被解释的方差比例；某个方向上不到 MIN_PERIODS 个周期时
+    返回 None，因为这时重复根本验证不了。
+    """
+    m = np.array([a, b], float).T
+    det = float(np.linalg.det(m))
+    if abs(det) < 16:
+        return None
+    h, w = z.shape
+    ys, xs = np.nonzero(mask)
+    if len(xs) < 64:
+        return None
+    st = np.linalg.solve(m, np.stack([xs - w / 2, ys - h / 2]).astype(float))
+    if np.ptp(st[0]) < MIN_PERIODS or np.ptp(st[1]) < MIN_PERIODS:
+        return None
+    i, j = np.floor(st[0]), np.floor(st[1])
+    bin_px = float(np.clip(min(np.hypot(*a), np.hypot(*b)) / 8, 0.75, 2.0))
+    na = max(3, round(float(np.hypot(*a)) / bin_px))
+    nb = max(3, round(abs(det) / float(np.hypot(*a)) / bin_px))
+    bins = np.minimum(((st[0] - i) * na).astype(int), na - 1) * nb + np.minimum(
+        ((st[1] - j) * nb).astype(int), nb - 1
+    )
+    x = z[ys, xs].astype(float)
+    fold = ((i + j) % 2).astype(int)
+    sse = sst = 0.0
+    for k in (0, 1):
+        train, test = fold == k, fold != k
+        total = np.bincount(bins[train], x[train], na * nb)
+        count = np.bincount(bins[train], None, na * nb)
+        seen = count[bins[test]] > 0
+        pred = total[bins[test][seen]] / count[bins[test][seen]]
+        xt = x[test][seen]
+        sse += float(((xt - pred) ** 2).sum())
+        sst += float(((xt - x.mean()) ** 2).sum())
+    return 1 - sse / sst if sst > 0 else None
+
+
+def rank_by_explain(
+    pool: list[Lattice], z: np.ndarray, mask: np.ndarray, k: float
+) -> list[Lattice]:
+    """给候选算解释力（坐标乘 k 换到 z 上），去重后按解释力降序。"""
+    seen: set[tuple] = set()
+    out = []
+    for lat in pool:
+        a, b = reduce_basis(lat.a, lat.b)
+        key = tuple(np.round(np.r_[a, b] / 2).astype(int))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(Lattice(a, b, lat.score, explain(z, mask, a * k, b * k)))
+    out.sort(key=lambda c: -(c.explain if c.explain is not None else -9))
+    return out
+
+
+def pick_explained(scored: list[Lattice]) -> Lattice | None:
+    """解释力没有明显下降的候选里取面积最小的。"""
+    ok = [c for c in scored if c.explain is not None and c.explain >= MIN_EXPLAIN]
+    if not ok:
+        return None
+    top = max(c.explain for c in ok)
+    good = [c for c in ok if c.explain >= top - max(0.02, EXPLAIN_DROP * top)]
+    return min(good, key=lambda c: (round(c.area, 1), -c.explain))
 
 
 def refine(
@@ -225,10 +316,34 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
     acf, frac = autocorr(prepare(small, small_mask, 1.0), small_mask)
     min_dist = max(8.0, 0.03 * min(small.shape))
     cands = candidates(acf, frac, min_dist)
-    best = pick_best(cands)
-    if best is None:
+    if not cands:
         return [], {"peaks": 0}
-    ranked = [best] + [v for v in variants(best, acf, frac, min_dist)][:2]
+    # 候选池：自相关得分最高的几组、得分接近时面积最小的一组（干净的图上各种超胞得分
+    # 几乎一样，最小原胞不一定排得进前几），以及它们的半周期、倍周期变体
+    by_acf = sorted(cands, key=lambda c: -c.score)[:POOL]
+    smallest = pick_best(cands)
+    seeds = ([smallest] if smallest is not None else []) + by_acf[:3]
+    pool = list(by_acf) + seeds[:1]
+    for c in seeds:
+        pool += variants(c, acf, frac, min_dist)
+
+    # 解释力在再缩一半的图上算，单元格约 2 像素见方
+    half = cv2.resize(
+        small,
+        (max(1, small.shape[1] // 2), max(1, small.shape[0] // 2)),
+        interpolation=cv2.INTER_AREA,
+    )
+    half_mask = cv2.resize(
+        small_mask, (half.shape[1], half.shape[0]), interpolation=cv2.INTER_NEAREST
+    )
+    z = prepare(half, half_mask, 0.5)
+    k = half.shape[1] / small.shape[1]
+    zmask = half_mask > 0
+    best = pick_explained(rank_by_explain(pool, z, zmask, k))
+    if best is None:
+        return [], {"peaks": len(cands), "explain": None}
+    others = rank_by_explain(variants(best, acf, frac, min_dist), z, zmask, k)
+    ranked = [best] + others[:2]
 
     acf_full, frac_full = autocorr(prepare(gray, mask, 1.5), mask)
     out = []
@@ -240,5 +355,5 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
         a, b = reduce_basis(a, b)
         if min(np.hypot(*a), np.hypot(*b)) < 8:
             continue
-        out.append(Lattice(a, b, float(np.clip(lat.score, 0, 1))))
-    return out, {"peaks": len(cands), "search_scale": f}
+        out.append(Lattice(a, b, float(np.clip(lat.score, 0, 1)), lat.explain))
+    return out, {"peaks": len(cands), "search_scale": f, "explain": best.explain}

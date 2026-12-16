@@ -12,8 +12,13 @@ from .lattice import Lattice, search
 
 ASSUMED_PX_PER_MM = 4.0
 MIN_SCORE = 0.25
-ROSETTE_CHECK = 0.5  # 第一候选得分低于它时检验团花
+ROSETTE_CHECK = 0.5  # 第一候选的自相关得分或解释力低于它时检验团花
 STRONG_ROSETTE = 0.8  # 团花旋转得分高于它时，不再当四方连续
+
+
+def _explain(lat: Lattice) -> float:
+    """没有算解释力的候选（例如用户切换时从记录里恢复的）按 1 处理，不触发团花检验。"""
+    return 1.0 if lat.explain is None else lat.explain
 
 
 def png(img: np.ndarray) -> bytes:
@@ -154,8 +159,12 @@ def run(
             lattices = []
         # 切不出合理花回的候选（过窄、超出工作图）直接去掉，不交给用户切换
         lattices = [lat for lat in lattices if fits((h, w), normalize(lat.a, lat.b))]
-        # 晶格很弱时看是不是一朵团花：单朵团花的花瓣也会在自相关里出峰
-        if not lattices or lattices[0].score < ROSETTE_CHECK:
+        # 晶格很弱时看是不是一朵团花：单朵团花的花瓣也会在自相关里出峰，
+        # 平移后还能和别处的花瓣部分重合，所以解释力不高时也要检验
+        if (
+            not lattices
+            or min(lattices[0].score, _explain(lattices[0])) < ROSETTE_CHECK
+        ):
             ros = sym.rosette(work)
             if ros is not None and ros.score >= STRONG_ROSETTE:
                 lattices = []
