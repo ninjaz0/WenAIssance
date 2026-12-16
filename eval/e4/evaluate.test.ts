@@ -1,7 +1,11 @@
-import { runAgent, type ChatRequest } from "@wenaissance/agent";
+import {
+  isCheckerMessage,
+  runAgent,
+  type ChatRequest,
+} from "@wenaissance/agent";
 import { expect, it, vi } from "vitest";
 import { loadFixture, loadInstructions } from "./cases.ts";
-import { evaluate, score, type Score } from "./evaluate.ts";
+import { evaluateGroup, score, type Score } from "./evaluate.ts";
 import { mockLlm } from "./mock.ts";
 import { metrics, report } from "./report.ts";
 
@@ -16,7 +20,8 @@ function getTask(id: string) {
 it("同一条指令只在开启反馈时收到 S001，关闭时仍执行检查并按上限回滚", async () => {
   const task = getTask("structure-06");
   const llm = vi.fn(mockLlm(task.id));
-  const { feedback, control } = await evaluate(task, llm);
+  const feedback = await evaluateGroup(task, "feedback", llm);
+  const control = await evaluateGroup(task, "control", llm);
   expect(feedback).toMatchObject({
     passed: true,
     first: false,
@@ -51,22 +56,52 @@ it("对照移除原谱诊断，但仍保留格式纠错，坏 JSON 不计入已�
     }
     return mockLlm(task.id)(request);
   });
-  const { feedback, control } = await evaluate(task, llm);
+  async function summary(group: "feedback" | "control") {
+    const result = await evaluateGroup(task, group, llm);
+    if (result.status === "infra_error") throw new Error(result.detail);
+    const { passed, first, retries, repairs, violations, checked } = result;
+    return { passed, first, retries, repairs, violations, checked };
+  }
+  const feedback = await summary("feedback");
+  const control = await summary("control");
   expect(feedback).toEqual(control);
-  expect(control).toMatchObject({
+  expect(control).toEqual({
+    retries: 0,
+    first: false,
     passed: true,
     repairs: 1,
     violations: 0,
     checked: 1,
   });
-  expect(JSON.stringify(llm.mock.calls[0])).toContain("C004");
-  expect(JSON.stringify(llm.mock.calls.slice(2))).not.toContain("C004");
+  // 工艺字段的静态说明也提到 C004，只有检查器消息属于反馈。
+  const original = llm.mock.calls[0][0].messages;
+  expect(original.find(isCheckerMessage)?.content).toContain("C004");
+  for (const [request] of llm.mock.calls.slice(2)) {
+    expect(request.messages[0]).toEqual(original[0]);
+    expect(request.messages.some(isCheckerMessage)).toBe(false);
+    expect(JSON.stringify(request.messages.slice(1))).not.toContain("C004");
+  }
   expect(JSON.stringify(llm.mock.calls[3])).toContain("JSON 解析失败");
+});
+
+it("mock 开反馈仍通过全部 40 条，只有三条普通指令依赖诊断修复", async () => {
+  const repaired: string[] = [];
+  for (const task of tasks) {
+    const result = await runAgent({
+      wenpu: loadFixture(task),
+      instruction: task.instruction,
+      llm: mockLlm(task.id),
+    });
+    const outcome = score(task, result);
+    expect(outcome.passed, task.id).toBe(true);
+    if (!outcome.first) repaired.push(task.id);
+  }
+  expect(repaired).toEqual(["structure-06", "structure-08", "craft-04"]);
 });
 
 it("通过检查但没有执行用户指令，不得分", async () => {
   const task = getTask("color-01");
-  const { feedback } = await evaluate(task, async () => ({
+  const feedback = await evaluateGroup(task, "feedback", async () => ({
     choices: [{ message: { content: '{"ops":[]}' } }],
   }));
   expect(feedback).toMatchObject({
@@ -75,6 +110,52 @@ it("通过检查但没有执行用户指令，不得分", async () => {
     violations: 0,
   });
   expect(feedback.detail).toContain("/palette/1/hex");
+});
+
+it("试跑分组记录用量、模型、耗时和失败原文，不记录请求或成功轮原文", async () => {
+  const task = getTask("structure-06");
+  const usage = { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 };
+  const llm = mockLlm(task.id);
+  const withUsage = async (request: ChatRequest) => ({
+    ...(await llm(request)),
+    usage: { ...usage, extra: "不应保存" },
+  });
+  const on = await evaluateGroup(task, "feedback", withUsage);
+  const off = await evaluateGroup(task, "control", withUsage);
+  expect(on).toMatchObject({
+    id: task.id,
+    group: "feedback",
+    passed: true,
+    status: "passed",
+  });
+  expect(on.rounds).toHaveLength(2);
+  expect(on.rounds[0]).toMatchObject({
+    round: 1,
+    model: "mock",
+    usage,
+    errors: [expect.objectContaining({ rule: "S001" })],
+    raw: expect.stringContaining("set_group"),
+  });
+  expect(on.rounds[0].elapsedMs).toBeGreaterThanOrEqual(0);
+  expect(on.rounds[1].raw).toBeUndefined();
+  expect(off).toMatchObject({
+    group: "control",
+    passed: false,
+    status: "rolled_back",
+  });
+  expect(off.rounds).toHaveLength(4);
+  expect(JSON.stringify([on, off])).not.toMatch(/request|不应保存/);
+  const { markdown, csv } = report(
+    [{ task, feedback: on, control: off, models: ["mock"] }],
+    "mock",
+    true,
+  );
+  expect(markdown).toContain("子集试跑（1 条）");
+  expect(csv).toContain("子集试跑（1 条）");
+  expect(markdown).toContain("开启检查器反馈 | 无有效样本 | 100.0%（6/6）");
+  expect(csv.split("\n").find((row) => row.includes("故意违规（0）"))).toMatch(
+    /,"","1","","1"$/,
+  );
 });
 
 it("负例只认实际 error 的规则、路径和建议值，包括 false，拒绝仅在说明里提到规则", async () => {
@@ -108,7 +189,7 @@ it("负例只认实际 error 的规则、路径和建议值，包括 false，拒
   expect(score(task, fake).passed).toBe(false);
 });
 
-it("汇总按指令算成功和重试，按可检查的输出算违规，两种报告都说明 mock 条件", () => {
+it("汇总按指令算成功和重试，按可检查的输出算违规", () => {
   const feedback: Score = {
     passed: true,
     first: true,
@@ -123,7 +204,7 @@ it("汇总按指令算成功和重试，按可检查的输出算违规，两种�
     repairs: 3,
     violations: 2,
     checked: 2,
-    detail: '回滚，"错误" | 位置',
+    detail: "回滚",
   };
   expect(metrics([feedback, control])).toEqual([
     "50.0%（1/2）",
@@ -134,8 +215,15 @@ it("汇总按指令算成功和重试，按可检查的输出算违规，两种�
   expect(metrics([{ ...control, checked: 0, violations: 0 }]).at(-1)).toBe(
     "无可检查输出",
   );
+});
+
+it("两种报告都说明 mock 条件并转义诊断原文", async () => {
+  const task = getTask("color-01");
+  const feedback = await evaluateGroup(task, "feedback", mockLlm(task.id));
+  const control = await evaluateGroup(task, "control", mockLlm(task.id));
+  control.detail = '回滚，"错误" | 位置';
   const { markdown, csv } = report(
-    [{ task: getTask("color-01"), feedback, control, models: ["mock"] }],
+    [{ task, feedback, control, models: ["mock"] }],
     "mock",
   );
   for (const output of [markdown, csv]) {

@@ -41,6 +41,16 @@ function deferredResponse() {
   return { pending, resolve };
 }
 
+function deferredVoid() {
+  let resolve!: () => void;
+  let reject!: (reason?: unknown) => void;
+  const pending = new Promise<void>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { pending, resolve, reject };
+}
+
 function bitmap(motif: string, href: string): Op {
   return {
     op: "replace_motif",
@@ -86,8 +96,18 @@ function service(
 async function openChat(
   slot = "main",
   main = exportDesign("demo").wenpus.main,
+  attachments?: Record<string, string>,
 ) {
-  const { id } = createDesign({ main });
+  let { id } = createDesign({ main });
+  if (attachments) {
+    const seed = exportDesign(id);
+    id = `${id}_attached`;
+    localStorage.clear();
+    localStorage.setItem(
+      `wenaissance:v0.1:design:${id}`,
+      JSON.stringify({ ...seed, id, preview: { attachments } }),
+    );
+  }
   if (slot !== "main") updateWenpu(id, slot, { ...main, name: "裙边副纹" });
   await open(`${id}?slot=${slot}`);
   await act(() => {
@@ -198,6 +218,122 @@ it("放弃后同一地址的新候选不受旧配图迟到成功的影响", asyn
   expect(image.mock.calls[0][1].signal?.aborted).toBe(true);
   expect(adopt().disabled).toBe(true);
   expect(stored()).toEqual(original);
+});
+
+const brokenInline = "data:image/png;base64,AAAA";
+it.each([
+  {
+    label: "内嵌 data 位图",
+    href: brokenInline,
+    attachments: undefined,
+    expectedAlert: "内嵌图片",
+  },
+  {
+    label: "设计附件位图",
+    href: "/files/cells/attached.png",
+    attachments: { "/files/cells/attached.png": brokenInline },
+    expectedAlert: "/files/cells/attached.png",
+  },
+])(
+  "候选含$label时解码中与解码失败均禁用采用，解码成功后方可采用",
+  async ({ href, attachments, expectedAlert }) => {
+    const { image } = service(() => response("art", [bitmap("flower", href)]));
+    const first = deferredVoid();
+    const second = deferredVoid();
+    const sources: string[] = [];
+    let calls = 0;
+    const decode = vi.fn(function (this: { src: string }) {
+      sources.push(this.src);
+      return ++calls === 1 ? first.pending : second.pending;
+    });
+    vi.stubGlobal(
+      "Image",
+      class {
+        src = "";
+        decode = decode;
+      },
+    );
+    const original = await openChat("main", undefined, attachments);
+    await send();
+    expect(image).not.toHaveBeenCalled();
+    expect(decode).toHaveBeenCalledTimes(1);
+    expect(sources).toEqual([brokenInline]);
+    expect(adopt().disabled).toBe(true);
+    await click("采用");
+    expect(stored()).toEqual(original);
+
+    await act(async () => {
+      first.reject(new Error("decode failed"));
+    });
+    const alert = screen.getByRole("alert").textContent ?? "";
+    expect(alert).toContain("无法解码");
+    expect(alert).toContain(expectedAlert);
+    expect(alert).not.toContain("AAAA");
+    expect(adopt().disabled).toBe(true);
+    await click("采用");
+    expect(stored()).toEqual(original);
+    expect(stored().wenpus.main.provenance).toEqual(
+      original.wenpus.main.provenance,
+    );
+    expect(stored().steps).toHaveLength(0);
+
+    await click("对照原稿");
+    expect(adopt().disabled).toBe(true);
+    await click("采用");
+    expect(stored()).toEqual(original);
+    await click("查看候选");
+
+    await click("重试配图");
+    expect(adopt().disabled).toBe(true);
+    expect(decode).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      second.resolve();
+    });
+    expect(adopt().disabled).toBe(false);
+    expect(decodeURIComponent(background())).toContain(brokenInline);
+    await click("采用");
+    expect(stored().steps).toHaveLength(1);
+    expect(stored().wenpus.main.provenance.ai).toHaveLength(1);
+    expect(stored().wenpus.main.motifs.flower).toMatchObject({
+      kind: "raster",
+      href,
+    });
+  },
+);
+
+it("原稿含内嵌与附件位图时同样先解码校验再渲染预览", async () => {
+  const attachedHref = "/files/cells/original-attached.png";
+  const main = applyOps(
+    exportDesign("demo").wenpus.main,
+    [bitmap("flower", brokenInline), bitmap("fret", attachedHref)],
+    { actor: "human" },
+  );
+  const first = deferredVoid();
+  const second = deferredVoid();
+  let calls = 0;
+  const decode = vi.fn(() => (++calls === 1 ? first.pending : second.pending));
+  vi.stubGlobal(
+    "Image",
+    class {
+      src = "";
+      decode = decode;
+    },
+  );
+  await openChat("main", main, { [attachedHref]: brokenInline });
+  expect(decode).toHaveBeenCalledTimes(2);
+  expect(background()).toBe("");
+  await act(async () => {
+    first.resolve();
+  });
+  expect(background()).toBe("");
+  await act(async () => {
+    second.reject(new Error("corrupt attachment"));
+  });
+  const alert = screen.getByRole("alert").textContent ?? "";
+  expect(alert).toContain(attachedHref);
+  expect(alert).toContain("无法解码");
+  expect(alert).not.toContain("AAAA");
+  expect(background()).toBe("");
 });
 
 it("逐轮展示 S001、修复操作和差异，采用才保存最终模型的一次 AI 溯源，可撤销、重做", async () => {
