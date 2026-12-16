@@ -28,6 +28,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
+from http.client import IncompleteRead
 from pathlib import Path
 
 API = "https://collectionapi.metmuseum.org/public/collection"
@@ -92,7 +93,7 @@ class Fetcher:
     def fetch(self, url: str, retries: int = 3, net_retries: int = 8) -> bytes | None:
         """限速请求；429 和 5xx 退避重试，404 返回 None。
 
-        断网、DNS 失败、超时这类网络错误多给几次机会，退避最长 60 秒，合计约 3 分钟，
+        断网、DNS 失败、超时或响应被截断时重试，退避最长 60 秒，合计约 3 分钟，
         避免网络抖一下整批中断。
         """
         http_tries = net_tries = 0
@@ -107,7 +108,12 @@ class Fetcher:
                     raise
                 http_tries += 1
                 wait = 2 ** (http_tries - 1)
-            except (urllib.error.URLError, TimeoutError, ConnectionError):
+            except (
+                urllib.error.URLError,
+                TimeoutError,
+                ConnectionError,
+                IncompleteRead,
+            ):
                 if net_tries >= net_retries:
                     raise
                 net_tries += 1

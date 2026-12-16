@@ -5,6 +5,7 @@ import io
 import json
 import urllib.error
 import urllib.parse
+from http.client import IncompleteRead
 from types import SimpleNamespace
 
 import pytest
@@ -245,6 +246,28 @@ def test_fetch_survives_short_network_outage():
     fetcher = fm.Fetcher(fm.RateLimiter(4, clock=c.clock, sleep=c.sleep), get)
     assert fetcher.fetch("u") == b"ok"
     assert len(attempts) == 8
+
+
+@pytest.mark.parametrize("failures", [1, 3])
+def test_fetch_retries_incomplete_response(failures):
+    """读到半张图片时整次重试，超过上限则报错，不返回残缺数据。"""
+    c = FakeClock()
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        if len(calls) <= failures:
+            raise IncompleteRead(b"part", 4)
+        return b"complete"
+
+    fetcher = fm.Fetcher(fm.RateLimiter(4, clock=c.clock, sleep=c.sleep), get)
+    if failures == 1:
+        assert fetcher.fetch("image", net_retries=2) == b"complete"
+        assert calls == ["image"] * 2
+    else:
+        with pytest.raises(IncompleteRead):
+            fetcher.fetch("image", net_retries=2)
+        assert calls == ["image"] * 3
 
 
 def test_fetch_gives_up_after_long_outage():
