@@ -6,7 +6,7 @@
 
 1. 在仓库根目录执行 `pnpm setup` 安装依赖。
 2. 将 `skill/wenpu` 复制到 `.codebuddy/skills/wenpu`（项目级）或 `~/.workbuddy/skills/wenpu`（用户级），或打包 ZIP 在 WorkBuddy 客户端导入。
-3. 在 WorkBuddy 中打开本仓库根目录，输入：`帮我检查 contracts/fixtures/wenpu/generators.json 并把渲染图导出到 var/gen.svg`。
+3. 在 WorkBuddy 中打开本仓库根目录，输入：`帮我检查 contracts/fixtures/wenpu/generators.json 并把渲染图导出到 var/gen.svg`（包装脚本会自动创建尚不存在的 `var/` 目录）。
 4. 如需体验图片解纹，先在仓库根目录运行 `pnpm dev` 启动本地 8000 端口服务，再在对话中指定本地纹样图片发起解纹。
 
 ## 目录结构与规范依据
@@ -14,12 +14,14 @@
 ```text
 skill/
 ├── README.md                     # 安装、试用与 F13 人工验收说明
-├── wenpu.test.mjs                # 包装脚本、错误码与 SKILL.md 元数据自动化测试
+├── wenpu.test.mjs                # 包装脚本、契约校验、重定向拦截、AI 标识与元数据自动化测试
 └── wenpu/                        # 技能包根目录（可直接复制或打包为 ZIP）
     ├── SKILL.md                  # 技能元数据（name / description）与工作流指令
     ├── scripts/
-    │   ├── wenpu.mjs             # 跨平台 Node 包装器，自动定位仓库根目录并转发至纹谱 CLI
-    │   └── analyze.mjs           # 跨平台解纹请求脚本（内置 fetch/FormData，带中文错误提示）
+    │   ├── wenpu.mjs             # 跨平台纹谱 CLI 包装器（自动创建输出目录，为 AI 纹谱写入角标与元数据）
+    │   ├── ai-label.mjs          # SVG <metadata>/可见角标与 PNG iTXt/tEXt 数据块注入（内置 zlib.crc32）
+    │   ├── analyze.mjs           # 跨平台解纹脚本（防覆盖原图、拒绝 3xx 跳转、validateAnalysis 契约校验）
+    │   └── repo.mjs              # 仓库根目录定位与跨平台规范路径比对辅助
     └── references/
         └── rules.md              # S/C/K 检查规则速查表与仓库内置示例纹谱清单
 ```
@@ -64,6 +66,8 @@ skill/
   `检查 contracts/fixtures/wenpu/minimal-raster.json，用中文解释每条诊断的规则编号、位置和建议值。`
 - **渲染导出 SVG / PNG**：
   `把 contracts/fixtures/wenpu/multi-layer.json 渲染成 300 dpi 的 PNG，保存到 var/multi-layer.png，并告诉我输出路径。`
+- **导出含 AI 溯源纹谱并同时保留无缝花回**：
+  `把 contracts/fixtures/wenpu/derived.json 导出到 var/derived.png，并另存一份无缝花回到 var/derived-tile.png。`
 - **查看文本视图**：
   `打印 contracts/fixtures/wenpu/frieze-rosette.json 的纹谱中文文本视图。`
 - **调用本地解纹接口**（需先启动 `pnpm dev`；若服务端设了 `ACCESS_CODE`，需在环境变量中设置 `WENPU_ACCESS_CODE`）：
@@ -73,13 +77,13 @@ skill/
 
 对照 `docs/tasks/B-wenpu-create.md` 中 F13 的验收标准（**“在 WorkBuddy 里能调用 `wenpu check` 和 `wenpu render`”**），按以下步骤逐项核验：
 
-1. **准备环境**：在 `WenAIssance` 仓库根目录执行 `pnpm setup`，确保依赖安装成功。
+1. **准备环境**：在 `WenAIssance` 仓库根目录执行 `pnpm setup`，确保依赖安装成功（无需预先手工建 `var/` 目录）。
 2. **加载技能**：按上文“安装到 WorkBuddy 的方法”导入并启用 `wenpu` 技能，在 WorkBuddy 中以 `WenAIssance` 仓库根目录作为当前项目工作区开启新对话。
-3. **验收 `wenpu check`（正常与异常两例）**：
+3. **验收 `wenpu check`（正常与告警两例）**：
    - 输入：`请检查 contracts/fixtures/wenpu/generators.json`。确认 WorkBuddy 自动触发 `wenpu` 技能、调用 `wenpu.mjs check` 并返回“检查通过，未发现问题”。
-   - 输入：`请检查 contracts/fixtures/wenpu/minimal-raster.json 并解释问题`。确认 WorkBuddy 指出 `C004` 警告、位置 `/layers/0/items/0/size` 以及建议宽度（约 `1.35` 毫米）。
-4. **验收 `wenpu render`（SVG 与 PNG）**：
-   - 输入：`把 contracts/fixtures/wenpu/generators.json 渲染到 var/f13-check.svg，再导出一份 150 dpi 的 PNG 到 var/f13-check.png`。
-   - 确认 WorkBuddy 调用 `wenpu.mjs render`、回复两个导出文件的完整路径，且本机 `var/f13-check.svg` 与 `var/f13-check.png` 均可正常打开查看。
+   - 输入：`请检查 contracts/fixtures/wenpu/minimal-raster.json 并解释问题`。确认 WorkBuddy 指出 `C004` 警告（位置 `/layers/0/items/0/size`，建议宽度约 `1.35` 毫米）及 `S004` 警告（位置 `/layers`，非底色覆盖率 `100.0%`）。
+4. **验收 `wenpu render`（全新目录首次导出与 AI 标识）**：
+   - 输入：`把 contracts/fixtures/wenpu/generators.json 渲染到 var/f13-check.svg，再导出一份 150 dpi 的 PNG 到 var/f13-check.png`。确认即使 `var/` 原本不存在，脚本也会自动创建并成功导出两份无角标文件。
+   - 输入：`把含 AI 步骤的 contracts/fixtures/wenpu/derived.json 导出到 var/f13-ai.svg 和 150 dpi 的 var/f13-ai.png，并用 --tile-out 另存无缝花回`。确认 `var/f13-ai.svg` 与 `var/f13-ai.png` 右下角均带可见 **「AI 生成」** 角标且含文件元数据（可运行 `node scripts/e2e-metadata.mjs var/f13-ai.svg var/f13-ai.png` 验证），而 `--tile-out` 输出文件保持无角标无缝花回。
 5. **（可选）验收解纹接口调用**：
-   - 在终端执行 `pnpm dev` 启动本地服务（8000 端口），在 WorkBuddy 中要求对本地测试纹样图执行解纹，确认 `analyze.mjs` 仅请求 `http://localhost:8000/api/analyze`，返回结构化解纹结果且 AI 归纳解读带有“AI 生成”标识。
+   - 在终端执行 `pnpm dev` 启动本地服务（8000 端口），在 WorkBuddy 中要求对本地测试纹样图执行解纹，确认 `analyze.mjs` 仅直连 `http://localhost:8000/api/analyze`（拒绝任何 3xx 重定向与覆盖原图的 `--out`）、通过 `validateAnalysis` 契约校验后输出结果，且 AI 归纳解读带有“AI 生成”标识。

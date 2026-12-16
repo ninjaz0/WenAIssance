@@ -1,15 +1,27 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { crc32 } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 
 const skillRoot = import.meta.dirname;
 const repoRoot = dirname(skillRoot);
 const wenpuScript = join(skillRoot, "wenpu", "scripts", "wenpu.mjs");
 const analyzeScript = join(skillRoot, "wenpu", "scripts", "analyze.mjs");
+const e2eMetadataScript = join(repoRoot, "scripts", "e2e-metadata.mjs");
 const skillMdPath = join(skillRoot, "wenpu", "SKILL.md");
+const rulesMdPath = join(skillRoot, "wenpu", "references", "rules.md");
 const exampleGenerators = join(
   repoRoot,
   "contracts",
@@ -24,12 +36,33 @@ const exampleMultiLayer = join(
   "wenpu",
   "multi-layer.json",
 );
+const exampleDerived = join(
+  repoRoot,
+  "contracts",
+  "fixtures",
+  "wenpu",
+  "derived.json",
+);
+const exampleMinimalRaster = join(
+  repoRoot,
+  "contracts",
+  "fixtures",
+  "wenpu",
+  "minimal-raster.json",
+);
 const exampleDiamondPng = join(
   repoRoot,
   "contracts",
   "fixtures",
   "wenpu",
   "diamond.png",
+);
+const exampleAnalysisJson = join(
+  repoRoot,
+  "contracts",
+  "fixtures",
+  "analysis",
+  "met-69767.json",
 );
 
 const tempDirs = [];
@@ -74,6 +107,29 @@ function parseFrontmatter(markdown) {
     fields[key] = value;
   }
   return { fields, body };
+}
+
+function parsePngChunks(buffer) {
+  expect(buffer.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  const chunks = [];
+  let offset = 8;
+  while (offset < buffer.length) {
+    const length = buffer.readUInt32BE(offset);
+    const type = buffer.toString("ascii", offset + 4, offset + 8);
+    const dataStart = offset + 8;
+    const dataEnd = dataStart + length;
+    const actualCrc = buffer.readUInt32BE(dataEnd);
+    const expectedCrc = crc32(buffer.subarray(offset + 4, dataEnd)) >>> 0;
+    expect(actualCrc).toBe(expectedCrc);
+    chunks.push({
+      type,
+      data: buffer.subarray(dataStart, dataEnd),
+    });
+    offset = dataEnd + 4;
+    if (type === "IEND") break;
+  }
+  expect(chunks.at(-1)?.type).toBe("IEND");
+  return chunks;
 }
 
 function runNodeScript(scriptPath, args, options = {}) {
@@ -147,34 +203,169 @@ describe("WorkBuddy wenpu Skill", () => {
     expect(body).toContain("pnpm setup");
     expect(body).toContain("WENPU_API_BASE");
     expect(body).toContain("X-Access-Code");
+    expect(body).toContain('redirect: "error"');
+    expect(body).toContain("validateAnalysis");
     expect(body).toContain("AI 生成");
+    expect(body).toContain("--tile-out");
   });
 
-  it("调用 wenpu.mjs check 检查内置示例纹谱通过并返回退出码 0", () => {
-    const result = runNodeScript(wenpuScript, ["check", exampleGenerators]);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("检查通过");
+  it("调用 wenpu.mjs check 核对内置示例纹谱诊断与 rules.md 说明一致", async () => {
+    const genRes = runNodeScript(wenpuScript, ["check", exampleGenerators]);
+    expect(genRes.status).toBe(0);
+    expect(genRes.stdout).toContain("检查通过");
+
+    const derivedJsonRes = runNodeScript(wenpuScript, [
+      "check",
+      exampleDerived,
+      "--json",
+    ]);
+    expect(derivedJsonRes.status).toBe(0);
+    expect(JSON.parse(derivedJsonRes.stdout)).toEqual([]);
+
+    const rasterJsonRes = runNodeScript(wenpuScript, [
+      "check",
+      exampleMinimalRaster,
+      "--json",
+    ]);
+    expect(rasterJsonRes.status).toBe(0);
+    const rasterRules = JSON.parse(rasterJsonRes.stdout).map((d) => d.rule);
+    expect(rasterRules).toContain("C004");
+    expect(rasterRules).toContain("S004");
+
+    const rulesMd = await readFile(rulesMdPath, "utf8");
+    expect(rulesMd).toContain("自绘回纹");
+    expect(rulesMd).not.toContain("Public Domain");
   });
 
-  it("调用 wenpu.mjs render 将示例纹谱导出为 SVG 到临时目录", async () => {
+  it("调用 wenpu.mjs render 在父目录尚不存在时自动创建嵌套目录，且无 provenance.ai 的纹谱保持无标识", async () => {
     const dir = await makeTempDir();
-    const outSvg = join(dir, "rendered.svg");
-    const result = runNodeScript(wenpuScript, [
+    const outSvg = join(dir, "fresh-var", "nested-svg", "rendered.svg");
+    const outPng = join(dir, "fresh-var", "nested-png", "rendered.png");
+
+    const svgResult = runNodeScript(wenpuScript, [
       "render",
       exampleMultiLayer,
       "--out",
       outSvg,
     ]);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain(outSvg);
+    expect(svgResult.status).toBe(0);
+    expect(svgResult.stdout).toContain(outSvg);
 
-    const info = await stat(outSvg);
-    expect(info.isFile()).toBe(true);
-    expect(info.size).toBeGreaterThan(0);
-
+    const svgInfo = await stat(outSvg);
+    expect(svgInfo.isFile()).toBe(true);
     const svgText = await readFile(outSvg, "utf8");
     expect(svgText.trimStart().startsWith("<svg")).toBe(true);
     expect(svgText.trimEnd().endsWith("</svg>")).toBe(true);
+    expect(svgText).not.toContain("<metadata>");
+    expect(svgText).not.toContain("wenpu-ai-label");
+
+    const pngResult = runNodeScript(wenpuScript, [
+      "render",
+      exampleGenerators,
+      "--png",
+      "--dpi",
+      "96",
+      "--out",
+      outPng,
+    ]);
+    expect(pngResult.status).toBe(0);
+    const pngBytes = await readFile(outPng);
+    const chunkTypes = parsePngChunks(pngBytes).map((c) => c.type);
+    expect(chunkTypes).not.toContain("iTXt");
+    expect(chunkTypes).not.toContain("tEXt");
+  });
+
+  it("对含 provenance.ai 的 derived.json 导出 SVG 与 PNG 时写入可见「AI 生成」角标和元数据，并支持保留无缝花回", async () => {
+    const dir = await makeTempDir();
+    const labeledSvgPath = join(dir, "ai-export", "derived.svg");
+    const tileSvgPath = join(dir, "ai-tile", "derived-tile.svg");
+
+    const svgRes = runNodeScript(wenpuScript, [
+      "render",
+      exampleDerived,
+      "--out",
+      labeledSvgPath,
+      "--tile-out",
+      tileSvgPath,
+    ]);
+    expect(svgRes.status).toBe(0);
+
+    const labeledSvg = await readFile(labeledSvgPath, "utf8");
+    expect(labeledSvg).toContain("<metadata>");
+    expect(labeledSvg).toContain("AI 生成");
+    expect(labeledSvg).toContain("AI 辅助设计");
+    expect(labeledSvg).toContain("example-model");
+    expect(labeledSvg).toContain('id="wenpu-ai-label"');
+    expect(labeledSvg).toContain('data-ai-label="AI 生成"');
+
+    const tileSvg = await readFile(tileSvgPath, "utf8");
+    expect(tileSvg).not.toContain("<metadata>");
+    expect(tileSvg).not.toContain("wenpu-ai-label");
+
+    const unlabeledSvgPath = join(dir, "ai-unlabeled", "raw.svg");
+    const unlabeledRes = runNodeScript(wenpuScript, [
+      "render",
+      exampleDerived,
+      "--unlabeled",
+      "--out",
+      unlabeledSvgPath,
+    ]);
+    expect(unlabeledRes.status).toBe(0);
+    expect(await readFile(unlabeledSvgPath, "utf8")).toBe(tileSvg);
+
+    const labeledPngPath = join(dir, "ai-export", "derived.png");
+    const tilePngPath = join(dir, "ai-tile", "derived-tile.png");
+    const pngRes = runNodeScript(wenpuScript, [
+      "render",
+      exampleDerived,
+      "--png",
+      "--dpi",
+      "120",
+      "--out",
+      labeledPngPath,
+      "--tile-out",
+      tilePngPath,
+    ]);
+    expect(pngRes.status).toBe(0);
+
+    const labeledPng = await readFile(labeledPngPath);
+    const labeledChunks = parsePngChunks(labeledPng);
+    const itxtTexts = labeledChunks
+      .filter((c) => c.type === "iTXt")
+      .map((c) => c.data.toString("utf8"));
+    expect(
+      itxtTexts.some(
+        (t) =>
+          t.startsWith("Description\0\0\0\0\0") &&
+          t.includes("AI 生成") &&
+          t.includes("AI 辅助设计"),
+      ),
+    ).toBe(true);
+    expect(
+      itxtTexts.some(
+        (t) => t.startsWith("AIGC\0\0\0\0\0") && t.includes('"Label":"1"'),
+      ),
+    ).toBe(true);
+    expect(labeledChunks.some((c) => c.type === "tEXt")).toBe(true);
+
+    const tilePng = await readFile(tilePngPath);
+    const tileChunks = parsePngChunks(tilePng);
+    expect(tileChunks.some((c) => c.type === "iTXt")).toBe(false);
+    expect(tileChunks.some((c) => c.type === "tEXt")).toBe(false);
+
+    const labeledIdat = Buffer.concat(
+      labeledChunks.filter((c) => c.type === "IDAT").map((c) => c.data),
+    );
+    const tileIdat = Buffer.concat(
+      tileChunks.filter((c) => c.type === "IDAT").map((c) => c.data),
+    );
+    expect(Buffer.compare(labeledIdat, tileIdat)).not.toBe(0);
+
+    const metaCheck = runNodeScript(e2eMetadataScript, [
+      labeledSvgPath,
+      labeledPngPath,
+    ]);
+    expect(metaCheck.status).toBe(0);
   });
 
   it("对故意破坏规则的纹谱返回退出码 1 并输出规则编号", async () => {
@@ -214,7 +405,9 @@ describe("WorkBuddy wenpu Skill", () => {
     expect(result.stderr).toContain("WENPU_REPO");
   });
 
-  it("analyze.mjs 使用内置 fetch/FormData 请求解纹接口并以中文处理 401/429/502/503 错误", async () => {
+  it("analyze.mjs 使用符合契约的响应成功落盘（自动创建缺失父目录），并以中文处理 401/429/502/503 错误", async () => {
+    const validAnalysisRaw = await readFile(exampleAnalysisJson, "utf8");
+    const validAnalysis = JSON.parse(validAnalysisRaw);
     let mode = "ok";
     let receivedHeader = "";
     let receivedContentType = "";
@@ -270,19 +463,13 @@ describe("WorkBuddy wenpu Skill", () => {
           return;
         }
         res.statusCode = 200;
-        res.end(
-          JSON.stringify({
-            id: "an_test00000001",
-            composition: "wallpaper",
-            warnings: [],
-          }),
-        );
+        res.end(JSON.stringify(validAnalysis));
       });
     });
 
     try {
       const dir = await makeTempDir();
-      const outJson = join(dir, "analysis.json");
+      const outJson = join(dir, "fresh-var", "sub", "analysis.json");
       const okRes = await runNodeScriptAsync(
         analyzeScript,
         [exampleDiamondPng, "--px-per-mm", "10", "--out", outJson],
@@ -298,7 +485,7 @@ describe("WorkBuddy wenpu Skill", () => {
       expect(receivedHeader).toBe("local-test-token");
       expect(receivedContentType).toContain("multipart/form-data");
       const parsed = JSON.parse(okRes.stdout);
-      expect(parsed.id).toBe("an_test00000001");
+      expect(parsed.id).toBe(validAnalysis.id);
       const saved = JSON.parse(await readFile(outJson, "utf8"));
       expect(saved.composition).toBe("wallpaper");
 
@@ -319,6 +506,166 @@ describe("WorkBuddy wenpu Skill", () => {
         expect(errRes.status).toBe(1);
         expect(errRes.stderr).toContain(status);
         expect(errRes.stderr).toContain(expectedWord);
+      }
+    } finally {
+      await mock.close();
+    }
+  });
+
+  it("analyze.mjs 拒绝跨源 307/308 重定向，第二个服务收到零次请求", async () => {
+    let targetHits = 0;
+    let redirectStatus = 307;
+
+    const targetServer = await withMockServer((req, res) => {
+      targetHits += 1;
+      req.resume();
+      req.on("end", () => {
+        res.statusCode = 200;
+        res.end("{}");
+      });
+    });
+
+    const originServer = await withMockServer((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        res.statusCode = redirectStatus;
+        res.setHeader("Location", `${targetServer.baseUrl}/api/analyze`);
+        res.end();
+      });
+    });
+
+    try {
+      for (const code of [307, 308]) {
+        redirectStatus = code;
+        const res = await runNodeScriptAsync(
+          analyzeScript,
+          [exampleDiamondPng],
+          {
+            env: {
+              WENPU_API_BASE: originServer.baseUrl,
+              WENPU_ACCESS_CODE: "dummy-access-code",
+            },
+          },
+        );
+        expect(res.status).toBe(1);
+        expect(res.stderr).toContain("重定向");
+        expect(targetHits).toBe(0);
+      }
+    } finally {
+      await originServer.close();
+      await targetServer.close();
+    }
+  });
+
+  it("analyze.mjs 用 validateAnalysis 校验 HTTP 200 响应，拒绝无效结构且绝不覆盖已有 --out 文件", async () => {
+    let bodyToReturn = "[]";
+    const mock = await withMockServer((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(bodyToReturn);
+      });
+    });
+
+    try {
+      const dir = await makeTempDir();
+      const existingOut = join(dir, "existing.json");
+      const sentinel = '{"keep":"unchanged"}\n';
+      await writeFile(existingOut, sentinel, "utf8");
+
+      const invalidBodies = [
+        "[]",
+        "{}",
+        JSON.stringify({
+          id: "an_test00000001",
+          composition: "wallpaper",
+          warnings: [],
+        }),
+        "not-valid-json",
+      ];
+
+      for (const invalid of invalidBodies) {
+        bodyToReturn = invalid;
+        const res = await runNodeScriptAsync(
+          analyzeScript,
+          [exampleDiamondPng, "--out", existingOut],
+          {
+            env: { WENPU_API_BASE: mock.baseUrl },
+          },
+        );
+        expect(res.status).toBe(1);
+        expect(res.stdout).toBe("");
+        expect(
+          res.stderr.includes("契约") || res.stderr.includes("合法 JSON"),
+        ).toBe(true);
+        expect(await readFile(existingOut, "utf8")).toBe(sentinel);
+      }
+    } finally {
+      await mock.close();
+    }
+  });
+
+  it("analyze.mjs 在上传前保护输入原图，拒绝相同路径及不同路径写法的 --out 并保持原图字节不变", async () => {
+    const validAnalysisRaw = await readFile(exampleAnalysisJson, "utf8");
+    let serverHits = 0;
+    const mock = await withMockServer((req, res) => {
+      serverHits += 1;
+      req.resume();
+      req.on("end", () => {
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(validAnalysisRaw);
+      });
+    });
+
+    try {
+      const dir = await makeTempDir();
+      const subDir = join(dir, "nested");
+      await mkdir(subDir, { recursive: true });
+      const copiedPng = join(dir, "sample.png");
+      await copyFile(exampleDiamondPng, copiedPng);
+      const originalBytes = await readFile(copiedPng);
+
+      const candidateOuts = [
+        copiedPng,
+        join(dir, "nested", "..", "sample.png"),
+        join(dir, "nonexistent", "..", "sample.png"),
+      ];
+
+      if (process.platform === "win32" || process.platform === "darwin") {
+        candidateOuts.push(join(dir, "SAMPLE.PNG"));
+      }
+
+      const symlinkPath = join(subDir, "alias.png");
+      let symlinkCreated = false;
+      try {
+        await symlink(copiedPng, symlinkPath);
+        symlinkCreated = true;
+      } catch {
+        // Windows 无管理员或未开开发者模式时可能无符号链接权限
+      }
+      if (symlinkCreated) {
+        candidateOuts.push(symlinkPath);
+      }
+
+      for (const outArg of candidateOuts) {
+        const res = await runNodeScriptAsync(
+          analyzeScript,
+          [copiedPng, "--out", outArg],
+          {
+            cwd: dir,
+            env: {
+              WENPU_REPO: repoRoot,
+              WENPU_API_BASE: mock.baseUrl,
+            },
+          },
+        );
+        expect(res.status).toBe(1);
+        expect(res.stderr).toContain("原图");
+        expect(serverHits).toBe(0);
+        const currentBytes = await readFile(copiedPng);
+        expect(Buffer.compare(currentBytes, originalBytes)).toBe(0);
       }
     } finally {
       await mock.close();

@@ -38,5 +38,5 @@
 - `contracts/fixtures/wenpu/generators.json`：回纹（`meander`）与团花（`rosette`）参数化生成器示例，`check` 零诊断通过，适合快速体验检查、渲染与文本视图。
 - `contracts/fixtures/wenpu/multi-layer.json`：底色、`p4` 回纹暗纹层与 `p1` 矢量主纹三层叠加示例，`check` 零诊断通过。
 - `contracts/fixtures/wenpu/frieze-rosette.json`：带心 `p11g` 二方连续回纹与 `D6` 团花复合示例，`check` 零诊断通过。
-- `contracts/fixtures/wenpu/derived.json`：含 18 条原子操作及 AI、人工两步完整溯源的派生示例（因馆藏来源许可标为 `Public Domain`，会触发 `K002` 人工确认警告，退出码为 `0`）。
-- `contracts/fixtures/wenpu/minimal-raster.json`：16×16 像素本地位图 `diamond.png` 放大到 80 毫米花回的位图示例（会触发 `C004` 分辨率警告并给出建议宽度，退出码为 `0`；支持直接 `render` 内联导出 SVG 或 PNG）。
+- `contracts/fixtures/wenpu/derived.json`：含 18 条原子操作及 AI、人工两步完整溯源的派生示例（来源为「自绘回纹」，许可为 `own`，`check` 返回 `[]` 零诊断通过，退出码为 `0`；因 `provenance.ai` 非空，用 `wenpu.mjs render` 导出 SVG/PNG 时会自动写入「AI 生成」可见角标与文件元数据）。
+- `contracts/fixtures/wenpu/minimal-raster.json`：16×16 像素本地位图 `diamond.png` 放大到 80 毫米花回的位图示例（会触发 `C004` 分辨率警告并给出建议宽度约 `1.35` 毫米，同时触发 `S004` 非底色覆盖率 `100.0%` 警告，退出码为 `0`；支持直接 `render` 内联导出 SVG 或 PNG）。
