@@ -105,10 +105,15 @@ const repairs: Record<string, { rule: string; op: Op }> = {
   "craft-04": { rule: "C002", op: repeat(80, 75) },
 };
 
-export function mockLlm(id: string): AgentInput["llm"] {
+export function scriptedOps(id: string): Op[] {
   if (!Object.hasOwn(scripts, id)) throw new Error(`缺少 ${id} 的 mock 脚本`);
+  return [...scripts[id]];
+}
+
+export function mockLlm(id: string): AgentInput["llm"] {
+  const script = scriptedOps(id);
   return async ({ messages }) => {
-    const ops = [...scripts[id]];
+    const ops = [...script];
     const repair = repairs[id];
     if (
       repair &&

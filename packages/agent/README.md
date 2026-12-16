@@ -24,10 +24,6 @@ console.log(result.wenpu, result.log.rounds);
 
 可传入 `onRound(round)`。每次收到模型回复并处理完毕后，回调都会拿到该轮的独立日志快照，包括未通过的轮次。如果后续请求抛错，调用方仍可展示已收到的记录。未收到回复的请求不会生成一条空记录。
 
-## TODO
-
-- 生成器参数表应从 wenpu 导出元数据生成，目前手写，wan 合入 style 后需同步。
-
 ## HTTP 适配器
 
 每次运行可新建一个 `AbortController`，通过 `createHttpLlm({ baseUrl, accessCode, signal: controller.signal })` 绑定该次运行的全部请求，调用 `controller.abort()` 后由调用方捕获 `runAgent` 传出的 `AbortError`。

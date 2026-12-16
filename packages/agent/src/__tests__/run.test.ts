@@ -210,6 +210,50 @@ it("连续四轮违反 C002 时回滚，候选诊断和建议值只留在结果�
   expect(result.diagnostics).toEqual(result.log.rounds[3].diagnostics);
 });
 
+it("卍字提示词区分旧谱和新建，给出各形制的臂长及连续铺排条件", async () => {
+  const llm = scripted([color]);
+  await runAgent({ wenpu, instruction, llm });
+  const prompt = llm.mock.calls[0][0].messages[0].content;
+  for (const text of [
+    "wan(style,arm,stroke,direction)",
+    "省略 style 时沿用 legacy",
+    '新建用 {"style":"linked","arm":25,"stroke":8}',
+    "linked 折后主笔长 14–25（默认 25）",
+    "framed 第一折长度 14–26（默认 25）",
+    "legacy 第一折长度 14–26（默认 20）",
+    "linked 用 p1 开带心",
+    "framed 用 p1 关带心",
+    "legacy 用 p4 关带心",
+  ])
+    expect(prompt).toContain(text);
+});
+
+it("四合如意提示词给出适用于整个中瓣高度范围的尺寸", async () => {
+  const llm = scripted([
+    {
+      op: "replace_motif",
+      motif: "flower",
+      def: {
+        kind: "gen",
+        gen: "ruyi_cloud",
+        params: { style: "head", peak: 28, stroke: 9 },
+        fills: ["ink"],
+      },
+    },
+  ]);
+  const result = await runAgent({
+    wenpu,
+    instruction: "把团花换成如意云头",
+    llm,
+  });
+  expect(result.passedFirstTry).toBe(true);
+  const prompt = llm.mock.calls[0][0].messages[0].content;
+  expect(prompt).toContain("ruyi_cloud(style,peak,stroke)");
+  expect(prompt).toContain("peak 为中瓣高度 16–28");
+  expect(prompt).toContain("size 为单元宽的 17/40");
+  expect(prompt).not.toContain("7/16");
+});
+
 it("提示词带契约操作清单、原谱摘要、当前诊断和已核验条目，警告不阻塞", async () => {
   const entry: KbEntry = {
     version: "0.1",

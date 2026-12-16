@@ -62,22 +62,77 @@
 |---|---|---|---|
 | `meander` | 回纹 | `turns` 回折次数 1–6（2） | — |
 | `rosette` | 团花、宝相花 | `n` 花瓣数 3–32（8），`layers` 层数 1–6（2） | — |
-| `wan` | 卍字不到头 | `arm` 字心到第一折的长度 14–26（20），`stroke` 笔宽 3–10（8），`direction` 从字心向上走的第一折方向 `"left"` 卍（缺省）或 `"right"` 卐 | `p4`、`p4m`，h = w，关带心 |
+| `wan` | 卍字不到头 | `style` 形制 `"linked"`（新建）、`"framed"` 或 `"legacy"`（省略时），`arm` 见下表，`stroke` 主笔宽 3–10（8），`direction` 上臂向 `"left"` 折成卍（缺省）或向 `"right"` 折成卐 | 正方形 h = w，依形制铺排 |
 | `tortoise` | 龟背 | `stroke` 共边笔宽 2–8（4），`double` 加内六边形 `true` 或 `false`（缺省），`ornament` 内饰 `"none"`（缺省）或 `"dot"` 圆点 | `p6m` 或 `cmm`，h = √3 × w，隐含带心 |
-| `ruyi_cloud` | 如意云头 | 暂定 | — |
+| `ruyi_cloud` | 如意云头 | `style` 形制 `"head"`（缺省）或 `"band"`，`peak` 中瓣高度 16–28（22），`stroke` 肩部笔宽 6–10（9） | 单朵用壁纸 `p1` 开带心，四合如意用团花 `C4`，横襕用带饰 `p1` 关带心 |
 
 生成器 `rosette` 画一个母题。图层 `rosette` 可以用任何母题按点群排成团花。
 数值参数四舍五入到整数后限制在表中范围内。类型不符、非有限数或无效选项取缺省值，忽略未知参数。
-`arm` 和 `stroke` 的单位都是母题宽度 `size` 的 1%。例如 `size = 20`、`stroke = 4` 时笔宽为 0.8 毫米。
+卍字和龟背的 `arm`、`stroke` 均按母题宽度 `size` 的百分比计。例如 `size = 20`、`stroke = 4` 时笔宽为 0.8 毫米。如意云头的单位见下文。
 
-**连续铺排**用第 1 节的单元宽高 w、h，实例均不旋转、不镜像。
+**卍字连续铺排**用第 1 节的单元宽高 w、h。以下均用正方形单元，放一个不旋转、不镜像的实例。
 
-- `wan` 的四臂从正方形四边中点伸出。用 `p4` 保留同一旋向，放一个 `at = [0.25, 0.25]`、`size = w/2` 的实例，旋转后每格四字。也可用 `at = [0.5, 0.5]`、`size = w` 每格一字。
-- `wan` 用 `p4m` 时镜像会反转旋向。要让正反字与方格相间，放三个 `size = w/4` 的实例，`at` 分别为 `[0.125, 0.125]`、`[0.375, 0.375]`、`[0.125, 0.375]`。前两个在对角镜轴上，正反字重叠成方格，第三个保留字形。
-- 导出卍字 PNG 时，建议让每字宽度 `size × dpi / 25.4` 为整数像素，避免相接的两个端面因抗锯齿出现浅线。
-- `tortoise` 放一个 `at = [0.5, 0.5]`、`size = w` 的实例。正六边形尖顶朝上，高 2w/√3，带心平移补齐相邻错行。即便用允许任意矩形的 `cmm`，共边也要求 h = √3 × w。每格向内画半个笔宽，合成一条共边。可选内框宽半笔，与外框相隔一笔。
+| `style` | `arm` 含义和范围（缺省值） | 群 | 带心 `centered` | `at` | `size` |
+|---|---|---|---|---|---|
+| `linked` 错行直连 | 第一折固定在距字心 25 处，折后主笔长 14–25（25） | `p1` | `true` | `[0.25, 0.25]` | w |
+| `framed` 细框方格 | 字心到第一折的长度，折后等长，14–26（25） | `p1` | `false` | `[0.5, 0.5]` | w |
+| `legacy` 旧版回折 | 字心到第一折的长度 14–26（20） | `p4` | `false` | `[0.25, 0.25]` | w/2 |
 
-卍字和龟背框线用 `fills[0]`，圆点用 `fills[1]`，只给一色时复用该色。镜轴或旋转中心上的实例可能触发 S003 重叠警告，按上述排法缩小实例会断开接头。见[可运行示例](../packages/wenpu/README.md#连续纹示例)。
+旧纹谱省略 `style` 时沿用 `legacy`，保留原图层和参数即可回放。显式传入未知形制仍按 `linked` 绘制。新建卍字时用 `replace_motif` 显式写入 `params = { "style": "linked", "arm": 25, "stroke": 8 }`。切换形制只改变母题，连续铺排还需按表调整图层和实例。
+
+- `linked` 带心平移补出位于 `[0.75, 0.75]` 的第二个字心。相邻行错开半格，臂端在两字心的中点等宽直连。`arm` 小于 25 时，余下距离由半宽细笔补齐。
+- `framed` 每格一字，臂端接入细方框，相邻方框在各边中点由短笔相连。
+- `legacy` 的四臂绕回四边中点。上表排法每格四字，也可用 `at = [0.5, 0.5]`、`size = w` 每格一字。旧版 `p4m` 排法关带心，放三个 `size = w/4` 的实例，`at` 分别为 `[0.125, 0.125]`、`[0.375, 0.375]`、`[0.125, 0.375]`。前两个在对角镜轴上，正反字叠成方格，第三个保留字形。
+
+主笔用 `fills[0]`，细接笔和方框宽度为主笔的一半，用 `fills[1]`，只给一色时复用主色。卍字不建议整体旋转 45° 使用。导出 PNG 时，建议让 `size × dpi / 25.4` 为 4 的整数倍，使四分之一格处的接头落在整像素上，减少抗锯齿浅线。
+
+**形制依据**　`linked` 参考李建亮主编[《中国传统经典纺织品纹样史》第 15 页](https://oss0-cdn.changxianggu.com/book/chapter/324_9787518068258.PDF#page=23)对四臂同向弯折、相连成网的描述。`framed` 参考故宫博物院[《剔彩福禄寿三桃纹圆盘》（故00107923）](https://www.dpm.org.cn/collection/lacquerware/228694.html)盘心的方格卍字纹锦地。半格错行、细框和接笔位置是本生成器的绘制约定。形制简化、馆藏实例未完全核实。
+
+**龟背连续铺排**在格心放一个 `at = [0.5, 0.5]`、`size = w` 的实例。正六边形尖顶朝上，高 2w/√3，带心平移补齐相邻错行。即便用允许任意矩形的 `cmm`，共边也要求 h = √3 × w。每格向内画半个笔宽，合成一条共边。可选内框宽半笔，与外框相隔一笔。框线用 `fills[0]`，圆点用 `fills[1]`，只给一色时复用该色。
+
+镜轴或旋转中心上的实例可能触发 S003 重叠警告，按上述排法缩小实例会断开接头。见[可运行示例](../packages/wenpu/README.md#连续纹示例)。
+
+**如意云头**用三次贝塞尔曲线勾出两侧内卷的轮廓。云头本体宽按 100 个绘图单位计。`peak` 是中瓣尖端到两肩凹处的高差，`stroke` 是肩部最宽处的笔宽，卷梢逐渐收细。主笔、上沿和接弧用 `fills[0]`，内嵌色带用 `fills[1]`，仅给一色时复用主色。
+
+| `style` | 外框宽 × 高 | 推荐铺排 |
+|---|---|---|
+| `head` 三瓣双卷（缺省） | 100 × (64 + `peak`) | `wallpaper / p1`，开带心。单元 40 × 46 毫米，`at = [0, 0]`、`size = 30`，格角和格心各一朵 |
+| `band` 垂云横襕 | 144 × (75 + `peak`) | `frieze / p1`，关带心。推荐花回宽高比 16∶13，单元 32 × 26 毫米，`at = [0.5, 0.5]`、`size = 32` |
+
+横襕的 `size` 包含两侧接弧，每个绘图单位为 `size / 144` 毫米。左右相接要求实例不旋转、`size = w`。上沿细线和下方的连弧各自贯通。调节行距时保持 `h ≥ w × (75 + peak) / 144` 可避免上下行重叠。
+
+**四合如意配方**　用 `head` 母题配合 `rosette` 图层。把一朵云头的对称轴对到正方形的对角线上，再由 `C4` 生成四个方向。组合图案在 `D4` 的四次旋转和四次镜像下都不变，无需叠画镜像副本。
+
+正方形单元关带心，`at = [0.25, 0.25]`、`rotate = -45`，推荐 `size = 17w/40`。在边长 40 毫米的单元里取 17 毫米，可在整个 `peak` 16–28、`stroke` 6–10 范围内保留云头间隙。取 17.5 毫米时，`peak` 达到 27 或 28 会出现粘连。
+
+```json
+{
+  "version": "0.1", "id": "wp_ruyi_four", "name": "四合如意", "unit": "mm", "sources": [],
+  "palette": [
+    { "id": "paper", "hex": "#173F50" }, { "id": "ink", "hex": "#E9BC70" },
+    { "id": "accent", "hex": "#AA4334" }
+  ],
+  "motifs": {
+    "cloud": { "kind": "gen", "gen": "ruyi_cloud",
+      "params": { "style": "head", "peak": 22, "stroke": 9 }, "fills": ["ink", "accent"] }
+  },
+  "repeat": { "w": 40, "h": 40 },
+  "layers": [
+    { "type": "fill", "id": "ground", "color": "paper" },
+    { "type": "rosette", "id": "main", "group": "C4", "div": [1, 1], "centered": false,
+      "items": [{ "motif": "cloud", "at": [0.25, 0.25], "size": 17, "rotate": -45, "mirror": false }] }
+  ],
+  "provenance": { "parent": null, "ops": [], "ai": [], "human": [] }
+}
+```
+
+**形制依据与核实程度**
+
+- 单朵参考故宫博物院[《如意式云头纹》](https://www.dpm.org.cn/lemmas/244511.html)和[《阴山汪古景教图像的初步研究》第 68 页图十](https://www.dpm.org.cn/Uploads/File/2020/08/31/u5f4cce6389799.pdf#page=9)。图中两侧内勾、下端合尖，单朵示例把尖端转向上方。
+- 四合构图参考故宫博物院[《云肩》](https://www.dpm.org.cn/lemmas/239915.html)及国立传统艺术中心藏[《米色素緞彩繡四合如意雲頭雲肩》（11200008009）](https://collections.culture.tw/Object?RNO=MTEyMDAwMDgwMDk%3D&SYSUID=17)，取四片云头朝外的排列。
+- 横襕参考故宫博物院[《青花花卉纹执壶》（故00145498）](https://www.dpm.org.cn/collection/ceramic/226776.html)颈部和[《画珐琅花果纹碗》（故00118134）](https://www.dpm.org.cn/collection/enamel/233905.html)口沿下方的成列云头。
+
+已核对以上图版与著录。形制简化、馆藏实例未完全核实。具体曲线、接弧、配色和用于织物横襕的花回比例均为本实现的绘制选择。
 
 ### 2.3 工艺
 
@@ -252,6 +307,32 @@ n 是不带前导零的正整数。先把实例换算到毫米坐标，以单元
 [派生示例](../contracts/fixtures/wenpu/derived.json) 的父谱为 [wp_gen](../contracts/fixtures/wenpu/generators.json)。
 AI 步骤覆盖 [0, 9)，人工步骤覆盖 [9, 18)。两步共 18 条操作，含全部 17 种操作。
 
+### 6.1 设计卡溯源摘要
+
+`lineage(origin, current)` 比较调用方提供的原谱与当前纹谱，返回第 9 节的 `Lineage`。它只读取纹谱，不查找父谱、不写入契约。设计卡可直接显示两三句的 `summaryText`，展开时再列出各组和步骤。摘要优先展示骨式、母题和配色，超过四类改动时提示其余类别数，`changed` 保留全部类别。
+
+没有原谱可供比较时传 `null`。解纹草稿也可能没有 `parent`，因此摘要只说明无法比较继承与改动，有来源时另列来源编号（最多三个）。`inherited` 和 `changed` 均为空，仍返回当前谱的步骤和完整署名。已知原谱时按传入的两份内容比较，调用方负责确认派生关系。
+
+| 类别 | `inherited` 保留条件与 `ids` 含义 | `changed` 计数单位 |
+|---|---|---|
+| `group` | 同编号、同类型的图层沿用原群，返回图层编号 | 换群的图层 |
+| `cell` | 同编号、同类型的图层保留实际单元宽高和带心状态，返回图层编号。计入隐含带心 | 改等分或带心的图层，同层只算一次 |
+| `motif` | 编号和定义都相同的母题编号 | 增删或替换的母题，换生成器时其参数一并计入 |
+| `palette` | 编号和色值都相同的色号 | 按色号统计换色、标注或增删。换色时一并清空色名和近似标记只算一处 |
+| `source` | 署名相同的来源编号 | 增删或更新的来源 |
+| `params` | — | 同一生成器母题内有变化的参数键 |
+| `repeat`、`craft` | — | 花回和工艺目标各自整体计一次 |
+| `layer` | — | 增删、替换或调整属性的图层 |
+| `item` | — | 实例发生变化的图层。实例没有编号，按层统计可避免插入导致的下标移动被多算 |
+
+改动取自 `diff` 的最终差异。色卡、图层、来源重排各算一次。省略的等分、带心、图层透明度、实例旋转与镜像按缺省值比较。父谱、日志和步骤本身不计入改动。每组的 `changes` 保留对应的原始 `Change`，例如只看色值时可在 `palette` 组筛选以 `/hex` 结尾的路径。
+
+`steps` 只读当前谱的完整 `provenance`，包括已随派生复制的历史。按操作区间起点排定位置，缺少区间的说明跟在同一参与方的上一条记录后面，第一条说明排在操作之前。有 `at` 的记录按时间先后排列，同一时刻保持日志顺序，无时间的记录保留位置。缺少时间和区间时无法还原两方之间的确切先后。未登记的操作交给 K004 检查，不推断参与方。
+
+AI 每步单列并保留模型。相邻人工步骤的操作区间首尾相接，且都只含同一种微调时，合成一条。微调包括 `transform_item`、`set_color`、`set_gen_param`、`set_layer`、`set_repeat`、`set_div`、`set_craft`。合并后保留第一步的时间、合并区间和去重后的备注。`count` 是合并前的步骤数，摘要也按合并前计数。两次试色后恢复原色仍可在步骤中看到，改动中不再列出换色。
+
+`sources` 先取当前谱，再补原谱。编号、标题、持有方和许可都相同才合并，保留当前谱的著录并汇总 `used_for`。许可不同或缺失时分列，不代填许可。设计卡还需汇总设计级 `source.refs` 与其余实际使用的纹谱来源，并单独保留设计级 `steps`。见[运行示例](../packages/wenpu/README.md#设计卡溯源摘要)。
+
 ## 7. 检查规则
 
 `parse` 先校验 schema，失败时抛出带位置的错误。`check(w, ctx?)` 对通过校验的纹谱返回 [Diagnostic](../contracts/diagnostic.schema.json) 数组。
@@ -378,6 +459,35 @@ type Change = {
   before?: unknown
   after?: unknown
   text: string
+}
+
+type LineageGene = {
+  category: "group" | "cell" | "motif" | "palette" | "source"
+  ids: string[]
+  text: string
+}
+type LineageChange = {
+  category: LineageGene["category"] | "params" | "repeat" | "craft" | "layer" | "item"
+  count: number
+  text: string
+  changes: Change[]
+}
+type LineageStep = (
+  | { actor: "ai"; model: string }
+  | { actor: "human"; model: null }
+) & {
+  at: string | null
+  ops: [number, number] | null
+  action: string
+  note: string | null
+  count: number
+}
+type Lineage = {
+  inherited: LineageGene[]
+  changed: LineageChange[]
+  steps: LineageStep[]
+  sources: Source[]
+  summaryText: string
 }
 ```
 
