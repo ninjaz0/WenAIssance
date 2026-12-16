@@ -1,0 +1,605 @@
+// @vitest-environment jsdom
+import { fireEvent, screen } from "@testing-library/dom";
+import { validateAnalysis, validateDesign } from "@wenaissance/contracts";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import fixture from "../../../../../contracts/fixtures/analysis/met-69767.json";
+import { Shell } from "../../app/shell";
+import * as api from "./api";
+
+if (!validateAnalysis(fixture)) throw new Error("示例解纹结果不合契约");
+const base = fixture;
+/** gate 未放行前回复不返回；它不理会 abort，用来确认页面自己会丢掉过期的回复。 */
+type Reply = { status: number; body: unknown; gate?: Promise<unknown> };
+let replies: Reply[];
+let calls: { url: string; init: RequestInit }[];
+let root: Root;
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  // jsdom 没有 PointerEvent，拖框测试要带坐标。
+  if (typeof PointerEvent === "undefined")
+    vi.stubGlobal("PointerEvent", MouseEvent);
+  // 页面测试只替换 jsdom 缺失的浏览器解码和画布流程，另在 api.test.ts 测试。
+  vi.spyOn(api, "prepare").mockImplementation(async (file) => file);
+  replies = [];
+  calls = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      const reply = replies.shift();
+      if (!reply) throw new Error(`没有准备 ${url} 的回复`);
+      if (reply.gate) await reply.gate;
+      return new Response(JSON.stringify(reply.body), {
+        status: reply.status,
+        headers: { "Content-Type": "application/json" },
+      });
+    }),
+  );
+  URL.createObjectURL = (blob: Blob) =>
+    `blob:${blob instanceof File ? blob.name : "upload"}`;
+  URL.revokeObjectURL = () => {};
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+});
+
+afterEach(async () => {
+  await act(() => root.unmount());
+  document.body.replaceChildren();
+  localStorage.clear();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+async function open(path = "/analyze") {
+  await act(() =>
+    root.render(
+      <MemoryRouter initialEntries={[path]}>
+        <Shell />
+      </MemoryRouter>,
+    ),
+  );
+}
+
+/** 轮询直到 get 不再抛错；每轮让出一次事件循环并刷新 React 状态。 */
+async function until<T>(get: () => T, rounds = 100): Promise<T> {
+  for (let i = 0; i < rounds; i++) {
+    try {
+      return get();
+    } catch {
+      await act(() => new Promise((done) => setTimeout(done, 5)));
+    }
+  }
+  return get();
+}
+
+function jpeg(name = "met.jpg") {
+  return new File([new Uint8Array([0xff, 0xd8, 0xff])], name, {
+    type: "image/jpeg",
+  });
+}
+
+async function choosePicture(file: File) {
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText("选择图片"), {
+      target: { files: [file] },
+    });
+  });
+}
+
+async function upload(width = 4000, height = 2722, file = jpeg()) {
+  await choosePicture(file);
+  // 上传前的处理是异步的，等预览出现。
+  const img = await until(() =>
+    screen.getByAltText<HTMLImageElement>("待解纹的图片"),
+  );
+  Object.defineProperty(img, "naturalWidth", { value: width });
+  Object.defineProperty(img, "naturalHeight", { value: height });
+  await act(async () => {
+    fireEvent.load(img);
+  });
+}
+
+const click = (name: string | RegExp) =>
+  act(async () => {
+    fireEvent.click(screen.getByRole("button", { name }));
+  });
+
+function sent(i: number) {
+  const body = calls[i]?.init.body;
+  if (!(body instanceof FormData)) throw new Error("请求体不是表单");
+  return body;
+}
+
+function headers(i: number) {
+  return new Headers(calls[i]?.init.headers);
+}
+
+it("上传整图解纹，显示候选、循环单元和配色，切换候选后高亮跟着变", async () => {
+  await open();
+  expect(screen.getByRole("heading", { name: "识纹与解纹" })).toBeTruthy();
+  await upload();
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+
+  expect(calls[0]?.url).toBe("/api/analyze");
+  expect(sent(0).get("roi")).toBeNull();
+  expect(sent(0).get("file")).toBeInstanceOf(Blob);
+  expect(
+    screen.getByAltText<HTMLImageElement>("框选拉正后的工作图").src,
+  ).toContain(`/files/work/${base.id}.png`);
+  expect(document.querySelectorAll(".az-lattice line").length).toBeGreaterThan(
+    0,
+  );
+  expect(screen.getByAltText("循环单元")).toBeTruthy();
+  expect(screen.getByAltText("证据图")).toBeTruthy();
+  expect(screen.getAllByText("暂无色名").length).toBe(base.palette.length);
+  const first = screen.getByRole("button", { name: "候选 1" });
+  expect(first.getAttribute("aria-pressed")).toBe("true");
+
+  replies.push({ status: 200, body: { ...base, chosen: 1 } });
+  await click("候选 2");
+  expect(calls[1]?.url).toBe(`/api/analyze/${base.id}/choose`);
+  expect(JSON.parse(String(calls[1]?.init.body))).toEqual({ index: 1 });
+  expect(
+    screen.getByRole("button", { name: "候选 2" }).getAttribute("aria-pressed"),
+  ).toBe("true");
+});
+
+it("矩形框选按原图像素随请求发送，过小的框不发请求", async () => {
+  await open();
+  await upload(4000, 2000);
+  await click("矩形");
+  const svg = screen.getByLabelText("框选区域");
+  svg.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, width: 400, height: 200 }) as DOMRect;
+
+  const drag = async (from: [number, number], to: [number, number]) => {
+    await act(async () => {
+      fireEvent.pointerDown(svg, { clientX: from[0], clientY: from[1] });
+      fireEvent.pointerMove(svg, { clientX: to[0], clientY: to[1] });
+      fireEvent.pointerUp(svg);
+    });
+  };
+
+  await drag([10, 10], [11, 12]);
+  await click("开始解纹");
+  expect(calls).toHaveLength(0);
+  expect(screen.getByRole("alert").textContent).toMatch(/太小/);
+
+  await drag([300, 150], [50, 20]);
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  expect(JSON.parse(String(sent(0).get("roi")))).toEqual({
+    type: "rect",
+    points: [
+      [500, 200],
+      [3000, 200],
+      [3000, 1500],
+      [500, 1500],
+    ],
+  });
+});
+
+it("四点框选给出内缩的初始框", async () => {
+  await open();
+  await upload(1000, 500);
+  await click("四点");
+  expect(document.querySelectorAll(".az-corner")).toHaveLength(4);
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  expect(JSON.parse(String(sent(0).get("roi")))).toEqual({
+    type: "quad",
+    points: [
+      [100, 50],
+      [900, 50],
+      [900, 450],
+      [100, 450],
+    ],
+  });
+});
+
+it("服务要访问码时提示输入，带上访问码重试", async () => {
+  await open();
+  await upload();
+  replies.push({
+    status: 401,
+    body: { error: { code: "access_code", message: "需要访问码" } },
+  });
+  await click("开始解纹");
+  expect(screen.getByRole("alert").textContent).toMatch(/访问码/);
+  expect(headers(0).has("X-Access-Code")).toBe(false);
+
+  replies.push({ status: 200, body: base });
+  fireEvent.change(screen.getByLabelText("访问码"), {
+    target: { value: "secret" },
+  });
+  await click("继续");
+  expect(headers(1).get("X-Access-Code")).toBe("secret");
+  expect(screen.queryByLabelText("访问码")).toBeNull();
+  expect(screen.getByRole("button", { name: "生成纹谱" })).toBeTruthy();
+});
+
+it("服务报错时显示服务给的原因，结果不合契约时拒收", async () => {
+  await open();
+  await upload();
+  replies.push({
+    status: 422,
+    body: { error: { code: "bad_image", message: "读不出这张图" } },
+  });
+  await click("开始解纹");
+  expect(screen.getByRole("alert").textContent).toBe("读不出这张图");
+
+  replies.push({ status: 200, body: { ...base, chosen: 5 } });
+  await click("开始解纹");
+  expect(screen.getByRole("alert").textContent).toMatch(/不符合契约/);
+  expect(screen.queryByRole("button", { name: "生成纹谱" })).toBeNull();
+});
+
+it("生成纹谱把草稿和解纹结果存进设计，并跳到工作台", async () => {
+  await open();
+  await upload();
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  await click("生成纹谱");
+
+  const key = localStorage.key(0);
+  const design: unknown = key && JSON.parse(localStorage.getItem(key) ?? "");
+  if (!validateDesign(design)) throw new Error("存下的设计不合契约");
+  expect(design.wenpus.main).toEqual(base.wenpu_draft);
+  expect(design.source.analysis?.id).toBe(base.id);
+  expect(design.source.refs).toEqual(base.wenpu_draft.sources);
+  expect(screen.queryByRole("heading", { name: "识纹与解纹" })).toBeNull();
+});
+
+function deferred() {
+  let open = () => {};
+  const gate = new Promise<void>((done) => {
+    open = done;
+  });
+  return { gate, open: () => act(async () => open()) };
+}
+
+const button = (name: string | RegExp) =>
+  screen.getByRole<HTMLButtonElement>("button", { name });
+
+it("解纹进行中换图：旧请求被取消，迟到的旧结果不显示也不能生成纹谱", async () => {
+  await open();
+  await upload(4000, 2722, jpeg("a.jpg"));
+  const late = deferred();
+  replies.push({ status: 200, body: base, gate: late.gate });
+  await click("开始解纹");
+  expect(screen.getByRole("status").textContent).toMatch(/解纹/);
+
+  await upload(1000, 500, jpeg("b.jpg"));
+  expect(calls[0]?.init.signal?.aborted).toBe(true);
+  await late.open();
+  expect(screen.queryByRole("button", { name: "生成纹谱" })).toBeNull();
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(
+    screen.getByAltText<HTMLImageElement>("待解纹的图片").getAttribute("src"),
+  ).toBe("blob:b.jpg");
+
+  const other = { ...base, id: "an_b" };
+  replies.push({ status: 200, body: other });
+  await click("开始解纹");
+  await click("生成纹谱");
+  const key = localStorage.key(0);
+  const design: unknown = key && JSON.parse(localStorage.getItem(key) ?? "");
+  if (!validateDesign(design)) throw new Error("存下的设计不合契约");
+  expect(design.source.analysis?.id).toBe("an_b");
+});
+
+it("先选的图准备得慢：后选的图为准，旧图准备完也不覆盖预览", async () => {
+  await open();
+  const slow = deferred();
+  vi.mocked(api.prepare).mockImplementation(async (file) => {
+    if (file.name === "a.jpg") await slow.gate;
+    return file;
+  });
+  await choosePicture(jpeg("a.jpg"));
+  await upload(1000, 500, jpeg("b.jpg"));
+  await slow.open();
+  expect(screen.getAllByAltText("待解纹的图片")).toHaveLength(1);
+  expect(
+    screen.getByAltText<HTMLImageElement>("待解纹的图片").getAttribute("src"),
+  ).toBe("blob:b.jpg");
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("整图解纹要访问码时换图：访问码表单作废，不会对新图重发旧请求", async () => {
+  await open();
+  await upload();
+  replies.push({ status: 401, body: { error: { code: "a", message: "m" } } });
+  await click("开始解纹");
+  expect(screen.getByLabelText("访问码")).toBeTruthy();
+  await upload(1000, 500, jpeg("b.jpg"));
+  expect(screen.queryByLabelText("访问码")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(calls).toHaveLength(1);
+});
+
+it("切换候选要访问码时换图：不会发出没有编号的切换请求", async () => {
+  await open();
+  await upload();
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  replies.push({ status: 401, body: { error: { code: "a", message: "m" } } });
+  await click("候选 2");
+  expect(screen.getByLabelText("访问码")).toBeTruthy();
+  await upload(1000, 500, jpeg("b.jpg"));
+  expect(screen.queryByLabelText("访问码")).toBeNull();
+  expect(calls).toHaveLength(2);
+  expect(calls.some(({ url }) => url.includes("//choose"))).toBe(false);
+});
+
+it("同一张图改框后，旧结果不能切换候选或生成纹谱，直到当前框解纹成功", async () => {
+  await open();
+  await upload(4000, 2000);
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  expect(button("生成纹谱").disabled).toBe(false);
+
+  await click("矩形");
+  expect(button("生成纹谱").disabled).toBe(true);
+  expect(button("候选 2").disabled).toBe(true);
+  expect(screen.getByText(/框选已改动/)).toBeTruthy();
+
+  // 框太小：不发请求，旧结果仍不可用
+  const svg = screen.getByLabelText("框选区域");
+  svg.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, width: 400, height: 200 }) as DOMRect;
+  await act(async () => {
+    fireEvent.pointerDown(svg, { clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(svg, { clientX: 11, clientY: 12 });
+    fireEvent.pointerUp(svg);
+  });
+  await click("重新解纹");
+  expect(calls).toHaveLength(1);
+  expect(screen.getByRole("alert").textContent).toMatch(/太小/);
+  expect(button("生成纹谱").disabled).toBe(true);
+
+  // 有效框但解纹失败：仍不可用
+  await act(async () => {
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 20 });
+    fireEvent.pointerMove(svg, { clientX: 300, clientY: 150 });
+    fireEvent.pointerUp(svg);
+  });
+  replies.push({ status: 503, body: { error: { code: "x", message: "忙" } } });
+  await click("重新解纹");
+  expect(button("生成纹谱").disabled).toBe(true);
+  await click("候选 2");
+  expect(calls).toHaveLength(2);
+
+  // 当前框解纹成功后恢复，生成的设计记的是新框
+  const rect = { ...base, id: "an_rect" };
+  replies.push({ status: 200, body: rect });
+  await click("重新解纹");
+  expect(button("生成纹谱").disabled).toBe(false);
+  await click("生成纹谱");
+  const key = localStorage.key(0);
+  const design: unknown = key && JSON.parse(localStorage.getItem(key) ?? "");
+  if (!validateDesign(design)) throw new Error("存下的设计不合契约");
+  expect(design.source.analysis?.id).toBe("an_rect");
+});
+
+it("改框即取消候选的访问码重试，切回整图也要重新解纹", async () => {
+  await open();
+  await upload();
+  replies.push({ status: 200, body: base }, { status: 401, body: {} });
+  await click("开始解纹");
+  await click("候选 2");
+  expect(screen.getByLabelText("访问码")).toBeTruthy();
+  await click("矩形");
+  await click("整图");
+  expect(screen.queryByLabelText("访问码")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(button("生成纹谱").disabled).toBe(true);
+  expect(calls).toHaveLength(2);
+});
+
+it("解纹进行中锁住框选，返回的结果对应发请求时的框", async () => {
+  await open();
+  await upload(4000, 2000);
+  await click("矩形");
+  const svg = screen.getByLabelText("框选区域");
+  svg.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, width: 400, height: 200 }) as DOMRect;
+  const before = document.querySelector(".az-coords")?.textContent;
+  const late = deferred();
+  replies.push({ status: 200, body: base, gate: late.gate });
+  await click("开始解纹");
+  await act(async () => {
+    fireEvent.pointerDown(svg, { clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(svg, { clientX: 300, clientY: 150 });
+    fireEvent.pointerUp(svg);
+    fireEvent.keyDown(screen.getByRole("button", { name: /^右下角点/ }), {
+      key: "ArrowLeft",
+    });
+  });
+  expect(document.querySelector(".az-coords")?.textContent).toBe(before);
+  await late.open();
+  expect(button("生成纹谱").disabled).toBe(false);
+});
+
+it("访问码提交后立即收起表单，不能重复提交；迟到的鉴权失败才重新打开", async () => {
+  await open();
+  await upload();
+  replies.push({ status: 401, body: { error: { code: "a", message: "m" } } });
+  await click("开始解纹");
+
+  const wrong = deferred();
+  replies.push({
+    status: 401,
+    body: { error: { code: "a", message: "m" } },
+    gate: wrong.gate,
+  });
+  fireEvent.change(screen.getByLabelText("访问码"), {
+    target: { value: "wrong" },
+  });
+  const form = screen.getByLabelText("访问码").closest("form");
+  if (!form) throw new Error("没有访问码表单");
+  await act(async () => {
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+  });
+  expect(calls).toHaveLength(2);
+  expect(screen.queryByLabelText("访问码")).toBeNull();
+
+  await wrong.open();
+  expect(screen.getByRole("alert").textContent).toBe("访问码不对，请重新输入");
+  replies.push({ status: 200, body: base });
+  fireEvent.change(screen.getByLabelText("访问码"), {
+    target: { value: "right" },
+  });
+  await click("继续");
+  expect(headers(2).get("X-Access-Code")).toBe("right");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByLabelText("访问码")).toBeNull();
+});
+
+it("访问码重试遇到别的错误时退出访问码流程，只显示错误", async () => {
+  await open();
+  await upload();
+  replies.push({ status: 401, body: { error: { code: "a", message: "m" } } });
+  await click("开始解纹");
+  replies.push({
+    status: 429,
+    body: { error: { code: "rate", message: "请求太频繁" } },
+  });
+  fireEvent.change(screen.getByLabelText("访问码"), {
+    target: { value: "secret" },
+  });
+  await click("继续");
+  expect(screen.getByRole("alert").textContent).toBe("请求太频繁");
+  expect(screen.queryByLabelText("访问码")).toBeNull();
+});
+
+it("图片解码失败时提示换图，不卡在无法操作的状态", async () => {
+  await open();
+  await choosePicture(jpeg("broken.jpg"));
+  const img = await until(() => screen.getByAltText("待解纹的图片"));
+  await act(async () => {
+    fireEvent.error(img);
+  });
+  expect(screen.getByRole("alert").textContent).toBe(
+    "这张图片无法读取，请换一张",
+  );
+  expect(screen.queryByAltText("待解纹的图片")).toBeNull();
+  expect(screen.queryByRole("button", { name: "开始解纹" })).toBeNull();
+});
+
+it("无法摆正照片时提示换图，不上传原件", async () => {
+  await open();
+  vi.mocked(api.prepare).mockRejectedValueOnce(new Error("无法摆正照片"));
+  await choosePicture(jpeg("phone.jpg"));
+  expect(screen.getByRole("alert").textContent).toMatch(/摆正/);
+  expect(screen.queryByAltText("待解纹的图片")).toBeNull();
+  expect(calls).toHaveLength(0);
+});
+
+it("只用键盘就能调整矩形和四点框选，提交的坐标跟着变", async () => {
+  await open();
+  await upload(4000, 2000);
+  await click("矩形");
+  const corner = screen.getByRole("button", { name: /^右下角点/ });
+  expect(corner.getAttribute("tabindex")).toBe("0");
+  await act(async () => {
+    corner.focus();
+    fireEvent.keyDown(corner, { key: "ArrowLeft", shiftKey: true });
+  });
+  await act(async () => {
+    fireEvent.keyDown(screen.getByRole("button", { name: /^右下角点/ }), {
+      key: "ArrowUp",
+    });
+  });
+  // 步长为长边的 1/200 即 20 像素，Shift 乘 10
+  expect(
+    screen
+      .getByRole("button", { name: /^右下角点/ })
+      .getAttribute("aria-label"),
+  ).toMatch(/x 3400，y 1780/);
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  expect(JSON.parse(String(sent(0).get("roi")))).toEqual({
+    type: "rect",
+    points: [
+      [400, 200],
+      [3400, 200],
+      [3400, 1780],
+      [400, 1780],
+    ],
+  });
+
+  await click("四点");
+  await act(async () => {
+    fireEvent.keyDown(screen.getByRole("button", { name: /^左上角点/ }), {
+      key: "ArrowRight",
+    });
+  });
+  replies.push({ status: 200, body: base });
+  await click("重新解纹");
+  expect(JSON.parse(String(sent(1).get("roi"))).points[0]).toEqual([420, 200]);
+});
+
+it("配置 VITE_API_BASE 后请求和 /files/ 资源都发往视觉服务", async () => {
+  vi.stubEnv("VITE_API_BASE", "https://vision.example/");
+  await open();
+  await upload();
+  const remote = {
+    ...base,
+    cell: {
+      ...base.cell,
+      image: "/files/cells/an_met69767.png",
+      evidence: "/files/cells/an_met69767-evidence.png",
+    },
+  };
+  replies.push({ status: 200, body: remote });
+  await click("开始解纹");
+  expect(calls[0]?.url).toBe("https://vision.example/api/analyze");
+  expect(
+    screen
+      .getByAltText<HTMLImageElement>("框选拉正后的工作图")
+      .getAttribute("src"),
+  ).toBe(`https://vision.example/files/work/${base.id}.png`);
+  expect(screen.getByAltText("循环单元").getAttribute("src")).toBe(
+    "https://vision.example/files/cells/an_met69767.png",
+  );
+  replies.push({ status: 200, body: { ...remote, chosen: 1 } });
+  await click("候选 2");
+  expect(calls[1]?.url).toBe(
+    `https://vision.example/api/analyze/${base.id}/choose`,
+  );
+});
+
+it("结果区：只有当前候选写实际叠加块数，有对称群时带置信度，没有晶格时不提红线", async () => {
+  await open();
+  await upload();
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  const items = [...document.querySelectorAll(".az-candidates li")].map(
+    (li) => li.textContent ?? "",
+  );
+  expect(items[0]).toMatch(/20 块参与叠加/);
+  expect(items[1]).toMatch(/预计约 40 块/);
+  expect(screen.getByText(/推测对称群 p2（置信度 0\.70）/)).toBeTruthy();
+  expect(screen.getByText(/图上红线/)).toBeTruthy();
+
+  replies.push({
+    status: 200,
+    body: {
+      ...base,
+      composition: "rosette",
+      lattices: [],
+      chosen: null,
+      cell: null,
+    },
+  });
+  await click("重新解纹");
+  expect(screen.queryByRole("alert")?.textContent ?? "").toBe("");
+  expect(screen.getByText(/没有找到重复的晶格/)).toBeTruthy();
+  expect(screen.queryByText(/图上红线/)).toBeNull();
+});
