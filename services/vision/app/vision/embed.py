@@ -1,8 +1,8 @@
 """参考图库的视觉向量（PLAN 第 4 节：DINOv2 ViT-B + numpy 余弦相似度）。
 
 - 编码器：facebook/dinov2-base（Apache-2.0），锁定版本，取 CLS 向量并做 L2 归一化。
-- 库：var/refs/vectors.npy（N×768，float32）和 var/refs/vectors.json（编号、模型、版本）。
-  向量是运行时数据，不进仓库；换电脑后重算即可，可随时中断后续算。
+- 库：var/refs/vectors.npz 同时保存向量（N×768，float32）、编号、模型和版本。
+  每批原子替换一次，中断后从上次完整保存处续算。兼容旧版 .json 和 .npy，均不进仓库。
 - 查询：算查询图的向量，与库做点积取前 k。库只有一两千张，不需要向量数据库。
 
 模型权重优先从本地目录加载：环境变量 WEN_DINOV2_DIR 指定的目录，没有就用
@@ -24,6 +24,7 @@ import time
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import cv2
 import numpy as np
@@ -109,17 +110,32 @@ class Index:
 
     @classmethod
     def load(cls, folder: Path = REFS) -> "Index":
-        meta_path, vec_path = folder / "vectors.json", folder / "vectors.npy"
-        if not meta_path.exists() or not vec_path.exists():
-            return cls([], np.zeros((0, DIM), np.float32), {})
-        meta = json.loads(meta_path.read_text("utf-8"))
+        empty = cls([], np.zeros((0, DIM), np.float32))
+        snapshot = folder / "vectors.npz"
+        if snapshot.exists():
+            with np.load(snapshot, allow_pickle=False) as data:
+                meta = json.loads(data["meta"].item())
+                vectors = data["vectors"]
+        else:
+            # 仅在首次迁移时读取旧库。旧版写到一半时无法确认行号，宁可重算。
+            meta_path, vec_path = folder / "vectors.json", folder / "vectors.npy"
+            if not meta_path.exists() or not vec_path.exists():
+                return empty
+            try:
+                meta = json.loads(meta_path.read_text("utf-8"))
+                vectors = np.load(vec_path, allow_pickle=False)
+            except (ValueError, EOFError):
+                print("旧版向量库不完整，需要重新构建", file=sys.stderr)
+                return empty
+            if vectors.shape != (len(meta["ids"]), DIM):
+                print("旧版编号与向量不匹配，需要重新构建", file=sys.stderr)
+                return empty
         if meta.get("model") != MODEL or meta.get("revision") != REVISION:
-            return cls([], np.zeros((0, DIM), np.float32), {})  # 换了模型，全部重算
-        return cls(meta["ids"], np.load(vec_path), meta)
+            return empty  # 换了模型，全部重算
+        return cls(meta["ids"], vectors, meta)
 
     def save(self, folder: Path = REFS) -> None:
         folder.mkdir(parents=True, exist_ok=True)
-        np.save(folder / "vectors.npy", self.vectors.astype(np.float32))
         meta = {
             "model": MODEL,
             "revision": REVISION,
@@ -128,9 +144,18 @@ class Index:
             "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "ids": self.ids,
         }
-        (folder / "vectors.json").write_text(
-            json.dumps(meta, ensure_ascii=False), encoding="utf-8"
-        )
+        # 在同一文件系统写完并关闭快照，再一次性替换，读者只会看到完整批次。
+        with TemporaryDirectory(dir=folder) as staging:
+            pending = Path(staging) / "vectors.npz"
+            with pending.open("wb") as file:
+                np.savez(
+                    file,
+                    vectors=self.vectors,
+                    meta=json.dumps(meta, ensure_ascii=False),
+                )
+                file.flush()
+                os.fsync(file.fileno())
+            pending.replace(folder / "vectors.npz")
 
     def add(self, ids: list[str], vectors: np.ndarray) -> None:
         self.ids += ids
@@ -166,8 +191,11 @@ def load_manifest(path: Path = MANIFEST) -> list[dict]:
 
 def read_image(path: Path) -> np.ndarray | None:
     """按字节读，Windows 中文路径也能读。"""
-    data = np.frombuffer(path.read_bytes(), np.uint8)
-    return cv2.imdecode(data, cv2.IMREAD_COLOR)
+    try:
+        data = np.frombuffer(path.read_bytes(), np.uint8)
+        return cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
+    except (OSError, cv2.error):
+        return None
 
 
 def build(

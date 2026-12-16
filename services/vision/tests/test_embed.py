@@ -1,9 +1,11 @@
 """参考图向量库：预处理、检索、增量构建和存取。不需要 torch，编码器用假的代替。"""
 
 import json
+from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 
 from app.vision import embed
 
@@ -83,18 +85,101 @@ def test_build_is_incremental_and_skips_missing(tmp_path):
     assert index.search(fake_encode([red])[0], 1)[0][0] == "met:1"
 
 
-def test_save_load_roundtrip_and_model_change(tmp_path):
+@pytest.mark.parametrize("failure", ["empty", "read", "decode"])
+def test_unreadable_image_does_not_block_next_image(tmp_path, monkeypatch, failure):
+    bad = tmp_path / "bad.png"
+    bad.write_bytes(b"" if failure == "empty" else b"bad")
+    records = [
+        {"id": "bad", "image_file": bad.name},
+        {"id": "good", "image_file": _write(tmp_path, "good.png", (0, 0, 200))},
+    ]
+    if failure == "read":
+        read = Path.read_bytes
+
+        def read_bytes(path):
+            if path == bad:
+                raise OSError("读取失败")
+            return read(path)
+
+        monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    elif failure == "decode":
+        decode = cv2.imdecode
+
+        def imdecode(data, flags):
+            if data.tobytes() == b"bad":
+                raise cv2.error("解码失败")
+            return decode(data, flags)
+
+        monkeypatch.setattr(cv2, "imdecode", imdecode)
+
+    index = embed.Index.load(tmp_path)
+    stats = embed.build(fake_encode, records, index, root=tmp_path)
+    assert stats == {"done": 1, "missing": 0, "unreadable": 1}
+    assert index.ids == ["good"]
+
+
+def test_save_load_roundtrip_and_model_change(tmp_path, monkeypatch):
     vecs = embed.normalize(np.random.default_rng(0).normal(size=(3, embed.DIM)))
     index = embed.Index(["x", "y", "z"], vecs)
     index.save(tmp_path)
     back = embed.Index.load(tmp_path)
     assert back.ids == ["x", "y", "z"]
     assert np.allclose(back.vectors, vecs, atol=1e-6)
-    meta = json.loads((tmp_path / "vectors.json").read_text("utf-8"))
+    meta = back.meta
     assert meta["model"] == embed.MODEL and meta["count"] == 3
     # 模型版本对不上时当作空库，全部重算
-    meta["revision"] = "other"
+    monkeypatch.setattr(embed, "REVISION", "other")
+    assert embed.Index.load(tmp_path).ids == []
+
+
+def test_interrupted_save_resumes_from_last_complete_batch(tmp_path, monkeypatch):
+    records = [
+        {"id": "red", "image_file": _write(tmp_path, "red.png", (0, 0, 200))},
+        {"id": "blue", "image_file": _write(tmp_path, "blue.png", (200, 0, 0))},
+    ]
+
+    def save(index):
+        index.save(tmp_path)
+
+    def interrupted(file, **arrays):
+        file.write(b"incomplete")
+        raise KeyboardInterrupt
+
+    index = embed.Index.load(tmp_path)
+    embed.build(fake_encode, records[:1], index, root=tmp_path, save=save)
+    with monkeypatch.context() as patch:
+        patch.setattr(np, "savez", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            embed.build(fake_encode, records, index, root=tmp_path, save=save)
+
+    resumed = embed.Index.load(tmp_path)
+    assert resumed.ids == ["red"]
+    stats = embed.build(fake_encode, records, resumed, root=tmp_path, save=save)
+    assert stats["done"] == 1
+    saved = embed.Index.load(tmp_path)
+    assert saved.ids == ["red", "blue"]
+    np.testing.assert_allclose(saved.vectors, index.vectors, atol=1e-6)
+
+
+def test_legacy_index_is_used_until_first_snapshot(tmp_path):
+    meta = {"model": embed.MODEL, "revision": embed.REVISION, "ids": ["a"]}
     (tmp_path / "vectors.json").write_text(json.dumps(meta), encoding="utf-8")
+    vectors = np.eye(2, embed.DIM, dtype=np.float32)
+    np.save(tmp_path / "vectors.npy", vectors[:1])
+    index = embed.Index.load(tmp_path)
+    assert index.ids == ["a"]
+    index.add(["b"], vectors[1:])
+    index.save(tmp_path)
+    # 新快照优先，旧文件保持原样。
+    assert np.load(tmp_path / "vectors.npy").shape == (1, embed.DIM)
+    assert embed.Index.load(tmp_path).ids == ["a", "b"]
+    np.testing.assert_array_equal(embed.Index.load(tmp_path).vectors, vectors)
+
+
+def test_interrupted_legacy_pair_does_not_assign_the_wrong_ids(tmp_path):
+    meta = {"model": embed.MODEL, "revision": embed.REVISION, "ids": ["a"]}
+    (tmp_path / "vectors.json").write_text(json.dumps(meta), encoding="utf-8")
+    np.save(tmp_path / "vectors.npy", np.eye(2, embed.DIM, dtype=np.float32))
     assert embed.Index.load(tmp_path).ids == []
 
 
