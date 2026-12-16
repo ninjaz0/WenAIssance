@@ -2,7 +2,7 @@
 
 ## 快速启动
 
-macOS 用户可在 Finder 中双击 [quick-start.command](../quick-start.command)，浏览器将自动打开着纹工作台。项目位于 `~/Projects/WenAIssance` 时，启动文件也可以放在桌面等其他位置。保持终端窗口开启，按 Ctrl+C 停止。启动器优先使用本机 `var/quick-start/bin` 中的工具，该目录不会提交到 Git。
+仓库提供跨平台入口 [quick-start.mjs](../deploy/quick-start.mjs)，首次克隆后请使用下方命令启动。已在本机配置 `quick-start.command` 的 macOS 用户也可在 Finder 中双击启动。这个本机快捷方式和 `var/quick-start/bin` 中的工具不随仓库分发。
 
 安装 Node.js 24、pnpm 和 uv。首次克隆先运行 `pnpm setup`，之后在项目根目录执行：
 
