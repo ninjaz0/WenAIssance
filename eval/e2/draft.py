@@ -9,7 +9,7 @@
 花回与循环单元同尺寸时逐像素比较：
 - 相似度 = 1 − 平均绝对差 / 255（RGB 三通道），验收看这一项
 - 吻合像素占比 = 三通道差都不超过 16 的像素比例，仅供参考
-尺寸不一致直接判不通过。所有图都通过时退出码为 0。
+无晶格时另记工作图兜底结果。所有图都通过且至少有一个循环单元时退出码为 0。
 """
 
 import argparse
@@ -19,12 +19,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-import cv2
 import numpy as np
+from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import run as e2  # noqa: E402
+from app.vision.imageio import ImageError, decode  # noqa: E402
 
 ROOT = e2.ROOT
 OUT = e2.OUT / "drafts"
@@ -33,28 +34,14 @@ THRESHOLD = 0.95
 TOLERANCE = 16
 
 
-def read_rgb(path: Path) -> np.ndarray:
-    """读成 BGR，带透明通道时铺白底。"""
-    img = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
-    if img is None:
-        raise RuntimeError(f"读不出 {path}")
-    if img.ndim == 2:
-        return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
-    if img.shape[2] == 4:
-        alpha = img[:, :, 3:4].astype(np.float32) / 255
-        rgb = img[:, :, :3].astype(np.float32)
-        return np.round(rgb * alpha + 255 * (1 - alpha)).astype(np.uint8)
-    return img
-
-
 def compare(rendered: np.ndarray, cell: np.ndarray) -> dict:
     if rendered.shape != cell.shape:
         return {"same_size": False}
     diff = np.abs(rendered.astype(np.int16) - cell.astype(np.int16))
     return {
         "same_size": True,
-        "similarity": round(1 - float(diff.mean()) / 255, 4),
-        "match": round(float((diff.max(axis=2) <= TOLERANCE).mean()), 4),
+        "similarity": 1 - float(diff.mean()) / 255,
+        "match": float((diff.max(axis=2) <= TOLERANCE).mean()),
     }
 
 
@@ -108,10 +95,78 @@ def check_one(an: dict, files_dir: Path, num: str) -> dict:
     ref = files_dir / (
         an["cell"]["image"] if an["cell"] else f"/files/work/{an['id']}.png"
     ).removeprefix("/files/")
-    tile_img, ref_img = read_rgb(tile), read_rgb(ref)
+    # 由 pathlib 读字节，避免 Windows 上 OpenCV 无法打开中文路径。
+    tile_img, ref_img = decode(tile.read_bytes()), decode(ref.read_bytes())
     result = compare(tile_img, ref_img)
     result["sizes"] = [list(tile_img.shape[1::-1]), list(ref_img.shape[1::-1])]
     return {"diagnostics": diagnostics, "errors": errors, **result}
+
+
+def evaluate(
+    client: TestClient, item: dict, rec: dict, files_dir: Path, whole: bool
+) -> dict:
+    """每个样本保留一条记录，包括解纹失败或配图缺失的样本。"""
+    row = {"id": item["id"], "ref_kind": None, "passed": False}
+    form = {"source": json.dumps(e2._source(rec), ensure_ascii=False)}
+    if not whole and item.get("roi"):
+        form["roi"] = json.dumps(item["roi"])
+    try:
+        data = (ROOT / rec["image_file"]).read_bytes()
+        resp = client.post(
+            "/api/analyze", files={"file": ("img.jpg", data, "image/jpeg")}, data=form
+        )
+        if resp.status_code != 200:
+            return {
+                **row,
+                "http_status": resp.status_code,
+                "error": f"解纹失败 HTTP {resp.status_code}",
+            }
+        an = resp.json()
+        row["ref_kind"] = "cell" if an["cell"] else "work"
+        row.update(check_one(an, files_dir, item["id"].split(":")[1]))
+    except (OSError, ImageError) as exc:
+        return {**row, "error": str(exc)}
+
+    row["passed"] = (
+        not row["errors"]
+        and row.get("same_size") is True
+        and row["similarity"] >= THRESHOLD
+    )
+    return row
+
+
+def print_report(report: list[dict]) -> bool:
+    print("| 编号 | 检查器诊断 | 对比基准 | 相似度 | 吻合像素 | 通过 |")
+    print("|---|---|---|---:|---:|---|")
+    labels = {"cell": "循环单元", "work": "工作图兜底"}
+    for row in report:
+        num = row["id"].split(":")[1]
+        kind = labels.get(row["ref_kind"], "—")
+        if "error" in row:
+            print(f"| {num} | {row['error']} | {kind} | | | 否 |")
+            continue
+        diag = "、".join(d["rule"] for d in row["diagnostics"]) or "无"
+        size = "×".join(map(str, row["sizes"][1])) if "sizes" in row else "渲染失败"
+        if row.get("same_size") is False:
+            size += f"（花回 {'×'.join(map(str, row['sizes'][0]))}）"
+        sim = f"{row['similarity']:.4f}" if "similarity" in row else ""
+        if sim == f"{THRESHOLD:.4f}" and row["similarity"] < THRESHOLD:
+            sim = f"<{sim}"
+        match = f"{row['match']:.4f}" if "match" in row else ""
+        print(
+            f"| {num} | {len(row['errors'])} 错误 · {diag} | {kind} {size} | "
+            f"{sim} | {match} | {'是' if row['passed'] else '否'} |"
+        )
+
+    checked = sum(row.get("errors") == [] for row in report)
+    print(f"\n草稿检查无错误级诊断 {checked}/{len(report)}")
+    for kind, label in labels.items():
+        group = [row for row in report if row["ref_kind"] == kind]
+        print(f"{label} {sum(row['passed'] for row in group)}/{len(group)}")
+    if not any(row["ref_kind"] == "cell" for row in report):
+        print("未检出循环单元，无法验收花回还原。")
+        return False
+    return all(row["passed"] for row in report)
 
 
 def main(argv=None) -> int:
@@ -128,57 +183,20 @@ def main(argv=None) -> int:
         print(f"  uv run data/refs/fetch-met.py --ids {ids}")
         return 1
 
-    from fastapi.testclient import TestClient
-
     OUT.mkdir(parents=True, exist_ok=True)
     settings = e2.Settings(var_dir=e2.OUT / "service")
-    client = TestClient(e2.create_app(settings), raise_server_exceptions=False)
-
-    rows, report, passed = [], [], 0
-    for item in curated["images"]:
-        rec = manifest[item["id"]]
-        num = item["id"].split(":")[1]
-        roi = None if args.whole else item.get("roi")
-        form = {"source": json.dumps(e2._source(rec), ensure_ascii=False)}
-        if roi:
-            form["roi"] = json.dumps(roi)
-        data = (ROOT / rec["image_file"]).read_bytes()
-        resp = client.post(
-            "/api/analyze", files={"file": ("img.jpg", data, "image/jpeg")}, data=form
-        )
-        if resp.status_code != 200:
-            rows.append(f"| {num} | 解纹失败 HTTP {resp.status_code} | | | | 否 |")
-            continue
-        an = resp.json()
-        r = check_one(an, settings.files_dir, num)
-        report.append({"id": item["id"], **r})
-        sim, match = r.get("similarity"), r.get("match")
-        ok = (
-            not r["errors"]
-            and r.get("same_size")
-            and sim is not None
-            and sim >= THRESHOLD
-        )
-        passed += bool(ok)
-        levels = [d["level"] for d in r["diagnostics"]]
-        diag = "、".join(f"{d['rule']}" for d in r["diagnostics"]) if levels else "无"
-        size = "×".join(map(str, r["sizes"][1])) if "sizes" in r else "渲染失败"
-        if r.get("same_size") is False:
-            size += f"（花回 {'×'.join(map(str, r['sizes'][0]))}）"
-        rows.append(
-            f"| {num} | {len(r['errors'])} 错误 · {diag} | {size} | "
-            f"{'' if sim is None else f'{sim:.4f}'} | {'' if match is None else f'{match:.4f}'} | "
-            f"{'是' if ok else '否'} |"
-        )
+    with TestClient(e2.create_app(settings), raise_server_exceptions=False) as client:
+        report = [
+            evaluate(client, item, manifest[item["id"]], settings.files_dir, args.whole)
+            for item in curated["images"]
+        ]
 
     (OUT / "report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), "utf-8", newline="\n"
     )
-    print("| 编号 | 检查器诊断 | 循环单元 | 相似度 | 吻合像素 | 通过 |")
-    print("|---|---|---|---:|---:|---|")
-    print("\n".join(rows))
-    print(f"\n{passed}/{len(curated['images'])} 通过。草稿和渲染图在 {OUT}")
-    return 0 if passed == len(curated["images"]) else 1
+    passed = print_report(report)
+    print(f"草稿和渲染图在 {OUT}")
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":
