@@ -1,4 +1,6 @@
-import type { Layer } from "@wenaissance/contracts";
+import type { Layer, Source } from "@wenaissance/contracts";
+import type { OpRange } from "../../../contracts/generated/wenpu.ts";
+
 export type {
   Wenpu,
   Diagnostic,
@@ -47,4 +49,39 @@ export type Change = {
   before?: unknown;
   after?: unknown;
   text: string;
+};
+
+export type LineageGene = {
+  category: "group" | "cell" | "motif" | "palette" | "source";
+  ids: string[];
+  text: string;
+};
+export type LineageChange = {
+  category:
+    | LineageGene["category"]
+    | "repeat"
+    | "params"
+    | "layer"
+    | "item"
+    | "craft";
+  count: number;
+  text: string;
+  changes: Change[];
+};
+export type LineageStep = (
+  | { actor: "ai"; model: string }
+  | { actor: "human"; model: null }
+) & {
+  at: string | null;
+  ops: OpRange | null;
+  action: string;
+  note: string | null;
+  count: number;
+};
+export type Lineage = {
+  inherited: LineageGene[];
+  changed: LineageChange[];
+  steps: LineageStep[];
+  sources: Source[];
+  summaryText: string;
 };

@@ -1,0 +1,59 @@
+{
+  "version": "0.1",
+  "id": "wp_wan",
+  "name": "卍字不到头",
+  "unit": "mm",
+  "sources": [],
+  "palette": [
+    {
+      "id": "paper",
+      "hex": "#F8EBCD"
+    },
+    {
+      "id": "ink",
+      "hex": "#943931"
+    }
+  ],
+  "motifs": {
+    "m": {
+      "kind": "gen",
+      "gen": "wan",
+      "params": {
+        "arm": 20,
+        "stroke": 8,
+        "direction": "left"
+      },
+      "fills": ["ink"]
+    }
+  },
+  "repeat": {
+    "w": 152.4,
+    "h": 152.4
+  },
+  "layers": [
+    {
+      "type": "fill",
+      "id": "ground",
+      "color": "paper"
+    },
+    {
+      "type": "wallpaper",
+      "id": "main",
+      "group": "p4",
+      "div": [3, 3],
+      "items": [
+        {
+          "motif": "m",
+          "at": [0.25, 0.25],
+          "size": 25.4
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "parent": null,
+    "ops": [],
+    "ai": [],
+    "human": []
+  }
+}

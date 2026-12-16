@@ -26,10 +26,6 @@ console.log(result.wenpu, result.log.rounds);
 
 可用 `beforeRender(candidate)` 在应用操作后、展开和检查候选前预估绘制量。返回非空的拒绝原因会立即回滚，不再请求模型。该轮的操作和原因保存在 `round.ops` 和 `round.error` 中，并通过 `onRound` 和返回日志交给调用方。
 
-## TODO
-
-- 生成器参数表应从 wenpu 导出元数据生成，目前手写，wan 合入 style 后需同步。
-
 ## HTTP 适配器
 
 每次运行可新建一个 `AbortController`，通过 `createHttpLlm({ baseUrl, accessCode, signal: controller.signal })` 绑定该次运行的全部请求，调用 `controller.abort()` 后由调用方捕获 `runAgent` 传出的 `AbortError`。
