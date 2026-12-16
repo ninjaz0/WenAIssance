@@ -122,7 +122,12 @@ it("上传整图解纹，显示候选、循环单元和配色，切换候选后�
   await open();
   expect(screen.getByRole("heading", { name: "识纹与解纹" })).toBeTruthy();
   await upload();
-  replies.push({ status: 200, body: base });
+  const palette = [
+    { hex: "#2B3A67", name: "藏青", approx: true, share: 0.62 },
+    { hex: "#C9A45C", name: "乌金", approx: true, share: 0.29 },
+    { hex: "#8C2F2F", name: "胭脂", approx: true, share: 0.09 },
+  ];
+  replies.push({ status: 200, body: { ...base, palette, warnings: [] } });
   await click("开始解纹");
 
   expect(calls[0]?.url).toBe("/api/analyze");
@@ -136,17 +141,42 @@ it("上传整图解纹，显示候选、循环单元和配色，切换候选后�
   );
   expect(screen.getByAltText("循环单元")).toBeTruthy();
   expect(screen.getByAltText("证据图")).toBeTruthy();
-  expect(screen.getAllByText("暂无色名").length).toBe(base.palette.length);
+  for (const swatch of palette) {
+    expect(screen.getByText(`近似色名：${swatch.name}`)).toBeTruthy();
+  }
+  expect(screen.getByText("#2B3A67 · 62%")).toBeTruthy();
+  expect(screen.queryByText(/暂无色名/)).toBeNull();
   const first = screen.getByRole("button", { name: "候选 1" });
   expect(first.getAttribute("aria-pressed")).toBe("true");
 
-  replies.push({ status: 200, body: { ...base, chosen: 1 } });
+  replies.push({
+    status: 200,
+    body: {
+      ...base,
+      chosen: 1,
+      palette: [{ hex: "#D6ECF0", name: "月白", approx: true, share: 1 }],
+      warnings: [],
+    },
+  });
   await click("候选 2");
+  expect(screen.queryByText("近似色名：藏青")).toBeNull();
+  expect(screen.getByText("近似色名：月白")).toBeTruthy();
+  expect(screen.getByText("#D6ECF0 · 100%")).toBeTruthy();
   expect(calls[1]?.url).toBe(`/api/analyze/${base.id}/choose`);
   expect(JSON.parse(String(calls[1]?.init.body))).toEqual({ index: 1 });
   expect(
     screen.getByRole("button", { name: "候选 2" }).getAttribute("aria-pressed"),
   ).toBe("true");
+});
+
+it("旧结果缺少色名时保留色值和比例，不添加近似标识", async () => {
+  await open();
+  await upload();
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  const swatches = screen.getByRole("list", { name: "配色色卡" });
+  expect(swatches.textContent).toContain("#2B3A67 · 62%");
+  expect(swatches.textContent).not.toMatch(/近似|暂无色名/);
 });
 
 it("矩形框选按原图像素随请求发送，过小的框不发请求", async () => {
