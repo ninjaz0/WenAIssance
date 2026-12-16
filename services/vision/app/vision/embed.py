@@ -74,7 +74,7 @@ def model_source() -> tuple[str, dict]:
 class Dinov2:
     """DINOv2 编码器，首次使用时加载（从 Hugging Face 下载约 350 MB）。"""
 
-    def __init__(self, threads: int | None = None):
+    def __init__(self, threads: int | None = None, warmup: bool = True):
         import torch
         from transformers import AutoModel
 
@@ -85,6 +85,10 @@ class Dinov2:
         self.model = AutoModel.from_pretrained(
             source, use_safetensors=True, **kwargs
         ).eval()
+        if warmup:
+            # CPU 上第一次推理要初始化算子，实测约 30 秒，之后每张约 0.2 秒。
+            # 载入时先空跑一次，第一个查询就不用等。
+            self([np.zeros((SIZE, SIZE, 3), np.uint8)])
 
     def __call__(self, images: list[np.ndarray]) -> np.ndarray:
         batch = np.stack([preprocess(img) for img in images])
@@ -230,7 +234,10 @@ def main(argv=None) -> int:
             f"本机缺图 {stats['missing']} 条，读不出 {stats['unreadable']} 条"
         )
         return 0
-    img = read_image(args.image)
+    path = args.image
+    if not path.exists() and (ROOT / path).exists():
+        path = ROOT / path  # uv run --directory 会切换目录，相对路径按仓库根目录找
+    img = read_image(path) if path.exists() else None
     if img is None:
         print(f"读不出图片：{args.image}", file=sys.stderr)
         return 1
