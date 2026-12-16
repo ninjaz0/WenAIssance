@@ -2,6 +2,7 @@ import type { Diagnostic, Layer, Wenpu } from "@wenaissance/contracts";
 import { Button, ColorField, colorSets, Panel, Select } from "@wenaissance/ui";
 import { useRef } from "react";
 import { renderTile, toText } from "../../../../../packages/wenpu/src/index";
+import { layerCost } from "./complexity";
 import {
   type Edit,
   type Location,
@@ -22,7 +23,7 @@ function Thumbnail({ w, layer }: { w: Wenpu; layer: Layer }) {
       />
     );
   if (
-    layer.items.length > 50 ||
+    layerCost(w, layer).cost > 50 ||
     layer.items.some((item) => w.motifs[item.motif]?.kind === "raster")
   )
     return (

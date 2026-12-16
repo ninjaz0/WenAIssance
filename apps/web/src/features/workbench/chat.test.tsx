@@ -676,6 +676,33 @@ it("取消后重发，旧请求的迟到回复和历史都不会混入新对话"
   expect(stored()).toEqual(original);
 });
 
+it("首轮 S001、次轮单花回超限，在展开前停止并保留两轮操作和原因", async () => {
+  const oversized: Op[] = [{ op: "set_div", layer: "main", div: [32, 40] }];
+  const { chat } = service(() => response("too-many", oversized));
+  chat.mockImplementationOnce(() => response("first-invalid", invalid));
+  const original = await openChat();
+  const image = background();
+  await send();
+  expect(chat).toHaveBeenCalledTimes(2);
+  expect(String(chat.mock.calls[1][0].body)).toContain("S001");
+  expect(stored()).toEqual(original);
+  expect(background()).toBe(image);
+  expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+  const panel = conversation();
+  expect(panel.getByRole("alert").textContent).toMatch(/单花回实例过多.*2560/);
+  expect(panel.queryAllByText(/^第 \d+ 轮$/)).toHaveLength(2);
+  expect(panel.getByText("first-invalid")).toBeTruthy();
+  expect(panel.getByText("S001")).toBeTruthy();
+  expect(panel.getByText("图层「main」改用 pg 群")).toBeTruthy();
+  expect(panel.getByText("too-many")).toBeTruthy();
+  expect(panel.getByText("图层「main」改为 32 × 40 等分")).toBeTruthy();
+  const last = panel.getByText("第 2 轮").closest("details");
+  expect(last?.textContent).toMatch(/单花回实例过多.*2560/);
+  expect(JSON.parse(last?.querySelector("pre")?.textContent ?? "")).toEqual(
+    oversized,
+  );
+});
+
 it("示例另存时只复制仍在当前纹谱里的 AI 步骤，保留指令摘要、模型和采用时间", async () => {
   service(() => response("copy", [recolor]));
   await open("demo");

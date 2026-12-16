@@ -4,6 +4,7 @@ import {
   type KbEntry,
   type Op,
 } from "@wenaissance/contracts";
+import * as engine from "@wenaissance/wenpu";
 import { parse, toText } from "@wenaissance/wenpu";
 import { expect, it, vi } from "vitest";
 import derived from "../../../../contracts/fixtures/wenpu/derived.json" with {
@@ -384,4 +385,39 @@ it("服务中断前已逐轮回传独立的操作和诊断快照，保留原异�
     elapsedMs: expect.any(Number),
   });
   expect(wenpu.provenance.ai).toEqual([]);
+});
+
+it("展开前拒绝候选，回传本轮操作和原因，不展开、不检查候选或追加调用", async () => {
+  const ops: Op[] = [{ op: "set_div", layer: "main", div: [32, 40] }];
+  const llm = scripted(ops);
+  const onRound = vi.fn();
+  const render = vi.spyOn(engine, "renderTile");
+  const check = vi.spyOn(engine, "check");
+  try {
+    const result = await runAgent({
+      wenpu,
+      instruction,
+      llm,
+      onRound,
+      beforeRender(candidate) {
+        const layer = candidate.layers[0];
+        if (layer.type !== "fill" && layer.div?.[0] === 32)
+          return "超过预览上限";
+      },
+    });
+    expect(result.wenpu).toBe(wenpu);
+    expect(result.ops).toEqual([]);
+    expect(result.log).toMatchObject({
+      status: "rolled_back",
+      rounds: [{ ops, error: "超过预览上限", diagnostics: [] }],
+    });
+    expect(onRound).toHaveBeenCalledExactlyOnceWith(result.log.rounds[0]);
+    expect(render).not.toHaveBeenCalled();
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(check.mock.calls[0][0]).toBe(wenpu);
+    expect(llm).toHaveBeenCalledTimes(1);
+  } finally {
+    render.mockRestore();
+    check.mockRestore();
+  }
 });

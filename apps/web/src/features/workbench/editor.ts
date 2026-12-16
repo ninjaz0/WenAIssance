@@ -1,6 +1,7 @@
 import type { Layer, Op, Step, Wenpu } from "@wenaissance/contracts";
 import { applyOps, symmetry } from "../../../../../packages/wenpu/src/index";
 import { updateWenpu } from "../../app/design-store";
+import { guard } from "./complexity";
 
 export type Pattern = Exclude<Layer, { type: "fill" }>;
 export type Edit = (operation: Op) => void;
@@ -16,6 +17,7 @@ export function recordEdit(
   next: Wenpu,
   step?: Step,
 ): History {
+  guard(next, current);
   updateWenpu(id, slot, next, step);
   return { past: [...history.past.slice(-49), current], future: [] };
 }

@@ -542,3 +542,81 @@
     padding-inline: 9px;
   }
 }
+.wb-handles {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+.wb-ring {
+  position: absolute;
+  pointer-events: auto;
+  cursor: move;
+  border: 1px dashed var(--vermilion);
+  outline: 1px solid var(--surface);
+  border-radius: 50%;
+}
+.wb-ring .ui-button {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  pointer-events: auto;
+  background: var(--surface);
+  border: 1px solid var(--vermilion);
+  color: var(--vermilion);
+  border-radius: 50%;
+  cursor: move;
+  box-shadow: 0 1px 4px var(--faint-ink);
+}
+.wb-ring [data-handle="rotate"] {
+  top: 0;
+  cursor: grab;
+}
+.wb-ring [data-handle="scale"] {
+  top: 85.355%;
+  left: 85.355%;
+  cursor: nwse-resize;
+}
+.wb-ring .ui-button:enabled:hover,
+.wb-ring .ui-button:active {
+  background: var(--vermilion);
+  color: var(--surface);
+}
+@media (pointer: coarse) {
+  .wb-ring .ui-button {
+    width: 34px;
+    height: 34px;
+  }
+}
+.wb-composite,
+.wb-static,
+.wb-live {
+  position: absolute;
+  inset: 0;
+  background-size: inherit;
+  background-position: inherit;
+}
+.wb-static {
+  will-change: transform;
+}
+.wb .wb-limit {
+  padding: 12px 16px;
+  background: var(--wash);
+  border-radius: var(--radius);
+}
+.wb-limit p {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink);
+}
+@media (max-width: 1150px) {
+  .wb-count {
+    display: none;
+  }
+}

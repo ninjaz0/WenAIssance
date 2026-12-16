@@ -8,28 +8,22 @@ import {
   useRef,
   useState,
 } from "react";
-import { renderRegion } from "../../../../../packages/wenpu/src/index";
-import type { Location } from "./editor";
+import { DragSurface, dragPattern, region, useBackground } from "./pattern";
+
+export { region } from "./pattern";
+
+import type { Edit, Location } from "./editor";
+import {
+  type Handle,
+  Handles,
+  handleCenter,
+  type ItemDrag,
+  nudge,
+  type Transform,
+  transform,
+} from "./handles";
 import { Icon } from "./icon";
-import { attachment, type Images } from "./use-images";
-
-export function region(w: Wenpu, attachments?: unknown) {
-  return renderRegion(
-    w,
-    { widthMm: 2 * w.repeat.w, heightMm: 2 * w.repeat.h },
-    {
-      resolveHref: (href) => attachment(attachments, href) ?? href,
-    },
-  );
-}
-
-function image(svg: string) {
-  // CSS 的 url() 也用圆括号，转义 SVG 内的 matrix() 与 url(#frame)。
-  const uri = encodeURIComponent(svg)
-    .replaceAll("(", "%28")
-    .replaceAll(")", "%29");
-  return `url("data:image/svg+xml,${uri}")`;
-}
+import type { Images } from "./use-images";
 
 function Marks({
   w,
@@ -98,38 +92,101 @@ const constrain = (zoom: number) => Math.min(3, Math.max(0.3, zoom));
 export function Preview({
   w,
   layer,
+  index,
+  expanded,
+  edit,
   focus,
   assets,
 }: {
   w: Wenpu;
   layer: Layer;
+  index: number;
+  expanded?: number;
+  edit?: Edit;
   focus: Location;
   assets: Images;
 }) {
+  const [dragging, setDragging] = useState(false);
+  const live = useRef<HTMLDivElement>(null);
+  const original = useRef("");
+  const animation = useRef<number>(0);
+  const [showHandles, setShowHandles] = useState(true);
+  const anchor = useRef<HTMLDivElement>(null);
+  const active =
+    edit && layer.type !== "fill" && layer.opacity !== 0 && layer.items[index]
+      ? layer
+      : undefined;
+
   const { images, ready, error } = assets;
-  const background = useMemo(
-    () => (ready ? image(region(w, images)) : undefined),
+  const svg = useMemo(
+    () => (ready ? region(w, images) : undefined),
     [w, images, ready],
+  );
+  const background = useBackground(svg);
+  // 大图打开手柄时就分层，按下和松手沿用已解码的静止背景。
+  const split =
+    showHandles &&
+    !!background &&
+    (dragging || (active?.items.length ?? 0) > 50);
+  const pattern = useMemo(
+    () => (split && active ? dragPattern(w, active, index, images) : null),
+    [split, active, w, index, images],
   );
   const [zoom, setZoom] = useState(1);
   const [frames, setFrames] = useState(false);
   const [grid, setGrid] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number }>(null);
+  const drag = useRef<
+    { kind: "pan"; id: number; x: number; y: number } | ItemDrag
+  >(null);
   const shift = useRef({ x: 0, y: 0 });
   const scale = zoom * 2.5;
   const x = w.repeat.w * scale,
     y = w.repeat.h * scale;
+  useEffect(() => () => cancelAnimationFrame(animation.current), []);
+  const cancel = useCallback(() => {
+    if (drag.current?.kind !== "pan" && live.current && original.current)
+      live.current.style.backgroundImage = original.current;
+    original.current = "";
+    drag.current = null;
+    cancelAnimationFrame(animation.current);
+    setDragging(false);
+    if (anchor.current) anchor.current.style.transform = "";
+  }, []);
+  useEffect(() => {
+    const current = drag.current;
+    if (
+      current &&
+      current.kind !== "pan" &&
+      (current.w !== w || current.index !== index || current.layer !== active)
+    ) {
+      original.current = "";
+      cancel();
+    }
+  }, [w, index, active, cancel]);
+  function commit(change?: Transform) {
+    if (active && change)
+      edit?.({ op: "transform_item", layer: active.id, index, ...change });
+  }
+  function step(kind: Handle, delta: number, vertical: boolean) {
+    if (!active || drag.current) return;
+    commit(nudge(active, index, kind, delta, vertical));
+  }
+  const { cx, cy } =
+    active && showHandles
+      ? handleCenter(active, active.items[index], x, y)
+      : { cx: 0, cy: 0 };
+  // 同一源实例跨花回重复。让手柄随离视口中心最近的副本移动。
   const pan = useCallback(
     (left: number, top: number) => {
-      const dx = left - Math.round(left / x) * x,
-        dy = top - Math.round(top / y) * y;
+      const dx = left - Math.round((left + cx) / x) * x,
+        dy = top - Math.round((top + cy) / y) * y;
       shift.current = { x: dx, y: dy };
       if (sheet.current)
         sheet.current.style.transform = `translate3d(${dx}px,${dy}px,0)`;
     },
-    [x, y],
+    [x, y, cx, cy],
   );
   function reset() {
     setZoom(1);
@@ -141,6 +198,7 @@ export function Preview({
     function wheel(e: WheelEvent) {
       if (e.ctrlKey || e.metaKey) return;
       e.preventDefault();
+      if (drag.current) return;
       setZoom((level) =>
         constrain(level * Math.exp(-Math.sign(e.deltaY) * 0.1)),
       );
@@ -163,7 +221,7 @@ export function Preview({
   }, [focus, pan]);
   const texture: CSSProperties = {
     inset: `${-y}px ${-x}px`,
-    backgroundImage: background,
+    backgroundImage: pattern ? undefined : background,
     backgroundSize: `${2 * x}px ${2 * y}px`,
     backgroundPosition: `calc(50% + ${x / 2}px) calc(50% + ${y / 2}px)`,
   };
@@ -172,7 +230,10 @@ export function Preview({
       <div className="wb-line wb-view-tools">
         <h2>
           <Icon name="repeat" />
-          无缝预览
+          {expanded === undefined ? "源实例预览" : "无缝预览"}
+          {expanded !== undefined && expanded >= 500 && (
+            <span className="wb-count">每花回 {expanded} 个</span>
+          )}
         </h2>
         <div className="wb-tools">
           <Button aria-pressed={frames} onClick={() => setFrames(!frames)}>
@@ -194,12 +255,67 @@ export function Preview({
         tabIndex={0}
         onPointerDown={(e) => {
           if (e.button !== 0 || drag.current) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          const start = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          const handle = (e.target as Element).closest<HTMLElement>(
+            "[data-handle]",
+          )?.dataset.handle;
+          if (
+            active &&
+            anchor.current &&
+            (handle === "move" || handle === "scale" || handle === "rotate")
+          ) {
+            e.preventDefault();
+            e.currentTarget.focus({ preventScroll: true });
+            const { left, top } = anchor.current.getBoundingClientRect();
+            original.current = live.current?.style.backgroundImage ?? "";
+            setDragging(true);
+            drag.current = {
+              ...start,
+              kind: handle,
+              centerX: left,
+              centerY: top,
+              w,
+              layer: active,
+              index,
+              scale,
+            };
+          } else drag.current = { ...start, kind: "pan" };
         }}
         onPointerMove={(e) => {
           const last = drag.current;
           if (!last || last.id !== e.pointerId) return;
+          if (last.kind !== "pan") {
+            const { clientX, clientY } = e;
+            cancelAnimationFrame(animation.current);
+            animation.current = requestAnimationFrame(() => {
+              if (
+                drag.current !== last ||
+                !pattern ||
+                !live.current ||
+                !anchor.current
+              )
+                return;
+              const change = transform(last, clientX, clientY);
+              const item = last.layer.items[last.index];
+              const frame = pattern.selected(
+                {
+                  ...item,
+                  ...change,
+                },
+                true,
+              );
+              if (!frame) return;
+              live.current.style.backgroundImage = frame;
+              anchor.current.style.transform =
+                last.kind === "move"
+                  ? `translate3d(${clientX - last.x}px,${clientY - last.y}px,0)`
+                  : last.kind === "rotate"
+                    ? `rotate(${(change?.rotate ?? item.rotate ?? 0) - (item.rotate ?? 0)}deg)`
+                    : `scale(${Math.min(2, Math.max(0.7, (change?.size ?? item.size) / item.size))})`;
+            });
+            return;
+          }
           pan(
             shift.current.x + e.clientX - last.x,
             shift.current.y + e.clientY - last.y,
@@ -207,10 +323,29 @@ export function Preview({
           last.x = e.clientX;
           last.y = e.clientY;
         }}
-        onLostPointerCapture={() => {
-          drag.current = null;
+        onPointerUp={(e) => {
+          const last = drag.current;
+          if (!last || last.id !== e.pointerId) return;
+          cancel();
+          if (
+            last.kind !== "pan" &&
+            last.w === w &&
+            last.layer === active &&
+            last.index === index
+          )
+            commit(transform(last, e.clientX, e.clientY));
+        }}
+        onPointerCancel={(e) => {
+          if (e.pointerId === drag.current?.id) cancel();
+        }}
+        onLostPointerCapture={(e) => {
+          if (e.pointerId === drag.current?.id) cancel();
         }}
         onKeyDown={(event) => {
+          if (drag.current) {
+            if (event.key === "Escape") cancel();
+            return;
+          }
           const { x, y } = shift.current;
           switch (event.key) {
             case "ArrowLeft":
@@ -242,6 +377,13 @@ export function Preview({
         }}
       >
         <div ref={sheet} className="wb-sheet" style={texture}>
+          {pattern && active && (
+            <DragSurface
+              live={live}
+              pattern={pattern}
+              item={active.items[index]}
+            />
+          )}
           <Marks
             w={w}
             layer={layer}
@@ -251,6 +393,17 @@ export function Preview({
             grid={grid}
             focus={focus}
           />
+          {active && showHandles && !!background && (
+            <Handles
+              anchor={anchor}
+              item={active.items[index]}
+              layer={active}
+              x={x}
+              y={y}
+              scale={scale}
+              step={step}
+            />
+          )}
         </div>
         {!background && (
           <p role={error ? "alert" : "status"}>{error ?? "正在载入配图…"}</p>
@@ -258,8 +411,24 @@ export function Preview({
       </div>
       <div className="wb-line wb-view-footer">
         <span className="wb-tools wb-muted">
-          <Icon name="move" size={15} />
-          拖动平移<span> · 滚轮缩放</span>
+          {active ? (
+            <Button
+              aria-pressed={showHandles}
+              onClick={() => setShowHandles(!showHandles)}
+            >
+              <Icon name="move" size={15} />
+              实例手柄
+            </Button>
+          ) : (
+            "拖动平移"
+          )}
+          <span>
+            {dragging && pattern?.simplify
+              ? "松手后恢复全部对称像"
+              : active
+                ? "拖空白平移"
+                : "滚轮缩放"}
+          </span>
         </span>
         <div className="wb-tools">
           <Button

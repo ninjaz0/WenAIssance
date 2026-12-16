@@ -357,19 +357,30 @@ function Instances({
             {index + 1} / {layer.items.length}
           </span>
         </h3>
-        <Select
-          aria-label="当前实例"
-          value={index}
-          onChange={(e) => selectItem(Number(e.currentTarget.value))}
-        >
-          {layer.items.map((it, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 实例没有 id，契约按层内下标寻址，允许完全相同的实例。
-            <option key={`${it.motif}-${i}`} value={i}>
-              {String(i + 1).padStart(2, "0")} ·{" "}
-              {motifName(it.motif, w.motifs[it.motif])}
-            </option>
-          ))}
-        </Select>
+        {layer.items.length > 128 ? (
+          <NumberField
+            label="当前实例"
+            value={index + 1}
+            step={1}
+            min={1}
+            max={layer.items.length}
+            onCommit={(n) => selectItem(n - 1)}
+          />
+        ) : (
+          <Select
+            aria-label="当前实例"
+            value={index}
+            onChange={(e) => selectItem(Number(e.currentTarget.value))}
+          >
+            {layer.items.map((it, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: 实例没有 id，契约按层内下标寻址，允许完全相同的实例。
+              <option key={`${it.motif}-${i}`} value={i}>
+                {String(i + 1).padStart(2, "0")} ·{" "}
+                {motifName(it.motif, w.motifs[it.motif])}
+              </option>
+            ))}
+          </Select>
+        )}
         <div className="wb-pair" key={index}>
           <NumberField
             label="中心 X"

@@ -14,6 +14,7 @@ import {
   runAgent,
 } from "../../../../../packages/agent/src/index";
 import { diff } from "../../../../../packages/wenpu/src/index";
+import { complexity, guard, PreviewLimitError } from "./complexity";
 
 const baseUrl = import.meta.env.VITE_API_BASE ?? "";
 type Request = { instruction: string; accessCode: string; scripted: boolean };
@@ -58,6 +59,8 @@ async function knowledge(signal: AbortSignal): Promise<KbEntry[] | undefined> {
 }
 
 function failure(error: unknown) {
+  if (error instanceof PreviewLimitError)
+    return { message: error.message, needsCode: false };
   if (error instanceof LlmHttpError) {
     if (error.status === 401 || error.status === 403)
       return { message: "请填写或检查访问码后重试。", needsCode: true };
@@ -129,6 +132,7 @@ export function useChat(design: Design, slot: string) {
     const completed: RoundLog[] = [];
     setReply({ ...message, phase: "running", base, round: 0 });
     try {
+      guard(w);
       const kb = await knowledge(signal);
       signal.throwIfAborted();
       message.missingKb = kb === undefined;
@@ -140,11 +144,12 @@ export function useChat(design: Design, slot: string) {
         wenpu: w,
         instruction,
         kb: kb ?? [],
+        beforeRender: (candidate) => complexity(candidate).warning,
         onRound(round) {
           if (active.current === controller && !signal.aborted)
             completed.push(round);
         },
-        llm(request) {
+        async llm(request) {
           signal.throwIfAborted();
           setReply({
             ...message,
@@ -152,7 +157,9 @@ export function useChat(design: Design, slot: string) {
             base,
             round: completed.length + 1,
           });
-          return model(request);
+          const response = await model(request);
+          signal.throwIfAborted();
+          return response;
         },
       });
       signal.throwIfAborted();

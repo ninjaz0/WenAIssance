@@ -173,7 +173,9 @@ function Answer({ reply }: { reply: NonNullable<ChatSession["reply"]> }) {
         <p className="wb-kb-note">知识库不可用，K 类规则仅按空库检查</p>
       )}
       {"log" in reply && reply.log.status === "rolled_back" && (
-        <p className="wb-round-error">{rollback(reply.log)}</p>
+        <p role="alert" className="wb-round-error">
+          {rollback(reply.log)}
+        </p>
       )}
       {rounds?.map((round, index) => (
         <Round
