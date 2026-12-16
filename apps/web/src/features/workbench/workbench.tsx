@@ -18,6 +18,7 @@ import { Inspector, Layers, Palette, TextView } from "./panels";
 import { Preview } from "./preview";
 import { matchesBase, useChat } from "./use-chat";
 import { useImages } from "./use-images";
+import { WishEvidence, WishForm, type WishReceipt } from "./wish";
 
 // 步骤时间是采用时间，纹谱溯源时间是生成时间。另存时通过备注关联两者。
 function candidateNote(slot: string, generated: string) {
@@ -28,14 +29,19 @@ function Editor({
   design,
   w: current,
   slot,
+  receipt,
+  onCreated,
 }: {
   design: Design;
   w: Wenpu;
   slot: string;
+  receipt?: WishReceipt;
+  onCreated: (receipt: WishReceipt) => void;
 }) {
   const navigate = useNavigate();
   const [, setSearch] = useSearchParams();
   const [history, setHistory] = useState<History>({ past: [], future: [] });
+  const [composing, setComposing] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [item, setItem] = useState(0);
   const [focus, setFocus] = useState<{ source: Wenpu; target: Location }>();
@@ -209,6 +215,17 @@ function Editor({
             <Icon name="redo" />
             重做
           </Button>
+          <Button
+            variant="outline"
+            aria-expanded={composing}
+            disabled={locked}
+            onClick={() => {
+              setPanel("genes");
+              setComposing(!composing);
+            }}
+          >
+            以意生纹
+          </Button>
           {demo && (
             <Button
               variant="primary"
@@ -222,6 +239,17 @@ function Editor({
           )}
         </div>
       </div>
+      {composing ? (
+        <WishForm
+          created={(next) => {
+            setLeaving(true);
+            onCreated(next);
+            navigate(`/workbench/${next.designId}`);
+          }}
+        />
+      ) : (
+        receipt && <WishEvidence receipt={receipt} />
+      )}
       {error && <p role="alert">{error}</p>}
       <div
         className="wb-content"
@@ -313,6 +341,7 @@ function Editor({
               },
               {
                 id: "chat",
+                disabled: composing,
                 label: (
                   <>
                     <Icon name="chat" />
@@ -333,6 +362,8 @@ export default function Workbench() {
   const [search] = useSearchParams();
   const slot = search.get("slot") || "main";
   const design = useDesign(designId);
+  // 跨新建时的路由切换只保留本次生成说明。纹谱和引文随设计存储持久化。
+  const [receipt, setReceipt] = useState<WishReceipt>();
   if (!design || !Object.hasOwn(design.wenpus, slot))
     return (
       <Panel className="wb-missing">
@@ -361,6 +392,10 @@ export default function Workbench() {
       design={design}
       w={design.wenpus[slot]}
       slot={slot}
+      receipt={
+        slot === "main" && receipt?.designId === design.id ? receipt : undefined
+      }
+      onCreated={setReceipt}
     />
   );
 }

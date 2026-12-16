@@ -1,0 +1,96 @@
+.wb-heading .wb-tools {
+  flex-wrap: wrap;
+}
+.wb-wish {
+  padding: 16px 18px;
+  margin-bottom: var(--gutter);
+  overflow-wrap: anywhere;
+}
+.wb-wish form,
+.wb-wish-evidence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 20%) auto;
+  align-items: start;
+  gap: 16px;
+}
+.wb-wish form > .ui-button {
+  margin-top: 27px;
+}
+.wb-wish label:not(.ui-switch) {
+  display: grid;
+  gap: 6px;
+  font-weight: 500;
+}
+.wb-wish .ui-field {
+  font-weight: 400;
+}
+.wb-wish .wb-tools,
+.wb-wish-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+}
+.wb-wish .wb-tools .ui-button {
+  color: var(--vermilion);
+  font-size: 13px;
+}
+.wb-wish-foot {
+  justify-content: space-between;
+}
+.wb-wish summary {
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--success);
+}
+.wb-wish-evidence {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  margin-top: 12px;
+}
+.wb-wish-evidence > div,
+.wb-wish-rounds {
+  display: grid;
+  gap: 12px;
+}
+.wb-wish-evidence h3 {
+  justify-content: flex-start;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.wb-wish-evidence blockquote {
+  margin: 5px 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  white-space: pre-wrap;
+}
+.wb-wish a {
+  color: var(--vermilion);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.wb-wish-rounds {
+  font-size: 13px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--control);
+}
+.wb-wish-rounds b {
+  margin-right: 10px;
+}
+.wb-wish-rounds [data-level="error"] {
+  color: var(--vermilion);
+}
+.wb-wish-rounds small {
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .wb-wish form,
+  .wb-wish-evidence {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .wb-wish form > .ui-button {
+    margin-top: 0;
+  }
+}
