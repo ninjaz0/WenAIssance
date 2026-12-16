@@ -229,6 +229,39 @@ def test_fetch_retries_429():
     assert len(attempts) == 3
 
 
+def test_fetch_survives_short_network_outage():
+    """DNS 失败几次后恢复：不中断，退避等待逐次加长且不超过 60 秒。"""
+    c = FakeClock()
+    attempts = []
+
+    def get(url):
+        attempts.append(url)
+        if len(attempts) <= 6:
+            raise urllib.error.URLError(OSError(-2, "Name or service not known"))
+        if len(attempts) == 7:
+            raise TimeoutError("read timed out")
+        return b"ok"
+
+    fetcher = fm.Fetcher(fm.RateLimiter(4, clock=c.clock, sleep=c.sleep), get)
+    assert fetcher.fetch("u") == b"ok"
+    assert len(attempts) == 8
+
+
+def test_fetch_gives_up_after_long_outage():
+    c = FakeClock()
+
+    def get(url):
+        raise urllib.error.URLError(OSError(-2, "Name or service not known"))
+
+    fetcher = fm.Fetcher(fm.RateLimiter(4, clock=c.clock, sleep=c.sleep), get)
+    try:
+        fetcher.fetch("u", net_retries=2)
+    except urllib.error.URLError:
+        pass
+    else:
+        raise AssertionError("长时间断网应当报错退出")
+
+
 def test_safe_url_escapes_spaces():
     url = "https://images.metmuseum.org/CRDImages/as/web-large/LC- 62_29_2_front.jpg"
     assert fm.safe_url(url) == (

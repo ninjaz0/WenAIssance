@@ -89,22 +89,30 @@ class Fetcher:
     def __init__(self, limiter: RateLimiter, get: Callable[[str], bytes] = http_get):
         self.limiter, self.get = limiter, get
 
-    def fetch(self, url: str, retries: int = 3) -> bytes | None:
-        """限速请求；429 和 5xx 退避重试，404 返回 None。"""
-        for attempt in range(retries + 1):
+    def fetch(self, url: str, retries: int = 3, net_retries: int = 8) -> bytes | None:
+        """限速请求；429 和 5xx 退避重试，404 返回 None。
+
+        断网、DNS 失败、超时这类网络错误多给几次机会，退避最长 60 秒，合计约 3 分钟，
+        避免网络抖一下整批中断。
+        """
+        http_tries = net_tries = 0
+        while True:
             self.limiter.wait()
             try:
                 return self.get(url)
             except urllib.error.HTTPError as exc:
                 if exc.code == 404:
                     return None
-                if exc.code != 429 and exc.code < 500 or attempt == retries:
+                if exc.code != 429 and exc.code < 500 or http_tries >= retries:
                     raise
-            except urllib.error.URLError:
-                if attempt == retries:
+                http_tries += 1
+                wait = 2 ** (http_tries - 1)
+            except (urllib.error.URLError, TimeoutError, ConnectionError):
+                if net_tries >= net_retries:
                     raise
-            self.limiter.sleep(2**attempt)
-        return None
+                net_tries += 1
+                wait = min(2 ** (net_tries - 1), 60)
+            self.limiter.sleep(wait)
 
     def json(self, url: str) -> dict | None:
         data = self.fetch(url)
