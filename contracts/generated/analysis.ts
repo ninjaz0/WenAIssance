@@ -445,6 +445,10 @@ export type Op =
  * @maxItems 2
  */
 export type OpRange = [number, number];
+/**
+ * UTC 时间，年份 0001 到 9999，用大写 T 和 Z。秒后可带 1 到 9 位小数，不接受闰秒。
+ */
+export type UtcDateTime = string;
 
 export interface Source {
   id: string;
@@ -641,12 +645,12 @@ export interface AiStep {
   ops?: OpRange;
   model: string;
   note?: string;
-  at?: string;
+  at?: UtcDateTime;
   [k: string]: unknown;
 }
 export interface HumanStep {
   ops?: OpRange;
   note?: string;
-  at?: string;
+  at?: UtcDateTime;
   [k: string]: unknown;
 }

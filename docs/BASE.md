@@ -165,8 +165,8 @@ WenAIssance/
 - **解纹结果里的坐标**是工作图的像素。工作图是框选、拉正、缩放之后的图，长边不超过 1400 像素。
 - **纹谱里的位置**用单元内的比例坐标，范围是 0 到 1，不含 1。尺寸用毫米。
 - **颜色**用大写的 `#RRGGBB`。
-- **编号**带前缀：图片 `img_`，解纹结果 `an_`，纹谱 `wp_`，着纹方案 `of_`，设计记录 `ds_`。
-- **时间**用 ISO 8601 的 UTC 时间。
+- **编号**带前缀，图片用 `img_`，解纹结果用 `an_`，识纹结果用 `rc_`，纹谱用 `wp_`，着纹方案用 `of_`，设计记录用 `ds_`。
+- **时间**统一用 [UTC 时间格式](../contracts/utc-date-time.schema.json)，写成 `YYYY-MM-DDTHH:mm:ssZ`，例如 `2026-12-15T08:00:00Z`。年份从 `0001` 到 `9999`，`T` 和 `Z` 必须大写。秒为 `00` 到 `59`，可带 1 到 9 位小数，如 `08:00:00.123Z`。不接受空格分隔、时区偏移或闰秒。
 - **文件引用**用相对地址，例如 `/files/cells/an_xxx.png`。
 - **来源**在各契约里是同一个子结构 `Source`：`id`（如 `met:69767`）、`title`、`period`、`holder`、`license`、`url`。
 
@@ -191,16 +191,26 @@ WenAIssance/
 
 ### 4.5 `recognition` 识纹结果
 
+`/api/recognize` 返回一份识纹结果。表中除标为“可省略”的字段外都要有。模型给出的母题、是否在表内的判断和判断依据，界面和导出文件都要标“AI 生成”。
+
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `motifs` | 数组，最多 3 个 | `kb`（知识库编号）、`name`、`confidence` |
-| `out_of_taxonomy` | 布尔 | 模型认为不在 24 类之内 |
+| `version` | 字符串 | `"0.1"` |
+| `id` | 字符串 | `rc_` 开头，后接字母或数字 |
+| `image` | 对象，可省略 | `id` 是图片编号，和同一张图的 `analysis.image.id` 一致 |
+| `motifs` | 数组，最多 3 个 | 每个有 `kb`（知识库编号）、`name`（母题中文名）、`confidence`（0 到 1），按置信度从高到低排 |
+| `out_of_taxonomy` | 布尔 | `true` 表示模型判断纹样不在 24 类母题内 |
 | `composition` | 枚举 | 同 `analysis` |
-| `rationale` | 字符串 | 模型给出的依据。界面上标"AI 生成" |
-| `similar` | 数组，最多 5 个 | `source`（`Source`）、`image`、`score` |
-| `period_distribution` | 数组 | 相似文物的年代分布：`label`、`count` |
-| `kb_cards` | 字符串数组 | 可展示的知识卡编号，只含"已核验"的 |
-| `model` | 对象 | 模型名和调用时间 |
+| `rationale` | 字符串 | 模型给出的判断依据 |
+| `similar` | 数组，最多 5 个 | 每件有 `source`（`Source`，须带馆藏页链接和许可）、`image`（缩略图）、`score`（0 到 1），按相似度从高到低排 |
+| `period_distribution` | 数组 | 相似文物的年代标签 `label` 和件数 `count`。界面标“仅供参考”，不据此单独断代 |
+| `kb_cards` | 字符串数组 | 可展示的知识卡编号，不能重复 |
+| `model` | 对象 | `name` 是实际调用的模型名，`at` 是调用时间，格式见 4.3 |
+| `warnings` | 字符串数组，可省略 | 识纹时的提示 |
+| `timing_ms` | 非负整数，可省略 | 识纹总耗时，单位毫秒，含检索和模型调用 |
+
+- `out_of_taxonomy` 为 `false` 时，`motifs` 给出 1 到 3 个候选。`kb_cards` 只能从 `motifs[].kb` 中选，且对应知识库条目的 `verified.status` 必须是 `verified`。这条子集规则要跨文档核对，由 `/api/recognize` 负责，schema 不检查。未核验的母题只显示“待核验”。
+- `out_of_taxonomy` 为 `true` 时，`kb_cards` 必须是 `[]`。`motifs` 可以为空，也可以列出最多 3 个低置信度的表内相近参考，均不算命中。界面和设计卡须标明“不在 24 类母题内（以下为表内相近参考，AI 生成）”。
 
 ### 4.6 `wenpu` 纹谱
 
@@ -247,11 +257,11 @@ WenAIssance/
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `id` | 字符串 | `ds_` 开头 |
-| `name`、`created`、`updated` | 字符串 | |
-| `source` | 对象 | `image`、`analysis`（都可空），`refs`（`Source` 数组） |
+| `name`、`created`、`updated` | 字符串 | 设计名、创建时间、更新时间。时间格式见 4.3 |
+| `source` | 对象 | `image` 可空，`analysis` 为 `null` 或符合 [analysis 契约](../contracts/analysis.schema.json) 的解纹结果，`refs` 是 `Source` 数组 |
 | `wenpus` | 对象 | 槽位到纹谱。`main` 必须有 |
 | `outfit` | 着纹方案或空 | |
-| `recognition` | 识纹结果或空 | 创建时的快照 |
+| `recognition` | 识纹结果或空 | `null` 或符合 [recognition 契约](../contracts/recognition.schema.json) 的识纹快照 |
 | `steps` | 数组 | 流程级的步骤记录：`at`、`actor`（`ai` 或 `human`）、`action`、`model`（可空）、`note`（可空） |
 
 纹谱自己的 `provenance` 记到操作级别，设计记录的 `steps` 记到步骤级别。设计卡两个都读。
@@ -267,6 +277,8 @@ YAML 文件，一条一个，放在 `data/kb/`。字段：
 - `examples`：示例文物的 `Source` 编号
 - `verified`：`by`、`date`、`status`（`draft` 或 `verified`）
 
+`id` 与识纹结果的 `motifs[].kb`、`kb_cards[]` 共用编号规则 `^[a-z0-9]+(?:-[a-z0-9]+)*$(?!\n)`。每段只用小写英文字母和数字，段与段之间用一个连字符，如 `meander`、`scroll-lotus`。
+
 只有 `status` 是 `verified` 的条目才会在界面上显示寓意解读。
 
 ### 4.11 示例文件清单
@@ -279,7 +291,8 @@ YAML 文件，一条一个，放在 `data/kb/`。字段：
 | `outfit/mamian-demo.json`、`outfit/scarf-demo.json` | C | 12/14 |
 | `design/demo.json` | C | 12/14 |
 | `kb-entry/meander.yaml` | C | 12/14 |
-| `recognition/met-69767.json` | A | 12/15 |
+| `recognition/met-69767.json`、`recognition/out-of-taxonomy.json` | A | 12/15 |
+| `recognition/near-references.json` | B | 12/17 |
 
 ## 5. 公共代码的对外接口
 
@@ -499,3 +512,4 @@ exportDesign(id: string): Design
 - v0.1 · 2026-12-14：冻结前的起草修改，补齐纹谱的位图尺寸、图层语义、原子操作和溯源，更新渲染接口与开发代理，`version` 仍为 `"0.1"`。
 - v0.1 · 2026-12-15 合入 C 起草的 `outfit`、`design`、`kb-entry` 契约和四份示例。`design.source.refs` 复用 `Source`，`source.analysis` 和 `recognition` 暂接受对象或 null。
 - v0.1 · 2026-12-15 第 5.1 节新增 `lineage`，按原谱和当前纹谱生成设计卡溯源摘要。保留 `diff` 及现有接口，契约不变。
+- v0.1 · 2026-12-17 补齐表外识纹结果的知识卡和相近参考规则。设计快照引用解纹和识纹契约，知识库编号与识纹共用规则，设计、识纹和纹谱统一校验 UTC 时间。

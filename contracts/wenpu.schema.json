@@ -104,8 +104,7 @@
                 "type": "string"
               },
               "at": {
-                "type": "string",
-                "format": "date-time"
+                "$ref": "utc-date-time.schema.json"
               }
             },
             "required": ["model"]
@@ -125,8 +124,7 @@
                 "type": "string"
               },
               "at": {
-                "type": "string",
-                "format": "date-time"
+                "$ref": "utc-date-time.schema.json"
               }
             },
             "required": []

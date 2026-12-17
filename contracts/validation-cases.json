@@ -1,0 +1,36 @@
+{
+  "kbId": {
+    "meander": true,
+    "scroll-lotus": true,
+    "a1-2-b3": true,
+    "": false,
+    "Dragon": false,
+    "龙纹": false,
+    "-dragon": false,
+    "dragon-": false,
+    "ruyi--cloud": false,
+    "ruyi_cloud": false,
+    "ruyi cloud": false,
+    "dragon\n": false
+  },
+  "utcDateTime": {
+    "2026-12-15 08:00:00Z": false,
+    "2026-12-15t08:00:00z": false,
+    "2026-12-31T23:59:60Z": false,
+    "2026-12-15T08:00:00.123Z": true,
+    "2026-12-15T08:00:00Z": true,
+    "2026-12-15t08:00:00Z": false,
+    "2026-12-15T08:00:00z": false,
+    "2026-12-15T08:00:00+00:00": false,
+    "2026-12-15T08:00:00Z\n": false,
+    "2026-12-15T08:00:00.Z": false,
+    "2026-12-15T08:00:00.1Z": true,
+    "2026-12-15T08:00:00.123456789Z": true,
+    "2026-12-15T08:00:00.1234567890Z": false,
+    "0000-01-01T00:00:00Z": false,
+    "0001-01-01T00:00:00Z": true,
+    "2024-02-29T00:00:00Z": true,
+    "2026-02-29T00:00:00Z": false,
+    "2026-12-15T24:00:00Z": false
+  }
+}

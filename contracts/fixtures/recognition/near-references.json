@@ -1,0 +1,17 @@
+{
+  "version": "0.1",
+  "id": "rc_nearreferences",
+  "motifs": [
+    { "kb": "scroll-lotus", "name": "缠枝莲", "confidence": 0.18 },
+    { "kb": "scroll-leaf", "name": "卷草纹", "confidence": 0.12 }
+  ],
+  "out_of_taxonomy": true,
+  "composition": "unknown",
+  "rationale": "示例占位文字，局部轮廓与表内两类母题相近，整体不属于这 24 类。",
+  "similar": [],
+  "period_distribution": [],
+  "kb_cards": [],
+  "model": { "name": "example-vision-model", "at": "2026-12-15T08:00:00.123Z" },
+  "warnings": ["示例文件，两个相近参考和置信度均为手填，不用于评测。"],
+  "timing_ms": 0
+}

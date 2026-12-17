@@ -7,6 +7,7 @@ import kbEntry from "./kb-entry.schema.json" with { type: "json" };
 import outfit from "./outfit.schema.json" with { type: "json" };
 import recognition from "./recognition.schema.json" with { type: "json" };
 import source from "./source.schema.json" with { type: "json" };
+import utcDateTime from "./utc-date-time.schema.json" with { type: "json" };
 import wenpu from "./wenpu.schema.json" with { type: "json" };
 import type {
   Analysis,
@@ -35,6 +36,7 @@ export const schemas = {
   outfit,
   recognition,
   source,
+  utcDateTime,
   wenpu,
 };
 export function createValidator() {

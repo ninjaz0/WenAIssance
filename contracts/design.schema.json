@@ -16,16 +16,10 @@
       "minLength": 1
     },
     "created": {
-      "type": "string",
-      "format": "date-time",
-      "pattern": "Z$(?!\\n)",
-      "description": "UTC 时间，以 Z 结尾。"
+      "$ref": "utc-date-time.schema.json"
     },
     "updated": {
-      "type": "string",
-      "format": "date-time",
-      "pattern": "Z$(?!\\n)",
-      "description": "UTC 时间，以 Z 结尾。"
+      "$ref": "utc-date-time.schema.json"
     },
     "source": {
       "type": "object",
@@ -44,7 +38,7 @@
         "analysis": {
           "anyOf": [
             {
-              "type": "object"
+              "$ref": "analysis.schema.json"
             },
             {
               "type": "null"
@@ -86,7 +80,7 @@
     "recognition": {
       "anyOf": [
         {
-          "type": "object"
+          "$ref": "recognition.schema.json"
         },
         {
           "type": "null"
@@ -100,10 +94,7 @@
         "type": "object",
         "properties": {
           "at": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "Z$(?!\\n)",
-            "description": "UTC 时间，以 Z 结尾。"
+            "$ref": "utc-date-time.schema.json"
           },
           "actor": {
             "enum": ["ai", "human"]

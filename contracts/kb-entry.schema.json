@@ -8,8 +8,7 @@
       "const": "0.1"
     },
     "id": {
-      "type": "string",
-      "minLength": 1
+      "$ref": "recognition.schema.json#/$defs/kbId"
     },
     "name": {
       "type": "string",

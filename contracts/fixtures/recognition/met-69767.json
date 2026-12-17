@@ -1,7 +1,7 @@
 {
   "version": "0.1",
   "id": "rc_met69767demo",
-  "image": { "id": "img_met69767demo" },
+  "image": { "id": "img_met69767" },
   "motifs": [
     { "kb": "dragon", "name": "龙纹", "confidence": 0.86 },
     { "kb": "ruyi-cloud", "name": "如意云纹", "confidence": 0.61 }

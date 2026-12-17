@@ -1,12 +1,16 @@
 import {
   type Step,
+  validateAnalysis,
   validateDesign,
+  validateRecognition,
   validateWenpu,
 } from "@wenaissance/contracts";
 import { useSyncExternalStore } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import analysis from "../../../../contracts/fixtures/analysis/met-69767.json";
 import demo from "../../../../contracts/fixtures/design/demo.json";
+import recognitionFixture from "../../../../contracts/fixtures/recognition/met-69767.json";
 import derived from "../../../../contracts/fixtures/wenpu/derived.json";
 import {
   createDesign,
@@ -19,6 +23,8 @@ import {
 
 vi.mock("react", { spy: true });
 
+if (!validateRecognition(recognitionFixture)) throw Error("识纹示例无效");
+const recognition = recognitionFixture;
 const files = new Map<string, string>();
 const {
   wenpus: { main },
@@ -88,10 +94,11 @@ it("创建不同编号的设计，保存 UTC 时间、默认值与独立的导�
 });
 
 it("更新主纹和其他槽位、着纹方案与识纹结果，刷新后能导出符合契约的完整设计", async () => {
+  if (!validateAnalysis(analysis)) throw Error("解纹示例无效");
   const source = {
-    image: "/files/images/img_1.png",
-    analysis: { id: "an_1" },
-    refs: [{ id: "own:demo", title: "自绘回纹" }],
+    image: `/files/images/${analysis.image.id}.png`,
+    analysis,
+    refs: analysis.wenpu_draft.sources,
   };
   const design = createDesign({ name: "试样", source, main });
   const { id } = design;
@@ -102,7 +109,6 @@ it("更新主纹和其他槽位、着纹方案与识纹结果，刷新后能导�
   updateWenpu(id, "main", derived, step);
   const fit = { ...step, at: updated, action: "着纹" };
   setOutfit(id, outfit, fit);
-  const recognition = { motifs: [], out_of_taxonomy: true };
   setRecognition(id, recognition);
   const expected = {
     ...design,
@@ -189,7 +195,9 @@ it("忽略损坏、契约不符和编号不匹配的缓存，未知设计不能�
     files.set("wenaissance:v0.1:design:ds_missing", json);
     expect(renderToStaticMarkup(<Reader id="ds_missing" />)).toBe("无设计");
     expect(() => exportDesign("ds_missing")).toThrow("找不到设计");
-    expect(() => setRecognition("ds_missing", {})).toThrow("找不到设计");
+    expect(() => setRecognition("ds_missing", recognition)).toThrow(
+      "找不到设计",
+    );
     expect([...files.values()]).toEqual([json]);
   }
 });
@@ -201,6 +209,6 @@ it("保留着纹页记录中附带的 preview 字段", () => {
     `wenaissance:v0.1:design:${id}`,
     JSON.stringify({ ...demo, id, preview }),
   );
-  setRecognition(id, { motifs: [] });
+  setRecognition(id, recognition);
   expect(exportDesign(id).preview).toEqual(preview);
 });
