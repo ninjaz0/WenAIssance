@@ -1,0 +1,278 @@
+{"rank": 0, "id": "aic:157600", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 1, "id": "aic:157344", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 2, "id": "aic:86494", "stage": "复看", "decision": "reject", "reason": "中心对称的整幅布局，不是连续纹样"}
+{"rank": 3, "id": "cma:102117", "stage": "复看", "decision": "accept"}
+{"rank": 4, "id": "cma:101212", "stage": "复看", "decision": "reject", "reason": "花回大，两个方向都不足两个完整周期"}
+{"rank": 5, "id": "aic:68810", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 6, "id": "cma:132171", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 7, "id": "aic:30332", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 8, "id": "aic:135324", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 10, "id": "cma:101195", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 11, "id": "aic:157639", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 12, "id": "cma:132179", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 13, "id": "aic:238477", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 14, "id": "cma:132157", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 15, "id": "cma:101336", "stage": "复看", "decision": "reject", "reason": "花回大，不足两个完整周期"}
+{"rank": 16, "id": "aic:233232", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 17, "id": "cma:132205", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 18, "id": "cma:157586", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 19, "id": "aic:22062", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 20, "id": "aic:11202", "stage": "复看", "decision": "reject", "reason": "两块拼缝且上下错位"}
+{"rank": 21, "id": "aic:157337", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 22, "id": "aic:157629", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 23, "id": "aic:48676", "stage": "复看", "decision": "accept"}
+{"rank": 24, "id": "cma:132203", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 25, "id": "cma:101191", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 26, "id": "cma:134606", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 27, "id": "cma:101338", "stage": "复看", "decision": "reject", "reason": "纵向不足两个周期"}
+{"rank": 28, "id": "aic:156207", "stage": "复看", "decision": "reject", "reason": "看不出确定的周期"}
+{"rank": 29, "id": "aic:238458", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 30, "id": "cma:101333", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 31, "id": "aic:157322", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 32, "id": "cma:101232", "stage": "复看", "decision": "reject", "reason": "看不出确定的周期"}
+{"rank": 33, "id": "aic:236365", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 34, "id": "cma:98277", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 35, "id": "cma:101339", "stage": "复看", "decision": "accept"}
+{"rank": 36, "id": "aic:184330", "stage": "复看", "decision": "reject", "reason": "人物场景，不是连续纹样"}
+{"rank": 37, "id": "cma:101163", "stage": "复看", "decision": "reject", "reason": "两块拼接且有题签遮挡"}
+{"rank": 38, "id": "cma:101205", "stage": "复看", "decision": "accept"}
+{"rank": 39, "id": "aic:157598", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 40, "id": "aic:157320", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 41, "id": "cma:101328", "stage": "复看", "decision": "accept"}
+{"rank": 42, "id": "cma:102114", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期，两块拼接"}
+{"rank": 43, "id": "aic:183393", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 44, "id": "cma:132207", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 45, "id": "aic:238399", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 46, "id": "cma:101198", "stage": "复看", "decision": "accept"}
+{"rank": 47, "id": "aic:68837", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 48, "id": "cma:132204", "stage": "复看", "decision": "accept"}
+{"rank": 49, "id": "aic:28052", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 50, "id": "cma:132195", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 51, "id": "cma:132167", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 52, "id": "cma:132158", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 53, "id": "aic:22128", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 54, "id": "aic:22073", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 55, "id": "cma:101305", "stage": "复看", "decision": "reject", "reason": "看不出确定的周期"}
+{"rank": 56, "id": "aic:156129", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 57, "id": "aic:156151", "stage": "复看", "decision": "accept"}
+{"rank": 58, "id": "cma:156275", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 59, "id": "cma:101254", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 60, "id": "aic:157338", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 61, "id": "aic:156634", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 62, "id": "cma:102127", "stage": "复看", "decision": "accept"}
+{"rank": 63, "id": "aic:157341", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 64, "id": "aic:157613", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 65, "id": "cma:101215", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 66, "id": "cma:101206", "stage": "复看", "decision": "accept"}
+{"rank": 67, "id": "aic:86506", "stage": "复看", "decision": "accept"}
+{"rank": 68, "id": "cma:132163", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 69, "id": "aic:24183", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 70, "id": "cma:101318", "stage": "复看", "decision": "reject", "reason": "纵向各行母题不同，不足两个周期"}
+{"rank": 71, "id": "aic:88244", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 72, "id": "aic:156147", "stage": "复看", "decision": "reject", "reason": "纵向不足两个完整周期"}
+{"rank": 73, "id": "aic:157350", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 74, "id": "cma:102113", "stage": "复看", "decision": "reject", "reason": "四块拼合"}
+{"rank": 75, "id": "cma:101245", "stage": "复看", "decision": "accept"}
+{"rank": 76, "id": "aic:4398", "stage": "复看", "decision": "reject", "reason": "图案不清"}
+{"rank": 77, "id": "cma:132186", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 78, "id": "aic:157332", "stage": "复看", "decision": "accept"}
+{"rank": 79, "id": "aic:222818", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 80, "id": "aic:14809", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 81, "id": "cma:101175", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 82, "id": "aic:150757", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 83, "id": "cma:132202", "stage": "复看", "decision": "reject", "reason": "花回大，不足两个完整周期"}
+{"rank": 84, "id": "cma:101253", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 85, "id": "aic:46101", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 86, "id": "aic:157650", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 87, "id": "aic:157636", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 88, "id": "aic:79706", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 89, "id": "aic:157635", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 90, "id": "aic:157660", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 91, "id": "aic:182673", "stage": "复看", "decision": "reject", "reason": "看不出确定的周期"}
+{"rank": 92, "id": "cma:132175", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 93, "id": "cma:132199", "stage": "复看", "decision": "accept"}
+{"rank": 94, "id": "aic:156218", "stage": "复看", "decision": "accept"}
+{"rank": 95, "id": "cma:137169", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 96, "id": "aic:157659", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 97, "id": "aic:157343", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 98, "id": "aic:156159", "stage": "复看", "decision": "accept"}
+{"rank": 99, "id": "aic:157347", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 100, "id": "aic:156204", "stage": "复看", "decision": "accept"}
+{"rank": 101, "id": "cma:95135", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 102, "id": "cma:665743", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 103, "id": "cma:101239", "stage": "复看", "decision": "accept"}
+{"rank": 104, "id": "aic:157657", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 105, "id": "cma:101153", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 106, "id": "cma:132211", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 107, "id": "cma:114584", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 108, "id": "aic:157328", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 109, "id": "aic:157599", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 110, "id": "cma:132180", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 111, "id": "aic:157335", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 112, "id": "cma:132169", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 113, "id": "cma:132208", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 114, "id": "aic:157606", "stage": "复看", "decision": "accept"}
+{"rank": 115, "id": "aic:183465", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 116, "id": "cma:102126", "stage": "复看", "decision": "reject", "reason": "与 cma:102117 图案相同，可能出自同一匹料"}
+{"rank": 117, "id": "aic:22095", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 118, "id": "cma:127869", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 119, "id": "aic:95265", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 120, "id": "aic:59475", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 121, "id": "aic:238443", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 122, "id": "cma:132198", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 123, "id": "aic:150760", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 124, "id": "cma:101240", "stage": "复看", "decision": "reject", "reason": "与 cma:101239 是同一件藏品（1920.1618.a）"}
+{"rank": 125, "id": "cma:132159", "stage": "复看", "decision": "accept"}
+{"rank": 126, "id": "cma:156272", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 127, "id": "aic:150153", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 128, "id": "cma:101242", "stage": "复看", "decision": "accept"}
+{"rank": 129, "id": "cma:101151", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 130, "id": "aic:157602", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 131, "id": "aic:157346", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 132, "id": "cma:101327", "stage": "复看", "decision": "accept"}
+{"rank": 133, "id": "aic:156215", "stage": "复看", "decision": "accept"}
+{"rank": 134, "id": "cma:155640", "stage": "复看", "decision": "accept"}
+{"rank": 135, "id": "aic:157326", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 136, "id": "cma:101226", "stage": "复看", "decision": "accept"}
+{"rank": 137, "id": "cma:157114", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 138, "id": "aic:238513", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 139, "id": "aic:157340", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 140, "id": "aic:156123", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 141, "id": "aic:157644", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 142, "id": "aic:157621", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 143, "id": "aic:68501", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 144, "id": "aic:157339", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 145, "id": "cma:101156", "stage": "复看", "decision": "accept"}
+{"rank": 146, "id": "aic:68821", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 147, "id": "aic:12343", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 148, "id": "cma:132178", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 149, "id": "cma:95136", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 150, "id": "aic:69464", "stage": "复看", "decision": "accept"}
+{"rank": 151, "id": "cma:101315", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 152, "id": "aic:78519", "stage": "复看", "decision": "accept"}
+{"rank": 153, "id": "aic:238472", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 154, "id": "aic:238476", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 155, "id": "aic:22145", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 156, "id": "cma:132188", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 157, "id": "aic:68504", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 158, "id": "aic:68815", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 159, "id": "aic:65176", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 160, "id": "aic:133633", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 161, "id": "cma:114582", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 162, "id": "cma:114583", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 163, "id": "aic:182104", "stage": "复看", "decision": "accept"}
+{"rank": 164, "id": "aic:22133", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 165, "id": "aic:157624", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 166, "id": "cma:132193", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 167, "id": "cma:137168", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 168, "id": "aic:34289", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 169, "id": "aic:88548", "stage": "复看", "decision": "accept"}
+{"rank": 170, "id": "cma:132162", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 171, "id": "aic:71511", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 172, "id": "aic:157327", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 173, "id": "cma:101229", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 174, "id": "aic:157604", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 175, "id": "aic:88545", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 176, "id": "aic:238441", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 177, "id": "aic:157623", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 178, "id": "cma:132206", "stage": "复看", "decision": "accept"}
+{"rank": 179, "id": "aic:238471", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 180, "id": "cma:101231", "stage": "复看", "decision": "reject", "reason": "看不出确定的周期"}
+{"rank": 181, "id": "cma:101168", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期，拿不准"}
+{"rank": 182, "id": "aic:157349", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 183, "id": "aic:157330", "stage": "复看", "decision": "reject", "reason": "主体母题的周期看不清"}
+{"rank": 184, "id": "cma:102128", "stage": "复看", "decision": "reject", "reason": "看不出确定的周期"}
+{"rank": 185, "id": "aic:156225", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 186, "id": "aic:156211", "stage": "复看", "decision": "accept"}
+{"rank": 187, "id": "aic:71415", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 188, "id": "cma:101149", "stage": "复看", "decision": "accept"}
+{"rank": 189, "id": "aic:156219", "stage": "复看", "decision": "accept"}
+{"rank": 190, "id": "cma:114585", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 191, "id": "aic:157633", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 192, "id": "cma:102111", "stage": "复看", "decision": "accept"}
+{"rank": 193, "id": "aic:157345", "stage": "复看", "decision": "reject", "reason": "横向不足两个周期"}
+{"rank": 194, "id": "cma:101196", "stage": "复看", "decision": "reject", "reason": "看不出确定的周期"}
+{"rank": 195, "id": "cma:114586", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 196, "id": "cma:101236", "stage": "复看", "decision": "reject", "reason": "图案不清"}
+{"rank": 197, "id": "aic:156210", "stage": "复看", "decision": "accept"}
+{"rank": 198, "id": "aic:150154", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 199, "id": "aic:12771", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 200, "id": "cma:101337", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 201, "id": "aic:238470", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 202, "id": "cma:132166", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 203, "id": "cma:101252", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 204, "id": "aic:4353", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 205, "id": "cma:132173", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 206, "id": "aic:222819", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 207, "id": "cma:155786", "stage": "复看", "decision": "accept"}
+{"rank": 208, "id": "cma:101308", "stage": "复看", "decision": "reject", "reason": "纵向各带不同，不足两个周期"}
+{"rank": 209, "id": "cma:132165", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 210, "id": "aic:6784", "stage": "复看", "decision": "accept"}
+{"rank": 211, "id": "aic:8037", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 212, "id": "cma:101187", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 213, "id": "aic:157597", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 214, "id": "aic:157645", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 215, "id": "cma:101325", "stage": "复看", "decision": "accept"}
+{"rank": 216, "id": "cma:132174", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 217, "id": "cma:102107", "stage": "复看", "decision": "accept"}
+{"rank": 218, "id": "aic:16634", "stage": "复看", "decision": "accept"}
+{"rank": 219, "id": "aic:157323", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 220, "id": "cma:132201", "stage": "复看", "decision": "accept"}
+{"rank": 221, "id": "aic:183458", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 222, "id": "aic:157336", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 223, "id": "aic:68818", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 224, "id": "aic:156185", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 225, "id": "aic:157333", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 226, "id": "cma:132177", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 227, "id": "cma:101334", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 228, "id": "cma:102133", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 229, "id": "aic:22125", "stage": "复看", "decision": "reject", "reason": "中心构图，不是连续纹样"}
+{"rank": 230, "id": "cma:132190", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 231, "id": "aic:22117", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 232, "id": "cma:95082", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 233, "id": "cma:127344", "stage": "复看", "decision": "accept"}
+{"rank": 234, "id": "aic:52348", "stage": "复看", "decision": "reject", "reason": "两块拼接，看不出确定的周期"}
+{"rank": 235, "id": "aic:59479", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 236, "id": "aic:150761", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 237, "id": "aic:157325", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 238, "id": "aic:156567", "stage": "复看", "decision": "accept"}
+{"rank": 239, "id": "cma:101211", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 240, "id": "aic:180816", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 241, "id": "aic:88553", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 242, "id": "aic:157321", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 243, "id": "aic:157646", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 244, "id": "aic:22126", "stage": "复看", "decision": "accept"}
+{"rank": 245, "id": "aic:156156", "stage": "复看", "decision": "reject", "reason": "菱格内母题和配色各不相同"}
+{"rank": 246, "id": "aic:46088", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 247, "id": "aic:4375", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 248, "id": "aic:180817", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 249, "id": "cma:101227", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 250, "id": "aic:4356", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 251, "id": "aic:68835", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 252, "id": "aic:157654", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 253, "id": "aic:183459", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 254, "id": "cma:157587", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 255, "id": "cma:102120", "stage": "复看", "decision": "accept"}
+{"rank": 256, "id": "cma:142046", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 257, "id": "aic:78520", "stage": "复看", "decision": "accept"}
+{"rank": 258, "id": "aic:157318", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 259, "id": "aic:184671", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 260, "id": "aic:157616", "stage": "复看", "decision": "reject", "reason": "小母题种类不一，看不出确定的周期"}
+{"rank": 261, "id": "cma:114587", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 262, "id": "aic:157342", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 263, "id": "cma:157441", "stage": "复看", "decision": "accept"}
+{"rank": 264, "id": "aic:149681", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 265, "id": "cma:101267", "stage": "复看", "decision": "accept"}
+{"rank": 266, "id": "aic:157649", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 267, "id": "cma:156271", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 268, "id": "aic:22108", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 269, "id": "aic:157628", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 270, "id": "cma:101310", "stage": "复看", "decision": "accept"}
+{"rank": 271, "id": "aic:68813", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 272, "id": "aic:156155", "stage": "复看", "decision": "reserve", "reason": "已按顺序收满 50 张"}
+{"rank": 273, "id": "aic:157618", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 274, "id": "cma:101332", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 275, "id": "aic:157634", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 276, "id": "aic:157608", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 277, "id": "aic:222820", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（整幅布局、残片过小、看不出重复等），未逐张记录原因"}
+{"rank": 278, "id": "cma:101250", "stage": "复看", "decision": "reserve", "reason": "已按顺序收满 50 张"}
