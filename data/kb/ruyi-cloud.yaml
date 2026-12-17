@@ -1,0 +1,18 @@
+version: "0.1"
+id: ruyi-cloud
+name: 如意云纹
+aliases: [如意云, 四合如意云]
+category: 天象与器物
+definition: 云头呈如意头形的云纹，可对称排列，也有四合如意云的形式。
+meaning: ""
+combos: [龙纹]
+periods: []
+carriers: [剔犀漆器, 缎, 缂丝]
+structures: []
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/collection/lacquerware/234528.html
+  - https://www.dpm.org.cn/collection/embroider/230622.html
+  - https://www.dpm.org.cn/collection/embroider/230103.html
+examples: []
+verified: { by: null, date: null, status: draft }

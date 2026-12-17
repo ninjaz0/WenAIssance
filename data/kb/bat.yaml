@@ -1,0 +1,17 @@
+version: "0.1"
+id: bat
+name: 蝙蝠纹
+aliases: []
+category: 动物
+definition: 以蝙蝠为题材的纹样，可与寿字、花卉、“卍”字等组合。
+meaning: 与“卍”字组合时寓意“万福”。
+combos: [寿字纹, 卍字纹]
+periods: []
+carriers: [丝织物, 粉彩瓷]
+structures: []
+usage_hint: null
+citations:
+  - https://www.metmuseum.org/art/collection/search/65751
+  - https://www.dpm.org.cn/collection/ceramic/227786.html
+examples: ["met:65751", "met:69903", "met:70547"]
+verified: { by: null, date: null, status: draft }

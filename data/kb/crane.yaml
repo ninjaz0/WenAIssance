@@ -1,0 +1,17 @@
+version: "0.1"
+id: crane
+name: 鹤纹
+aliases: []
+category: 动物
+definition: 以鹤为题材的纹样，清代补子和刺绣上可见。
+meaning: ""
+combos: []
+periods: []
+carriers: [补子, 刺绣]
+structures: []
+usage_hint: null
+citations:
+  - https://www.metmuseum.org/art/collection/search/68909
+  - https://www.metmuseum.org/art/collection/search/70610
+examples: ["met:68909", "met:60388", "met:70610"]
+verified: { by: null, date: null, status: draft }
