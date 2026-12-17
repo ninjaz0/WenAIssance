@@ -9,6 +9,7 @@ import wenpu from "./fixtures/wenpu/derived.json";
 import {
   createValidator,
   validateDesign,
+  validateDiagnostic,
   validateKbEntry,
   validateRecognition,
   validateWenpu,
@@ -105,5 +106,60 @@ it.each(Object.entries(cases.utcDateTime))(
       const provenance = { ...wenpu.provenance, [actor]: [step] };
       expect(validateWenpu({ ...wenpu, provenance }), actor).toBe(valid);
     }
+  },
+);
+
+const draft = analysis.wenpu_draft;
+const withAnalysis = (patch: object) =>
+  validateDesign({
+    ...design,
+    source: { ...design.source, analysis: { ...analysis, ...patch } },
+  });
+const withDraft = (patch: object) =>
+  withAnalysis({ wenpu_draft: { ...draft, ...patch } });
+
+it.each(Object.entries(cases.lineSuffix))(
+  "设计内的编号、群名、色值和诊断规则不带行尾符 %j",
+  (end, valid) => {
+    expect(withAnalysis({ id: `an_1${end}` })).toBe(valid);
+    const image = { ...analysis.image, id: `img_1${end}` };
+    expect(withAnalysis({ image })).toBe(valid);
+    const symmetry = { ...analysis.symmetry, group: `D6${end}` };
+    expect(withAnalysis({ symmetry })).toBe(valid);
+    expect(withDraft({ id: `wp_1${end}` })).toBe(valid);
+    const provenance = { ...draft.provenance, parent: `wp_2${end}` };
+    expect(withDraft({ provenance })).toBe(valid);
+    const hex = `#AABBCC${end}`;
+    expect(withDraft({ palette: [{ id: "c1", hex }] })).toBe(valid);
+    const ops = [{ op: "set_color", color: "c1", hex }];
+    expect(withDraft({ provenance: { ...draft.provenance, ops } })).toBe(valid);
+    const rule = `S001${end}`;
+    expect(validateDiagnostic({ rule, level: "error", message: "示例" })).toBe(
+      valid,
+    );
+  },
+);
+
+it.each(Object.entries(cases.rasterHref))(
+  "解纹草稿中的图片地址 %j",
+  (href, valid) => {
+    const cell = { ...draft.motifs.cell, href };
+    expect(withDraft({ motifs: { cell } })).toBe(valid);
+  },
+);
+
+it.each(Object.entries(cases.modelName))(
+  "设计的 AI 步骤模型名 %j",
+  (model, valid) => {
+    const steps = [{ ...design.steps[0], actor: "ai", model }];
+    expect(validateDesign({ ...design, steps })).toBe(valid);
+  },
+);
+
+it.each(Object.entries(cases.verifiedDate))(
+  "知识库核验日期 %j",
+  (date, valid) => {
+    const verified = { ...entry.verified, date };
+    expect(validateKbEntry({ ...entry, verified })).toBe(valid);
   },
 );

@@ -6,7 +6,7 @@
   "properties": {
     "rule": {
       "type": "string",
-      "pattern": "^[SCKG][0-9]{3}$"
+      "pattern": "^[SCKG][0-9]{3}$(?!\\n)"
     },
     "level": {
       "enum": ["error", "warning", "hint"]

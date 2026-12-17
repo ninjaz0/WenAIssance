@@ -10,14 +10,14 @@
     },
     "id": {
       "type": "string",
-      "pattern": "^an_.+"
+      "pattern": "^an_[^\\n\\r\\u2028\\u2029]+$(?!\\n)"
     },
     "image": {
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^img_.+"
+          "pattern": "^img_[^\\n\\r\\u2028\\u2029]+$(?!\\n)"
         },
         "width": {
           "type": "integer",

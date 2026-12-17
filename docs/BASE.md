@@ -165,7 +165,7 @@ WenAIssance/
 - **解纹结果里的坐标**是工作图的像素。工作图是框选、拉正、缩放之后的图，长边不超过 1400 像素。
 - **纹谱里的位置**用单元内的比例坐标，范围是 0 到 1，不含 1。尺寸用毫米。
 - **颜色**用大写的 `#RRGGBB`。
-- **编号**带前缀，图片用 `img_`，解纹结果用 `an_`，识纹结果用 `rc_`，纹谱用 `wp_`，着纹方案用 `of_`，设计记录用 `ds_`。
+- **编号**带前缀，图片用 `img_`，解纹结果用 `an_`，识纹结果用 `rc_`，纹谱用 `wp_`，着纹方案用 `of_`，设计记录用 `ds_`。编号里不能有换行符。
 - **时间**统一用 [UTC 时间格式](../contracts/utc-date-time.schema.json)，写成 `YYYY-MM-DDTHH:mm:ssZ`，例如 `2026-12-15T08:00:00Z`。年份从 `0001` 到 `9999`，`T` 和 `Z` 必须大写。秒为 `00` 到 `59`，可带 1 到 9 位小数，如 `08:00:00.123Z`。不接受空格分隔、时区偏移或闰秒。
 - **文件引用**用相对地址，例如 `/files/cells/an_xxx.png`。
 - **来源**在各契约里是同一个子结构 `Source`：`id`（如 `met:69767`）、`title`、`period`、`holder`、`license`、`url`。
@@ -275,7 +275,7 @@ YAML 文件，一条一个，放在 `data/kb/`。字段：
 - `usage_hint`（可空，供 K003 规则使用）
 - `citations`：至少一条，写到书名和页码，或机构网页链接
 - `examples`：示例文物的 `Source` 编号
-- `verified`：`by`、`date`、`status`（`draft` 或 `verified`）
+- `verified` 记录核验人 `by`、日期 `date` 和状态 `status`（`draft` 或 `verified`）。日期用 `YYYY-MM-DD`，年份范围同 4.3
 
 `id` 与识纹结果的 `motifs[].kb`、`kb_cards[]` 共用编号规则 `^[a-z0-9]+(?:-[a-z0-9]+)*$(?!\n)`。每段只用小写英文字母和数字，段与段之间用一个连字符，如 `meander`、`scroll-lotus`。
 
@@ -513,3 +513,4 @@ exportDesign(id: string): Design
 - v0.1 · 2026-12-15 合入 C 起草的 `outfit`、`design`、`kb-entry` 契约和四份示例。`design.source.refs` 复用 `Source`，`source.analysis` 和 `recognition` 暂接受对象或 null。
 - v0.1 · 2026-12-15 第 5.1 节新增 `lineage`，按原谱和当前纹谱生成设计卡溯源摘要。保留 `diff` 及现有接口，契约不变。
 - v0.1 · 2026-12-17 补齐表外识纹结果的知识卡和相近参考规则。设计快照引用解纹和识纹契约，知识库编号与识纹共用规则，设计、识纹和纹谱统一校验 UTC 时间。
+- v0.1 · 2026-12-17 统一两端对编号、色值、群名、图片地址和诊断规则中换行符的处理。知识库核验日期也从 0001 年起算。

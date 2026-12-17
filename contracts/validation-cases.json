@@ -32,5 +32,36 @@
     "2024-02-29T00:00:00Z": true,
     "2026-02-29T00:00:00Z": false,
     "2026-12-15T24:00:00Z": false
+  },
+  "lineSuffix": {
+    "": true,
+    "\n": false,
+    "\r": false,
+    "\u2028": false,
+    "\u2029": false
+  },
+  "rasterHref": {
+    "/files/cells/1.png": true,
+    "../样例/1.png": true,
+    "data:image/png;base64,AAAA": true,
+    "data:image/png,\r": false,
+    "/files/cells/1.png\n": false,
+    "cell.png\n": false,
+    "\u0085cell.png": false,
+    "\ufeffcell.png": false,
+    "https://example.org/1.png": false
+  },
+  "modelName": {
+    "m": true,
+    " m ": true,
+    "": false,
+    "\t\n": false,
+    "\u0085\ufeff": false
+  },
+  "verifiedDate": {
+    "0000-12-01": false,
+    "0001-12-01": true,
+    "2026-12-01": true,
+    "2026-02-29": false
   }
 }
