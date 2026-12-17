@@ -180,7 +180,7 @@ WenAIssance/
 | `composition` | 枚举 | `wallpaper`、`frieze`、`rosette`、`single`、`unknown` |
 | `lattices` | 数组，最多 3 个 | 每个有基向量 `a`、`b`，`kind`（`rect`、`centered`、`hex`、`oblique`），`score`（0 到 1），`copies`（重复块数）。最优的排第一 |
 | `chosen` | 整数 | 当前采用第几个候选 |
-| `cell` | 对象 | 循环单元图 `image`、`width`、`height`；证据图 `evidence`；`evidence_max` |
+| `cell` | 对象 | 循环单元图 `image`、`width`、`height`；证据图 `evidence`；`evidence_max`；可选 `quad`，X 光高亮的花回在工作图上的四个角 |
 | `symmetry` | 对象或空 | `group`、`confidence`、`ops`。每个操作有 `type`（`rot2`、`rot3`、`rot4`、`rot6`、`mirror`、`glide`）、`score`，以及位置：旋转给 `center`，镜像和滑移给 `axis`（一个点加一个方向） |
 | `palette` | 数组，最多 8 个 | `hex`、`name`（可空）、`approx`、`share`（面积占比） |
 | `motifs` | 数组，可空 | `id`、`bbox`、`mask`、`svg`（可空） |
@@ -516,4 +516,5 @@ exportDesign(id: string): Design
 - v0.1 · 2026-12-15 第 5.1 节新增 `lineage`，按原谱和当前纹谱生成设计卡溯源摘要。保留 `diff` 及现有接口，契约不变。
 - v0.1 · 2026-12-17 补齐表外识纹结果的知识卡和相近参考规则。设计快照引用解纹和识纹契约，知识库编号与识纹共用规则，设计、识纹和纹谱统一校验 UTC 时间。
 - v0.1 · 2026-12-17 统一两端对编号、色值、群名、图片地址和诊断规则中换行符的处理。知识库核验日期也从 0001 年起算。
-- v0.1 · 2026-12-17 版本保持 `"0.1"`：`base-v0.1` 标签尚未打，`design` 原文写明这两项是「暂接受对象或 null」，这次属于收口而非冻结后的变更；生产代码只写入服务端校验过的完整解纹结果，`setRecognition` 尚无生产调用。旧设计按 4.9 节在读取时迁移。此处理需 A、B、C 三人在 #35 上确认。
+- v0.1 · 2026-12-17 版本保持 `"0.1"`：`base-v0.1` 标签尚未打，`design` 原文写明这两项是「暂接受对象或 null」，这次属于收口而非冻结后的变更；生产代码只写入服务端校验过的完整解纹结果，`setRecognition` 尚无生产调用。旧设计按 4.9 节在读取时迁移。A、B、C 三人已在 #35 上确认。
+- v0.1 · 2026-12-17 `analysis.cell` 新增可选字段 `quad`，标出 X 光高亮的花回，A 起草、B 同意，随 #30 合入。旧记录可以没有。`design` 嵌套引用 `analysis`，生成的类型一并更新。`version` 仍为 `"0.1"`，此后按第 11 节打 `base-v0.1` 冻结。
