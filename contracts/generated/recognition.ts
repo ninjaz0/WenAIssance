@@ -13,6 +13,10 @@ export type HttpsUrl = string;
  * 视觉服务的 /files/ 地址；示例文件里用相对示例文件的路径。路径段只含字母、数字、下划线、点和连字符，不能是 . 或 ..，不带查询串和片段。
  */
 export type FileRef = string;
+/**
+ * UTC 时间，年份 0001 到 9999，用大写 T 和 Z。秒后可带 1 到 9 位小数，不接受闰秒。
+ */
+export type UtcDateTime = string;
 
 /**
  * 识纹结果，由 POST /api/recognize 产出。motifs、out_of_taxonomy、rationale 来自多模态模型，界面和导出文件上须标“AI 生成”；similar 和 period_distribution 来自参考图库检索。
@@ -28,14 +32,14 @@ export interface Recognition {
     [k: string]: unknown;
   };
   /**
-   * 母题候选，按 confidence 从高到低。
+   * 按 confidence 从高到低排列。out_of_taxonomy 为 false 时给出 1 到 3 个候选，为 true 时可给出 0 到 3 个低置信度的表内相近参考，不算命中。
    *
    * @maxItems 3
    */
   motifs:
     [] | [RecognizedMotif] | [RecognizedMotif, RecognizedMotif] | [RecognizedMotif, RecognizedMotif, RecognizedMotif];
   /**
-   * 模型认为不在 24 类母题之内。
+   * 模型判断纹样是否在 24 类母题之外。为 true 时，kb_cards 必须为空数组，motifs 仅供参考。界面和设计卡须标明“不在 24 类母题内（以下为表内相近参考，AI 生成）”。
    */
   out_of_taxonomy: boolean;
   composition: Composition;
@@ -54,7 +58,7 @@ export interface Recognition {
    */
   period_distribution: PeriodCount[];
   /**
-   * 可展示的知识卡编号，只含状态为“已核验”的知识库条目。未核验的母题不放进来，界面显示“待核验”。
+   * out_of_taxonomy 为 true 时必须是 []。为 false 时，编号必须来自 motifs[].kb，且对应知识库条目的 verified.status 必须为 verified。这条子集规则要跨文档核对，由 /api/recognize 负责，schema 不检查。未核验的母题只显示“待核验”。
    */
   kb_cards: KbId[];
   model: {
@@ -62,10 +66,7 @@ export interface Recognition {
      * 实际调用的模型名。
      */
     name: string;
-    /**
-     * 调用时间，UTC，以 Z 结尾。
-     */
-    at: string;
+    at: UtcDateTime;
     [k: string]: unknown;
   };
   warnings?: string[];

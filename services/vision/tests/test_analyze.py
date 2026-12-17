@@ -311,7 +311,8 @@ def _fake_search(lats):
 
     def search(gray, mask):
         return [
-            Lattice(np.array(a, float), np.array(b, float), s) for a, b, s in lats
+            Lattice(np.array(a, float), np.array(b, float), s, explain=0.9)
+            for a, b, s in lats
         ], {}
 
     return search

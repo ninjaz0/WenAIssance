@@ -54,6 +54,28 @@ def valid_design(record: dict) -> bool:
     )
 
 
+def upgrade_legacy(record):
+    """读取 12/17 契约收口前保存的快照：当时 source.analysis 和 recognition 接受任意对象。
+
+    把不符合解纹、识纹契约的这两项置为 None，其余原样保留；只有整份设计因此合规时才采用，
+    否则返回原值。与 contracts/index.ts 的 upgradeLegacyDesign 一致，只用于读取。
+    """
+    if not isinstance(record, dict) or valid_design(record):
+        return record
+    upgraded = dict(record)
+    source = upgraded.get("source")
+    if (
+        isinstance(source, dict)
+        and source.get("analysis") is not None
+        and not validator("analysis").is_valid(source["analysis"])
+    ):
+        upgraded["source"] = {**source, "analysis": None}
+    recognition = upgraded.get("recognition")
+    if recognition is not None and not validator("recognition").is_valid(recognition):
+        upgraded["recognition"] = None
+    return upgraded if valid_design(upgraded) else record
+
+
 def connect() -> sqlite3.Connection:
     DATABASE.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(DATABASE)
@@ -97,7 +119,7 @@ def get_design(design_id: str):
         ).fetchone()
     if result is None:
         return error(404, "DESIGN_MISSING", "找不到这份设计")
-    record = json.loads(result[0])
+    record = upgrade_legacy(json.loads(result[0]))
     if not valid_design(record):
         return error(409, "DESIGN_VERSION", "此设计与当前版本不兼容")
     return JSONResponse(record, headers={"Cache-Control": "no-store"})

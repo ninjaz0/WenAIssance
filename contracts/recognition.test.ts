@@ -12,6 +12,7 @@ const read = (name: string) =>
   );
 const hit = read("met-69767.json");
 const none = read("out-of-taxonomy.json");
+const near = read("near-references.json");
 const similar = hit.similar[0];
 const withSource = (source: object) => ({
   ...hit,
@@ -29,7 +30,6 @@ const { license: _license, ...noLicense } = similar.source;
 describe("recognition：母题、相似文物和知识卡", () => {
   it("接受示例与合法边界", () => {
     expect(validateRecognition(hit)).toBe(true);
-    expect(validateRecognition(none)).toBe(true);
     expect(validateRecognition({ ...hit, extra: 1 })).toBe(true);
     expect(validateRecognition({ ...hit, kb_cards: ["dragon"] })).toBe(true);
     expect(
@@ -39,16 +39,20 @@ describe("recognition：母题、相似文物和知识卡", () => {
       }),
     ).toBe(true);
     expect(
-      validateRecognition({ ...none, out_of_taxonomy: true, motifs: [] }),
-    ).toBe(true);
-    expect(
       validateRecognition(
         withImage(
           "https://a.example/p_1-2~3/x.jpg?q=%E9%BE%99&b=[1]@!$'()*+,;=:#f",
         ),
       ),
     ).toBe(true);
-    expect(validateRecognition(withAt("2026-12-15T08:00:00.123Z"))).toBe(true);
+  });
+  it("不在 24 类内时，可列 0 到 3 个表内相近参考，知识卡始终为空", () => {
+    expect(validateRecognition(none)).toBe(true);
+    expect(validateRecognition(near)).toBe(true);
+    const third = { ...hit.motifs[0], confidence: 0.05 };
+    expect(
+      validateRecognition({ ...near, motifs: [...near.motifs, third] }),
+    ).toBe(true);
   });
   it.each([
     ["母题超过 3 个", { ...hit, motifs: [...hit.motifs, ...hit.motifs] }],
@@ -57,6 +61,12 @@ describe("recognition：母题、相似文物和知识卡", () => {
       { ...hit, motifs: [{ ...hit.motifs[0], confidence: 1.2 }] },
     ],
     ["在 24 类之内却没有母题", { ...hit, motifs: [] }],
+    ["表外结果带知识卡", { ...none, kb_cards: ["dragon"] }],
+    ["相近参考当作知识卡", { ...near, kb_cards: [near.motifs[0].kb] }],
+    [
+      "表内相近参考超过 3 个",
+      { ...near, motifs: [...near.motifs, ...near.motifs] },
+    ],
     ["知识库编号带大写", { ...hit, kb_cards: ["Dragon"] }],
     ["知识库编号末尾换行", { ...hit, kb_cards: ["dragon\n"] }],
     ["知识卡重复", { ...hit, kb_cards: ["dragon", "dragon"] }],

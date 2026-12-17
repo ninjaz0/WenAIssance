@@ -5,4 +5,5 @@ export type { KbEntry } from "./kb-entry";
 export type { Outfit } from "./outfit";
 export type { Recognition } from "./recognition";
 export type { Source } from "./source";
+export type { UtcDateTime } from "./utc-date-time";
 export type { Wenpu } from "./wenpu";

@@ -1,5 +1,6 @@
 """归一到矩形花回，并叠出循环单元和证据图（PLAN 8.1 第 6 步和"归一到矩形花回"）。"""
 
+import math
 from dataclasses import dataclass
 
 import cv2
@@ -19,12 +20,19 @@ class RectCell:
 
 def axis_basis(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """换一组同一晶格的基：a 取最接近水平的短格向量（织物照片多半是横平竖直的），
-    b 取与 a 构成原胞的最短向量。"""
+    b 取与 a 构成原胞的最短向量。
+
+    先确定短向量范围，再排除 2a、3a 等配不出原胞的倍数向量。
+    若先排除倍数，长宽比大时会把更长的斜向量挤进短向量范围。"""
     area = abs(cross(a, b))
-    vecs = [
-        i * a + j * b for i in range(-3, 4) for j in range(-3, 4) if (i, j) != (0, 0)
-    ]
-    vecs = [v for v in vecs if v[0] > 1e-9 or (abs(v[0]) <= 1e-9 and v[1] > 0)]
+    candidates = []
+    for i in range(-3, 4):
+        for j in range(-3, 4):
+            v = i * a + j * b
+            if v[0] > 1e-9 or (abs(v[0]) <= 1e-9 and v[1] > 0):
+                candidates.append((v, math.gcd(i, j) == 1))
+    candidates.sort(key=lambda pair: np.hypot(*pair[0]))
+    vecs = [v for v, primitive in candidates if primitive]
 
     def tilt(v):
         return abs(v[1]) / np.hypot(*v)
@@ -33,9 +41,13 @@ def axis_basis(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     if near:
         na = min(near, key=lambda v: np.hypot(*v))
     else:
-        short = sorted(vecs, key=lambda v: np.hypot(*v))[:6]
-        na = min(short, key=tilt)
+        short = [v for v, primitive in candidates[:6] if primitive]
+        if not short:
+            raise ValueError("切不出原胞")
+        na = min(short, key=lambda v: (round(tilt(v), 9), np.hypot(*v)))
     prim = [v for v in vecs if abs(abs(cross(na, v)) - area) < 0.02 * area]
+    if not prim:
+        raise ValueError("切不出原胞")
     nb = min(prim, key=lambda v: np.hypot(*v))
     return na, nb
 
@@ -99,12 +111,25 @@ def rotation_affine(
 def rotate(
     img: np.ndarray, mask: np.ndarray, angle_deg: float
 ) -> tuple[np.ndarray, np.ndarray]:
-    """绕中心旋转 -angle，画布扩大，掩膜外为 0。角度很小时不旋转。"""
+    """绕中心旋转 -angle，画布扩大，掩膜外为 0。角度很小时不旋转。
+
+    有遮挡时，只有双线性插值的四个邻点全部有效的像素才算有效，
+    这样破损区的颜色不会混进仍标为有效的像素。"""
     if abs(angle_deg) < 0.3:
         return img, mask
     m, (nw, nh) = rotation_affine(mask.shape, angle_deg)
     out = cv2.warpAffine(img, m, (nw, nh), flags=cv2.INTER_LINEAR, borderValue=0)
-    om = cv2.warpAffine(mask, m, (nw, nh), flags=cv2.INTER_NEAREST, borderValue=0)
+    if mask.all():
+        om = cv2.warpAffine(mask, m, (nw, nh), flags=cv2.INTER_NEAREST, borderValue=0)
+        return out, om
+    cover = cv2.warpAffine(
+        (mask > 0).astype(np.float32),
+        m,
+        (nw, nh),
+        flags=cv2.INTER_LINEAR,
+        borderValue=0,
+    )
+    om = np.where(cover >= 1 - 1e-4, mask.max(), 0).astype(mask.dtype)
     return out, om
 
 

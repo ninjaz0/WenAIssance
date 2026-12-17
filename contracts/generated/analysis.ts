@@ -445,6 +445,10 @@ export type Op =
  * @maxItems 2
  */
 export type OpRange = [number, number];
+/**
+ * UTC 时间，年份 0001 到 9999，用大写 T 和 Z。秒后可带 1 到 9 位小数，不接受闰秒。
+ */
+export type UtcDateTime = string;
 
 export interface Source {
   id: string;
@@ -476,6 +480,13 @@ export interface Cell {
    * 证据图里的最大证据数，灰度 255 对应它。
    */
   evidence_max: number;
+  /**
+   * X 光高亮的那个花回在工作图上的四个角，工作图像素，依次对应 image 的左上、右上、右下、左下。取工作图中央附近的一个花回，symmetry 里的中心和轴也落在这个花回里。12/16 起提供，旧记录可以没有。
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  quad?: [Point, Point, Point, Point];
   [k: string]: unknown;
 }
 export interface Symmetry {
@@ -641,12 +652,12 @@ export interface AiStep {
   ops?: OpRange;
   model: string;
   note?: string;
-  at?: string;
+  at?: UtcDateTime;
   [k: string]: unknown;
 }
 export interface HumanStep {
   ops?: OpRange;
   note?: string;
-  at?: string;
+  at?: UtcDateTime;
   [k: string]: unknown;
 }
