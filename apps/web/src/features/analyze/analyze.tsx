@@ -180,6 +180,7 @@ export default function AnalyzePage() {
     setPending(null);
     try {
       if (job.kind === "recognize") {
+        setIdentification(null);
         const next = await recognize(
           image.blob,
           box,

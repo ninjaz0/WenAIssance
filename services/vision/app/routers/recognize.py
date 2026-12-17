@@ -7,6 +7,8 @@ from zipfile import BadZipFile
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 
+from ruamel.yaml.error import YAMLError
+
 from ..core.cache import HIT_WARNING, ResultCache, make_key
 from ..core.contracts import check_input, check_output
 from ..core.errors import ApiError
@@ -27,7 +29,7 @@ async def lifespan(app):
         try:
             recognition.collection(folder, recognition.index_version(folder))
             recognition.encoder()
-        except (ApiError, *INDEX_ERRORS) as exc:
+        except Exception as exc:  # 预热失败不能阻断健康检查、解纹和离线缓存。
             logging.getLogger("vision").warning("识纹预热未完成，仍可读取缓存：%s", exc)
     yield
 
@@ -37,9 +39,12 @@ router = APIRouter(tags=["recognize"], lifespan=lifespan)
 
 def cache_params(folder, box, src, settings=None):
     """未配置模型时仅使用验收脚本为 CC0 精选图单独写入的离线结果。"""
-    entries = knowledge_base()
-    if not isinstance(entries, list):
-        raise ApiError(503, "kb_invalid", "知识库未通过校验，暂时无法识纹")
+    try:
+        entries = knowledge_base()
+        if not isinstance(entries, list):
+            raise ValueError("知识条目未通过校验")
+    except (YAMLError, OSError, ValueError) as exc:
+        raise ApiError(503, "kb_invalid", "知识库未通过校验，暂时无法识纹") from exc
     options = recognition.taxonomy(entries)
     verified = {
         e["id"]
@@ -47,7 +52,10 @@ def cache_params(folder, box, src, settings=None):
         if e["verified"]["status"] == "verified"
         and any(c.strip() for c in e["citations"])
     }
-    version = recognition.index_version(folder)
+    try:
+        version = recognition.index_version(folder)
+    except OSError as exc:
+        raise ApiError(503, "index_invalid", "无法读取参考图索引或清单") from exc
     exclude = [src["id"]] if src else []
     configured = settings and settings.llm_vision_model and settings.llm_base_url
     return {
@@ -103,6 +111,10 @@ def recognize(
     state.llm.resolve("vision")
     try:
         similar = recognition.retrieve(work, folder, version, exclude)
+    except RuntimeError as exc:
+        raise ApiError(
+            503, "encoder_unavailable", "视觉编码器推理失败，请稍后重试"
+        ) from exc
     except INDEX_ERRORS as exc:
         raise ApiError(
             503, "index_invalid", "参考图索引或清单损坏，请重新构建"

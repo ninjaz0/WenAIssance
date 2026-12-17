@@ -186,6 +186,96 @@ def test_dev_filter_never_overwrites_the_full_run(tmp_path, monkeypatch):
     assert full.read_bytes() == original and filtered.read_bytes() == subset
 
 
+@pytest.mark.parametrize("language", ["", "JSON", "json"])
+def test_fenced_abstention_is_not_an_error(monkeypatch, language):
+    monkeypatch.setattr(benchmark, "sample", lambda *args: ("image/png", b"data"))
+    client = Dummy()
+    answer = {"composition": None, "group": None}
+
+    def reply(body):
+        text = f"```{language}\n{json.dumps(answer)}\n```"
+        return {"choices": [{"message": {"content": text}}]}
+
+    monkeypatch.setattr(client, "chat", reply)
+    job = ("p1-00", "clean")
+    assert benchmark.predict(client, job) == {**answer, "model": None}
+    answer["group"] = "p1"
+    assert benchmark.predict(client, job) == {"error": "invalid_model_output"}
+
+
+@pytest.mark.parametrize(("key", "value"), [("temperature", 0.5), ("max_tokens", 128)])
+def test_request_options_change_fingerprint(tmp_path, monkeypatch, key, value):
+    from app.core.settings import Settings
+    from app.core.llm import LlmClient
+
+    client = run.LocalVision(Settings(var_dir=tmp_path), "local", 19381)
+    before = run.model_fingerprint(client)
+    monkeypatch.setitem(run.LOCAL_OPTIONS, key, value)
+    assert run.model_fingerprint(client) != before
+    monkeypatch.setattr(
+        LlmClient, "chat", lambda self, body: {**body, "model": "local"}
+    )
+    assert client.chat({})[key] == value
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        b"{",
+        b"[]",
+        b"\xff",
+        b"{}",
+        b'{"composition": "wallpaper", "group": "D2", "model": null}',
+        b'{"composition": "wallpaper", "group": "p1", "model": []}',
+        b'{"composition": null, "group": "p1", "model": null}',
+        b'{"error": "garbage"}',
+    ],
+)
+def test_resume_replaces_only_broken_predictions(tmp_path, monkeypatch, broken):
+    monkeypatch.setattr(benchmark, "sample", lambda *args: ("image/png", b"data"))
+    client = Dummy()
+    jobs = [("p1-00", "clean"), ("p1-00", "degraded")]
+    expected = run.evaluate(jobs, tmp_path, 1, client)
+    (tmp_path / "p1-00-degraded.json").write_bytes(broken)
+    for _ in range(2):
+        assert run.evaluate(jobs, tmp_path, 1, client) == expected
+    assert len(client.requests) == 3
+
+
+def test_resume_checks_engine_and_local_model_records(tmp_path):
+    from app.core.settings import Settings
+
+    client = run.LocalVision(Settings(var_dir=tmp_path), "local", 19381)
+    answer = {"composition": "wallpaper", "group": "p1"}
+    assert not run.valid_prediction({**answer, "model": "other"}, client)
+    assert not run.valid_prediction({**answer, "order": True}, None)
+    assert not run.valid_prediction({**answer, "group": "D2", "order": 2}, None)
+    assert run.valid_prediction(
+        {"composition": "rosette", "group": "C12", "order": 12}, None
+    )
+
+
+def test_two_writers_can_replace_the_same_prediction(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    from threading import Barrier
+
+    path = tmp_path / "sample.json"
+    barrier = Barrier(2)
+    replace = Path.replace
+
+    def together(self, target):
+        barrier.wait(timeout=5)
+        return replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", together)
+    items = [{"composition": None, "group": None, "model": name} for name in ("a", "b")]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(lambda item: run.save_prediction(path, item), items))
+    assert run.read_prediction(path, Dummy()) in items
+    assert list(tmp_path.iterdir()) == [path]
+
+
 def test_concurrent_jobs_keep_sample_ids(tmp_path, monkeypatch):
     import time
 
@@ -208,15 +298,24 @@ def test_local_preset_offline_replay_preserves_full_report(monkeypatch, tmp_path
         for k, v in benchmark.OPTIONS.items()
     ]
     monkeypatch.setattr(run, "dataset", lambda: (labels, "id"))
-    monkeypatch.setattr(run, "predict", lambda client, job: {})
     monkeypatch.setattr(run, "engine_fingerprint", lambda: "engine")
-    jobs = [(r["id"], c) for r in labels for c in benchmark.CONDITIONS]
-    run.evaluate(jobs, tmp_path / "predictions/id/engine", 1, Dummy())
+    folder = tmp_path / "predictions/id/engine"
+    folder.mkdir(parents=True)
+    for row in labels:
+        for condition in benchmark.CONDITIONS:
+            run.save_prediction(
+                folder / f"{row['id']}-{condition}.json",
+                {"composition": "unknown", "group": None, "order": 1},
+            )
     models = []
 
     def fake(client, job):
         models.append((client.settings.llm_vision_model, client.settings.llm_base_url))
-        return {"composition": "wallpaper", "group": "p1"}
+        return {
+            "composition": "wallpaper",
+            "group": "p1",
+            "model": client.settings.llm_vision_model,
+        }
 
     monkeypatch.setattr(run, "predict", fake)
     monkeypatch.setattr("sys.argv", ["run.py", "--local"])

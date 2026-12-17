@@ -13,6 +13,7 @@
 """
 
 import json
+import re
 import sqlite3
 import time
 from contextlib import closing
@@ -25,6 +26,13 @@ from .errors import ApiError
 from .settings import Settings
 
 ALIASES = ("vision", "text")
+
+
+def parse_json_reply(content: str):
+    """接受纯 JSON 或单个 Markdown 代码块，拒绝夹带的解释文字。"""
+    text = content.strip()
+    block = re.fullmatch(r"```(?:json)?(.*)```", text, re.IGNORECASE | re.DOTALL)
+    return json.loads(block[1] if block else text)
 
 
 def _today() -> str:

@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from dev import ROOT, order_of
 from synth import FRIEZES, GROUPS
+from app.core.llm import parse_json_reply
 from app.core.settings import Settings
 from app.main import create_app
 
@@ -80,6 +81,16 @@ def local(job: tuple[str, str]) -> dict:
         }
 
 
+def valid_answer(comp, group) -> bool:
+    if comp is None:
+        return group is None
+    return (
+        isinstance(comp, str)
+        and comp in OPTIONS
+        and (group is None or group in OPTIONS[comp])
+    )
+
+
 def predict(client, job: tuple[str, str]) -> dict:
     mime, data = sample(*job)
     url = f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
@@ -98,10 +109,9 @@ def predict(client, job: tuple[str, str]) -> dict:
         }
     )
     try:
-        text = response["choices"][0]["message"]["content"].strip()
-        pred = json.loads(text.removeprefix("```json").removesuffix("```"))
+        pred = parse_json_reply(response["choices"][0]["message"]["content"])
         comp, group = pred["composition"], pred["group"]
-        if comp not in OPTIONS or (group is not None and group not in OPTIONS[comp]):
+        if set(pred) != {"composition", "group"} or not valid_answer(comp, group):
             raise ValueError
     except (TypeError, KeyError, IndexError, AttributeError, ValueError):
         return {"error": "invalid_model_output"}

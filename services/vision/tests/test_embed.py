@@ -118,6 +118,36 @@ def test_unreadable_image_does_not_block_next_image(tmp_path, monkeypatch, failu
     assert index.ids == ["good"]
 
 
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"ids": "ab"},
+        {"ids": ["a", "a"]},
+        {"ids": ["a", 1]},
+        {"ids": ["a", ""]},
+        {"count": 3},
+        {"dim": 1},
+        {"model": []},
+        {"revision": None},
+    ],
+)
+def test_snapshot_rejects_invalid_metadata(tmp_path, bad):
+    meta = {
+        "model": embed.MODEL,
+        "revision": embed.REVISION,
+        "ids": ["a", "b"],
+        "count": 2,
+        "dim": embed.DIM,
+    }
+    np.savez(
+        tmp_path / "vectors.npz",
+        vectors=np.eye(2, embed.DIM),
+        meta=json.dumps(meta | bad),
+    )
+    with pytest.raises(ValueError):
+        embed.Index.load(tmp_path)
+
+
 def test_save_load_roundtrip_and_model_change(tmp_path, monkeypatch):
     vecs = embed.normalize(np.random.default_rng(0).normal(size=(3, embed.DIM)))
     index = embed.Index(["x", "y", "z"], vecs)

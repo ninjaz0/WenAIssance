@@ -112,7 +112,8 @@ class Index:
     def load(cls, folder: Path = REFS) -> "Index":
         empty = cls([], np.zeros((0, DIM), np.float32))
         snapshot = folder / "vectors.npz"
-        if snapshot.exists():
+        legacy = not snapshot.exists()
+        if not legacy:
             with np.load(snapshot, allow_pickle=False) as data:
                 meta = json.loads(data["meta"].item())
                 vectors = data["vectors"]
@@ -127,12 +128,32 @@ class Index:
             except (ValueError, EOFError):
                 print("旧版向量库不完整，需要重新构建", file=sys.stderr)
                 return empty
-            if vectors.shape != (len(meta["ids"]), DIM):
+        if not isinstance(meta, dict) or not all(
+            isinstance(meta.get(field), str) and meta[field].strip()
+            for field in ("model", "revision")
+        ):
+            raise ValueError("向量索引元数据缺少模型或版本")
+        if meta["model"] != MODEL or meta["revision"] != REVISION:
+            return empty  # 换了模型，全部重算
+        ids = meta.get("ids")
+        if (
+            not isinstance(ids, list)
+            or not all(isinstance(key, str) and key.strip() for key in ids)
+            or len(set(ids)) != len(ids)
+            or any(
+                type(meta.get(field)) is not int or meta[field] != expected
+                for field, expected in (("count", len(ids)), ("dim", DIM))
+                if not legacy or field in meta
+            )
+            or vectors.shape != (len(ids), DIM)
+            or not np.issubdtype(vectors.dtype, np.floating)
+            or not np.isfinite(vectors).all()
+        ):
+            if legacy:
                 print("旧版编号与向量不匹配，需要重新构建", file=sys.stderr)
                 return empty
-        if meta.get("model") != MODEL or meta.get("revision") != REVISION:
-            return empty  # 换了模型，全部重算
-        return cls(meta["ids"], vectors, meta)
+            raise ValueError("向量索引的编号、维度或数据无效")
+        return cls(ids, vectors, meta)
 
     def save(self, folder: Path = REFS) -> None:
         folder.mkdir(parents=True, exist_ok=True)

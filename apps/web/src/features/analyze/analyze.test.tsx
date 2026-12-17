@@ -698,6 +698,29 @@ it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随�
   });
 });
 
+it("重新识纹失败后不显示旧结果，生成的纹谱也不沿用旧识纹", async () => {
+  await open();
+  await upload();
+  replies.push(
+    { status: 200, body: base },
+    { status: 200, body: { ...sample, out_of_taxonomy: true, kb_cards: [] } },
+    {
+      status: 503,
+      body: { error: { code: "kb_invalid", message: "知识库未通过校验" } },
+    },
+  );
+  await click("开始解纹");
+  await click("开始识纹");
+  expect(screen.getByText(/不在 24 类母题内/)).toBeTruthy();
+  await click("重新识纹");
+  expect(screen.getByRole("alert").textContent).toContain("知识库未通过校验");
+  expect(screen.queryByText(/不在 24 类母题内/)).toBeNull();
+  await click("生成纹谱");
+  const key = localStorage.key(0);
+  const design = key && JSON.parse(localStorage.getItem(key) ?? "");
+  expect(design.recognition).toBeNull();
+});
+
 it("表外识纹不请求知识卡，重新框选后清空结果，识纹失败不影响解纹", async () => {
   await open();
   await upload();
@@ -752,6 +775,14 @@ it("X 光按工作图坐标绘制单元和对称，逐步查看后可重播，�
   await click("下一步");
   expect(document.querySelector(".az-scan line")).toBeTruthy();
   await click("下一步");
+  for (const layer of [".az-scan", ".az-lattice"]) {
+    expect(
+      document.querySelector(`${layer} line[x1="2"][x2="2"]`),
+    ).toBeTruthy();
+    expect(
+      document.querySelector(`${layer} line[y1="3"][y2="3"]`),
+    ).toBeTruthy();
+  }
   expect(document.querySelector(".az-highlight")?.getAttribute("points")).toBe(
     "2,3 42,3 42,33 2,33",
   );

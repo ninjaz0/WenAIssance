@@ -95,6 +95,16 @@ export function moveCorner(
   return { type: "quad", points };
 }
 
+export function isQuad(value: unknown): value is Quad {
+  return (
+    Array.isArray(value) &&
+    value.length === 4 &&
+    value.every(
+      (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite),
+    )
+  );
+}
+
 export type Segment = [number, number, number, number];
 
 /** 把线段裁到 [0, w] × [0, h] 内（Liang–Barsky），完全在外时返回 null。 */
@@ -124,15 +134,19 @@ export function clipSegment(seg: Segment, size: Size): Segment | null {
 }
 
 /**
- * 工作图上的晶格线段 [x1, y1, x2, y2]，以图中心为原点，裁到图内，不会画到图外挡住别的控件。
+ * 工作图上的晶格线段 [x1, y1, x2, y2]，以循环单元首角为原点，缺失时用图中心，裁到图内，不会画到图外挡住别的控件。
  * 四方连续沿 a、b 各画一族平行线；二方连续（b 为零向量）只在 a 方向上画垂直于 a 的分隔线。
  * a 太短时返回空数组，避免画出成千上万条线。
  */
-export function latticeLines(size: Size, a: Point, b: Point): Segment[] {
+export function latticeLines(
+  size: Size,
+  a: Point,
+  b: Point,
+  origin: Point = [size.width / 2, size.height / 2],
+): Segment[] {
   const la = Math.hypot(...a);
   const lb = Math.hypot(...b);
   if (la < 4) return [];
-  const o: Point = [size.width / 2, size.height / 2];
   const diag = Math.hypot(size.width, size.height);
   const line = (x: number, y: number, d: Point): Segment => [
     x - d[0],
@@ -145,7 +159,7 @@ export function latticeLines(size: Size, a: Point, b: Point): Segment[] {
     const d: Point = [(-a[1] / la) * diag, (a[0] / la) * diag];
     const lines: Segment[] = [];
     for (let k = -n; k <= n; k++)
-      lines.push(line(o[0] + k * a[0], o[1] + k * a[1], d));
+      lines.push(line(origin[0] + k * a[0], origin[1] + k * a[1], d));
     return clipAll(lines, size);
   }
   const lines: Segment[] = [];
@@ -156,7 +170,7 @@ export function latticeLines(size: Size, a: Point, b: Point): Segment[] {
     const n = Math.ceil(diag / Math.min(la, lb)) + 1;
     const d: Point = [(v[0] / lv) * diag, (v[1] / lv) * diag];
     for (let k = -n; k <= n; k++)
-      lines.push(line(o[0] + k * u[0], o[1] + k * u[1], d));
+      lines.push(line(origin[0] + k * u[0], origin[1] + k * u[1], d));
   }
   return clipAll(lines, size);
 }

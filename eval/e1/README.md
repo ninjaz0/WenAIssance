@@ -38,7 +38,7 @@ llama-server --host 127.0.0.1 --port 19382 --no-webui --alias qwen35-08b -m var/
 llama-server --host 127.0.0.1 --port 19381 --no-webui --alias qwen3-vl-2b -m var/models/qwen3-vl-2b/Qwen3VL-2B-Instruct-Q4_K_M.gguf --mmproj var/models/qwen3-vl-2b/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf --api-key-file var/m2-local/key -ngl 99 -t 4 --parallel 4 --ctx-size 16384 --image-max-tokens 256 --image-min-tokens 64 --cache-ram 384 --reasoning off --temp 0 --seed 20261217
 ```
 
-- 两个模型收到相同的合成图字节、选项表、文字定义和结构化输出约束。请求不包含文件名或标签。温度为 0，输出上限为 64 个 token。更换权重或推理配置时应切换别名，避免复用旧预测。
+- 两个模型收到相同的合成图字节、选项表、文字定义和结构化输出约束。请求不包含文件名或标签。温度为 0，输出上限为 64 个 token。预测指纹包含模型地址、别名、提示词和本机请求参数（温度、输出上限、输出格式）。更换权重或服务端推理配置时仍需切换别名。续跑时会校验预测结构，只重算缺失或损坏的记录。两个字段均为 `null` 表示弃答，计入错例，不计入错误响应。
 - `--quick` 每个群取一张，两档共 76 张次。正式运行每个模型 2320 张次，双模型合计 4640 次。两种模式共用逐图预测。
 - `--jobs` 控制解纹进程数，`--model-jobs` 控制单个本机模型的请求并发。默认分别为 4 和 1，实测使用 6 和 4。只给出多个 `--model` 而不指定端口会调用服务端配置的供应商，可能产生费用，本次未使用。
 - 单独测试评测逻辑可运行 `uv run --project services/vision python -m pytest eval/e1/test_benchmark.py`。

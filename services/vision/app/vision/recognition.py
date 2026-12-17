@@ -14,6 +14,7 @@ import cv2
 
 from ..core.contracts import contract_errors
 from ..core.errors import ApiError
+from ..core.llm import parse_json_reply
 from . import embed
 
 # PLAN 9.3 的八个几何类尚未全部入库。只提供候选名，编号以将来入库的记录为准。
@@ -195,10 +196,7 @@ def recognize(work, llm, options, verified, similar) -> dict:
     at = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
     reply = llm.chat(prompt(work, options, similar))
     try:
-        raw = reply["choices"][0]["message"]["content"].strip()
-        if raw.startswith("```json") and raw.endswith("```"):
-            raw = raw[7:-3]
-        data = json.loads(raw)
+        data = parse_json_reply(reply["choices"][0]["message"]["content"])
         outside = data["out_of_taxonomy"]
         items = data["motifs"]
         rationale = data["rationale"]
@@ -227,7 +225,9 @@ def recognize(work, llm, options, verified, similar) -> dict:
             if "kb" in item:
                 # 兼容只返回分类表编号的模型，名称始终从本地表读取。
                 key = item["kb"]
-                if key not in options:
+                if key not in options or (
+                    "name" in item and item["name"].strip() != options[key]["name"]
+                ):
                     raise ValueError
             else:
                 name = item["name"].strip()

@@ -3,7 +3,7 @@ import { Button, Panel } from "@wenaissance/ui";
 import { useEffect, useState } from "react";
 import { toText } from "../../../../../packages/wenpu/src/index";
 import { serviceUrl, workImage } from "./api";
-import { latticeLines, type Quad } from "./geometry";
+import { isQuad, latticeLines } from "./geometry";
 import "./xray.css";
 
 const steps = [
@@ -16,16 +16,6 @@ const steps = [
   "纹谱草稿",
 ];
 const last = steps.length - 1;
-
-function quad(value: unknown): value is Quad {
-  return (
-    Array.isArray(value) &&
-    value.length === 4 &&
-    value.every(
-      (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite),
-    )
-  );
-}
 
 function Symmetry({ analysis }: { analysis: Analysis }) {
   const { width, height } = analysis.image;
@@ -80,10 +70,11 @@ function Symmetry({ analysis }: { analysis: Analysis }) {
 function Scene({ analysis, step }: { analysis: Analysis; step: number }) {
   const { cell, chosen, lattices, image, palette, wenpu_draft } = analysis;
   const candidate = chosen === null ? null : lattices[chosen];
-  const lines = candidate ? latticeLines(image, candidate.a, candidate.b) : [];
-  const points = quad(cell?.quad)
-    ? cell.quad.map((p) => p.join(",")).join(" ")
-    : null;
+  const quad = isQuad(cell?.quad) ? cell.quad : undefined;
+  const lines = candidate
+    ? latticeLines(image, candidate.a, candidate.b, quad?.[0])
+    : [];
+  const points = quad?.map((p) => p.join(",")).join(" ");
   const unit = cell && serviceUrl(cell.image);
   const descriptions = [
     "从框选拉正后的工作图开始。",

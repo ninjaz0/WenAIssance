@@ -41,7 +41,7 @@ def api(make_client, monkeypatch):
     client.out = {
         "motifs": [
             {"kb": "phoenix", "confidence": 0.6},
-            {"kb": "dragon", "confidence": 0.9, "name": "虚构名称"},
+            {"kb": "dragon", "confidence": 0.9, "name": "龙纹"},
         ],
         "composition": "wallpaper",
         "out_of_taxonomy": False,
@@ -129,6 +129,8 @@ def test_outside_taxonomy_has_no_cards(api, photo, items):
         {"motifs": []},
         {"composition": "other"},
         {"motifs": [{"kb": "absent", "confidence": 0.5}]},
+        {"motifs": [{"kb": "dragon", "name": "兔子纹", "confidence": 0.9}]},
+        {"motifs": [{"kb": "dragon", "name": "凤纹", "confidence": 0.9}]},
         {"motifs": [{"kb": "dragon", "confidence": True}]},
         {"motifs": [{"kb": "dragon", "confidence": 0.9}] * 2},
         {"motifs": [{"kb": "dragon", "confidence": float("nan")}]},
@@ -161,6 +163,79 @@ def test_unconfigured_model_leaves_analysis_available(make_client, photo):
         ).status_code
         == 200
     )
+
+
+@pytest.mark.parametrize("language", ["", "JSON", "json"])
+def test_fenced_model_output(api, photo, monkeypatch, language):
+    text = f"```{language}\n{json.dumps(api.out)}\n```"
+    monkeypatch.setattr(
+        api.app.state.llm,
+        "chat",
+        lambda _: {"choices": [{"message": {"content": text}}]},
+    )
+    assert post(api, photo).json()["kb_cards"] == ["dragon"]
+
+
+def test_bad_snapshot_does_not_block_startup(make_client, photo):
+    client = make_client(
+        routers=routers, llm_vision_model="test", llm_base_url="https://example.invalid"
+    )
+    folder = client.app.state.settings.var_dir / "refs"
+    folder.mkdir(parents=True, exist_ok=True)
+    np.savez(
+        folder / "vectors.npz", meta="[]", vectors=np.eye(1, recognition.embed.DIM)
+    )
+    with client:
+        assert client.get("/api/health").status_code == 200
+        assert (
+            client.post(
+                "/api/analyze", files={"file": ("x.png", photo, "image/png")}
+            ).status_code
+            == 200
+        )
+        response = post(client, photo)
+        assert response.status_code == 503
+        assert response.json()["error"]["code"] == "index_invalid"
+
+
+def test_unexpected_warmup_failure_does_not_stop_service(
+    make_client, monkeypatch, caplog
+):
+    client = make_client(
+        routers=routers, llm_vision_model="test", llm_base_url="https://example.invalid"
+    )
+    (client.app.state.settings.var_dir / "refs").mkdir(parents=True, exist_ok=True)
+
+    def broken(*args):
+        raise RuntimeError("unexpected warmup failure")
+
+    monkeypatch.setattr(recognition, "collection", broken)
+    with client:
+        assert client.get("/api/health").status_code == 200
+    assert "识纹预热未完成" in caplog.text
+
+
+def test_inference_failure_is_unavailable(api, photo, monkeypatch):
+    def broken(*args):
+        raise RuntimeError("out of memory")
+
+    monkeypatch.setattr(recognition, "retrieve", broken)
+    response = post(api, photo)
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "encoder_unavailable"
+    assert not api.calls
+
+
+def test_broken_kb_yaml_is_unavailable(make_client, photo, monkeypatch, tmp_path):
+    from app.routers import kb
+
+    folder = tmp_path / "data" / "kb"
+    folder.mkdir(parents=True)
+    (folder / "broken.yaml").write_text("id: [", encoding="utf-8")
+    monkeypatch.setattr(kb, "ROOT", tmp_path)
+    response = post(make_client(routers=routers), photo)
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "kb_invalid"
 
 
 def test_corrupt_index_does_not_call_model(api, photo, monkeypatch):

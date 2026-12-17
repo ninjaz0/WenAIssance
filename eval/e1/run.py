@@ -5,13 +5,15 @@ import csv
 import hashlib
 import json
 import os
+import re
+import tempfile
 from collections import Counter, deque
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
 import synth
-from benchmark import BASE, CONDITIONS, OPTIONS, PROMPT, local, predict
+from benchmark import BASE, CONDITIONS, OPTIONS, PROMPT, local, predict, valid_answer
 from app.core.cache import engine_fingerprint
 from app.core.errors import ApiError
 from app.core.llm import LlmClient
@@ -86,6 +88,9 @@ OUTPUT = {
 }
 
 
+LOCAL_OPTIONS = {"temperature": 0, "max_tokens": 64, "response_format": OUTPUT}
+
+
 class LocalVision(LlmClient):
     """只向指定的本机端口发送合成图，既不使用团队密钥，也不回退到远端。"""
 
@@ -103,14 +108,7 @@ class LocalVision(LlmClient):
         )
 
     def chat(self, body):
-        result = super().chat(
-            {
-                **body,
-                "temperature": 0,
-                "max_tokens": 64,
-                "response_format": OUTPUT,
-            }
-        )
+        result = super().chat({**body, **LOCAL_OPTIONS})
         if result.get("model") != self.settings.llm_vision_model:
             raise ApiError(
                 502,
@@ -120,17 +118,74 @@ class LocalVision(LlmClient):
         return result
 
 
+def model_fingerprint(client):
+    settings = client.settings
+    params = LOCAL_OPTIONS if isinstance(client, LocalVision) else "default"
+    request = [settings.llm_base_url, settings.llm_vision_model, PROMPT, params]
+    return hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+
+
+def valid_prediction(result, client) -> bool:
+    if not isinstance(result, dict):
+        return False
+    if set(result) == {"error"}:
+        code = result["error"]
+        if client is None:
+            return type(code) is int and 400 <= code < 600
+        return code == "invalid_model_output"
+    comp, group = result.get("composition"), result.get("group")
+    if client is None:
+        if set(result) != {"composition", "group", "order"}:
+            return False
+        order = result["order"]
+        if type(order) is not int or order < 1:
+            return False
+        if comp in ("single", "unknown"):
+            return group is None
+        if comp == "rosette" and group is not None:
+            # 解纹可返回合成集选项外的团花阶数，仍应保留这类误判。
+            return (
+                isinstance(group, str)
+                and re.fullmatch(r"[CD][1-9][0-9]*", group) is not None
+                and group[1:] == str(order)
+            )
+        return comp is not None and valid_answer(comp, group)
+    if set(result) != {"composition", "group", "model"} or not valid_answer(
+        comp, group
+    ):
+        return False
+    model = result["model"]
+    if isinstance(client, LocalVision):
+        return model == client.settings.llm_vision_model
+    return model is None or (isinstance(model, str) and bool(model.strip()))
+
+
+def read_prediction(path, client):
+    try:
+        result = json.loads(path.read_text("utf-8"))
+    except (FileNotFoundError, ValueError):
+        return None
+    return result if valid_prediction(result, client) else None
+
+
+def save_prediction(path, result):
+    # 临时文件与目标同目录，独立进程可以同时续跑同一个样本。
+    with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+        temp = Path(folder) / path.name
+        temp.write_text(json.dumps(result), "utf-8")
+        temp.replace(path)
+
+
 def evaluate(jobs, folder, workers, client=None):
     folder.mkdir(parents=True, exist_ok=True)
     paths = {job: folder / f"{job[0]}-{job[1]}.json" for job in jobs}
-    todo = [job for job, path in paths.items() if not path.exists()]
+    results = {job: read_prediction(path, client) for job, path in paths.items()}
+    todo = [job for job, result in results.items() if result is None]
 
     def save(predictions):
         for i, (job, result) in enumerate(zip(todo, predictions, strict=True), 1):
-            path = paths[job]
-            temp = path.with_suffix(".tmp")
-            temp.write_text(json.dumps(result), "utf-8")
-            temp.replace(path)
+            save_prediction(paths[job], result)
+            results[job] = result
             if i % 100 == 0 or i == len(todo):
                 print(
                     f"已完成 {i}/{len(todo)}，复用 {len(jobs) - len(todo)}", flush=True
@@ -155,7 +210,7 @@ def evaluate(jobs, folder, workers, client=None):
     elif todo:
         with ProcessPoolExecutor(max_workers=workers) as pool:
             save(pool.map(local, todo))
-    return {job: json.loads(path.read_text("utf-8")) for job, path in paths.items()}
+    return results
 
 
 def matrix(path, pairs):
@@ -284,16 +339,7 @@ def main():
             client = LocalVision(settings, model, args.local_port[i])
         else:
             client = LlmClient(replace(settings, llm_vision_model=model))
-        key = hashlib.sha256(
-            json.dumps(
-                [
-                    client.settings.llm_base_url,
-                    model,
-                    PROMPT,
-                    OUTPUT if args.local_port else "default",
-                ]
-            ).encode()
-        ).hexdigest()
+        key = model_fingerprint(client)
         try:
             result = evaluate(jobs, cache / key, args.model_jobs, client)
         except ApiError as exc:
