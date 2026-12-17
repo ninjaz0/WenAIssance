@@ -53,3 +53,8 @@
 .az-artifacts img{display:block;width:100%;height:135px;object-fit:contain;background:var(--wash);margin-bottom:6px}
 .az-attribution,.az-artifacts a{color:var(--vermilion)}
 .az-knowledge summary{cursor:pointer}
+
+.az-samples{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;list-style:none;padding:0;margin:12px 0}
+.az-samples .az-sample{display:grid;gap:6px;width:100%;height:auto;padding:6px 6px 8px;grid-template-columns:minmax(0,1fr);font-size:13px}
+.az-samples img{width:100%;aspect-ratio:5/4;object-fit:cover;border-radius:var(--radius)}
+@media(max-width:640px){.az-samples{grid-template-columns:repeat(2,minmax(0,1fr))}}

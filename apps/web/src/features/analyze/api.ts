@@ -5,11 +5,13 @@ import {
   type Analysis,
   type KbEntry,
   type Recognition,
+  type Source,
   validateAnalysis,
   validateKbEntry,
   validateRecognition,
+  validateSource,
 } from "@wenaissance/contracts";
-import type { Roi } from "./geometry";
+import { type Roi, roiProblem } from "./geometry";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -91,10 +93,65 @@ async function call(
   return body;
 }
 
-function formData(image: Blob, roi: Roi | null) {
+export type Curated = { source: Source; image: string; roi: Roi };
+
+function validSample(value: unknown): value is Curated {
+  if (!value || typeof value !== "object") return false;
+  const { image, source, roi } = value as Partial<Curated>;
+  return (
+    typeof image === "string" &&
+    /^\/files\/curated\/[1-5]\.jpg$/.test(image) &&
+    validateSource(source) &&
+    source.license === "CC0" &&
+    /^met:\d+$/.test(source.id) &&
+    source.url ===
+      `https://www.metmuseum.org/art/collection/search/${source.id.slice(4)}` &&
+    !!roi &&
+    (roi.type === "rect" || roi.type === "quad") &&
+    Array.isArray(roi.points) &&
+    roi.points.length === 4 &&
+    roi.points.every(
+      (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite),
+    ) &&
+    !roiProblem(roi)
+  );
+}
+
+export async function getSamples(signal: AbortSignal): Promise<Curated[]> {
+  const entries = await request(
+    "/files/curated/index.json",
+    { method: "GET", cache: "no-cache" },
+    "",
+    signal,
+  );
+  if (
+    !Array.isArray(entries) ||
+    entries.length !== 5 ||
+    !entries.every(validSample) ||
+    new Set(entries.map((e) => e.source.id)).size !== entries.length ||
+    new Set(entries.map((e) => e.image)).size !== entries.length
+  )
+    throw new Error("精选图清单不完整，请重新准备");
+  return entries;
+}
+
+export async function getSampleImage(
+  sample: Curated,
+  signal: AbortSignal,
+): Promise<Blob> {
+  const response = await fetch(serviceUrl(sample.image), {
+    signal,
+    cache: "no-cache",
+  });
+  if (!response.ok) throw new Error("这张精选图暂时无法读取，请换一张");
+  return response.blob();
+}
+
+function formData(image: Blob, roi: Roi | null, source?: Source) {
   const form = new FormData();
   form.append("file", image, image instanceof File ? image.name : "photo.jpg");
   if (roi) form.append("roi", JSON.stringify(roi));
+  if (source) form.append("source", JSON.stringify(source));
   return form;
 }
 
@@ -103,10 +160,11 @@ export function analyze(
   roi: Roi | null,
   code = "",
   signal?: AbortSignal,
+  source?: Source,
 ): Promise<Analysis> {
   return call(
     "/api/analyze",
-    { method: "POST", body: formData(image, roi) },
+    { method: "POST", body: formData(image, roi, source) },
     code,
     signal,
   );
@@ -123,10 +181,11 @@ export async function recognize(
   roi: Roi | null,
   code = "",
   signal?: AbortSignal,
+  source?: Source,
 ): Promise<Identification> {
   const result = await request(
     "/api/recognize",
-    { method: "POST", body: formData(image, roi) },
+    { method: "POST", body: formData(image, roi, source) },
     code,
     signal,
   );

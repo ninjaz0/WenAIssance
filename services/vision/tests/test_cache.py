@@ -61,7 +61,7 @@ def test_different_roi_or_image_misses(api, png):
 
 def test_algorithm_change_invalidates_cache(api, png, monkeypatch):
     first = _post(api, png)
-    monkeypatch.setattr(cache_mod, "engine_fingerprint", lambda: "changed")
+    monkeypatch.setattr(cache_mod, "engine_fingerprint", lambda kind: "changed")
     assert _post(api, png)["id"] != first["id"]
 
 

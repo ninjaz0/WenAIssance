@@ -806,3 +806,77 @@ it("减少动态效果时手动前进，缺少单元和对称时仍能读到纹�
   await click("收起 X 光");
   expect(screen.queryByAltText("X 光工作图")).toBeNull();
 });
+
+function gallery() {
+  return Array.from({ length: 5 }, (_, i) => ({
+    image: `/files/curated/${i + 1}.jpg`,
+    source: {
+      id: `met:${i + 1}`,
+      title: `馆藏样本 ${i + 1}`,
+      license: "CC0",
+      url: `https://www.metmuseum.org/art/collection/search/${i + 1}`,
+    },
+    roi: {
+      type: i === 3 ? "quad" : "rect",
+      points: [
+        [12, 14],
+        [300, 14],
+        [300, 250],
+        [12, 250],
+      ],
+    },
+  }));
+}
+
+it("精选图保留原字节、四点选区和出处，换普通上传时清除出处", async () => {
+  await open();
+  const samples = gallery();
+  replies.push(
+    { status: 200, body: samples },
+    { status: 200, body: "original" },
+    { status: 200, body: sample },
+    { status: 200, body: base },
+  );
+  await click("试用精选图");
+  await click(/载入精选图 4/);
+  const img = await until(() =>
+    screen.getByAltText<HTMLImageElement>("待解纹的图片"),
+  );
+  Object.defineProperty(img, "naturalWidth", { value: 500 });
+  Object.defineProperty(img, "naturalHeight", { value: 400 });
+  await act(async () => {
+    fireEvent.load(img);
+  });
+  expect(api.prepare).not.toHaveBeenCalled();
+  expect(button("四点").getAttribute("aria-pressed")).toBe("true");
+  expect(calls[1]?.url).toBe("/files/curated/4.jpg");
+  await click("开始识纹");
+  await click("开始解纹");
+  for (const index of [2, 3]) {
+    expect(JSON.parse(String(sent(index).get("source")))).toEqual(
+      samples[3]?.source,
+    );
+    expect(JSON.parse(String(sent(index).get("roi")))).toEqual(samples[3]?.roi);
+  }
+  await upload();
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  expect(sent(4).get("source")).toBeNull();
+  expect(sent(4).get("roi")).toBeNull();
+});
+
+it("精选清单不允许站外图片，清单异常仍能正常上传", async () => {
+  await open();
+  const samples = gallery();
+  replies.push({
+    status: 200,
+    body: samples.map((s, i) =>
+      i === 0 ? { ...s, image: "https://example.org/a.jpg" } : s,
+    ),
+  });
+  await click("试用精选图");
+  expect(screen.getByText(/暂时没有可用的精选图/)).toBeTruthy();
+  expect(calls).toHaveLength(1);
+  await upload();
+  expect(button("开始解纹").disabled).toBe(false);
+});

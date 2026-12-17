@@ -199,3 +199,76 @@ def test_reference_ids_and_licenses_come_from_manifest(tmp_path, monkeypatch):
         assert src["id"] != "met:0" and src["license"] == "CC0"
         assert src["url"] == match["image"].removesuffix(".jpg")
         assert "period" not in src
+
+
+def test_chinese_names_must_match_taxonomy(api, photo):
+    api.out["motifs"] = [{"name": "龙纹", "confidence": 0.76}]
+    response = post(api, photo).json()
+    assert response["motifs"] == [{"kb": "dragon", "name": "龙纹", "confidence": 0.76}]
+    assert response["kb_cards"] == ["dragon"]
+
+
+def test_unknown_primary_motif_cannot_unlock_a_verified_card(api, photo):
+    api.out.update(
+        motifs=[
+            {"name": "兔子纹", "confidence": 0.85},
+            {"name": "龙纹", "confidence": 0.5},
+        ],
+        rationale="成行排列的奔跑动物",
+        out_of_taxonomy=False,
+    )
+    value = post(api, photo).json()
+    assert (
+        value["out_of_taxonomy"] and value["motifs"] == [] and value["kb_cards"] == []
+    )
+    assert "未匹配" in value["warnings"][0]
+    second = post(api, photo).json()
+    assert HIT_WARNING in second["warnings"] and len(api.calls) == 1
+
+
+def test_only_known_cc0_images_are_saved_locally(tmp_path, photo):
+    from app.core.storage import Storage
+
+    folder = tmp_path / "refs"
+    (folder / "images").mkdir(parents=True)
+    (folder / "images" / "met-7-web-large.jpg").write_bytes(photo)
+    source = "https://example.org/original.jpg"
+    artifacts = [
+        {"source": {"id": key, "license": license_name}, "image": source}
+        for key, license_name in [
+            ("met:7", "CC0"),
+            ("met:7", "其他许可"),
+            ("met:8", "CC0"),
+            ("met:../7", "CC0"),
+        ]
+    ]
+    storage = Storage(tmp_path / "files")
+    recognition.local_previews(artifacts, folder, storage)
+    assert artifacts[0]["image"] == "/files/refs/met-7.jpg"
+    assert storage.path_for("refs/met-7.jpg").is_file()
+    assert all(a["image"] == source for a in artifacts[1:])
+
+
+def test_offline_copy_is_specific_to_picture_selection_and_verification(
+    api, photo, make_client
+):
+    from app.core.cache import ResultCache, make_key
+
+    source = {"id": "met:7", "title": "测试馆藏", "license": "CC0"}
+    roi = {"type": "rect", "points": [[1, 1], [202, 1], [202, 122], [1, 122]]}
+    form = {"source": json.dumps(source), "roi": json.dumps(roi)}
+    result = post(api, photo, **form).json()
+    offline = make_client(routers=routers)
+    state = offline.app.state
+    assert post(offline, photo, **form).status_code == 503
+    params = route.cache_params(state.settings.var_dir / "refs", roi, source)
+    key = make_key(photo, params, kind="recognize")
+    ResultCache(state.settings.var_dir, "recognize", state.storage).put(key, result)
+    hit = post(offline, photo, **form).json()
+    assert hit["id"] == result["id"] and hit["warnings"] == [HIT_WARNING]
+    assert post(offline, photo).status_code == 503
+    assert post(offline, photo, roi=form["roi"]).status_code == 503
+    assert post(offline, photo, source=form["source"]).status_code == 503
+    assert post(offline, photo + b"other", **form).status_code == 503
+    api.entries[0]["verified"]["status"] = "draft"
+    assert post(offline, photo, **form).status_code == 503

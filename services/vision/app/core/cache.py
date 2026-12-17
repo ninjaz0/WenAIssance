@@ -29,25 +29,34 @@ HIT_WARNING = "同一张图和框选此前分析过，本次直接使用缓存�
 
 
 @cache
-def engine_fingerprint() -> str:
-    """视觉算法代码和色名表的哈希，任何一处改了都会让旧缓存失效。"""
+def engine_fingerprint(kind: str = "analyze") -> str:
+    """两个接口只跟踪自己的输入，调整识纹提示词不会重算整套 E1。"""
     h = hashlib.sha256()
-    files = sorted((APP / "vision").glob("*.py"))
-    colors = ROOT / "data" / "colors" / "traditional.csv"
-    if colors.exists():
-        files.append(colors)
+    vision = APP / "vision"
+    files = [APP / "routers" / f"{kind}.py", vision / "imageio.py"]
+    if kind == "recognize":
+        files += [vision / "recognition.py", vision / "embed.py"]
+    else:
+        files += sorted(
+            p
+            for p in vision.glob("*.py")
+            if p.name not in {"imageio.py", "recognition.py", "embed.py"}
+        )
+        colors = ROOT / "data" / "colors" / "traditional.csv"
+        if colors.exists():
+            files.append(colors)
     for path in files:
         h.update(path.name.encode())
         h.update(path.read_bytes())
     return h.hexdigest()[:16]
 
 
-def make_key(data: bytes, params: dict) -> str:
+def make_key(data: bytes, params: dict, *, kind: str = "analyze") -> str:
     """图片字节 + 参数（按键排序的 JSON）+ 算法指纹。"""
     h = hashlib.sha256()
     h.update(hashlib.sha256(data).digest())
     h.update(json.dumps(params, sort_keys=True, ensure_ascii=False).encode())
-    h.update(engine_fingerprint().encode())
+    h.update(engine_fingerprint(kind).encode())
     return h.hexdigest()[:32]
 
 

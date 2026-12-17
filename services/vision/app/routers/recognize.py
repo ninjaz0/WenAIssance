@@ -35,6 +35,32 @@ async def lifespan(app):
 router = APIRouter(tags=["recognize"], lifespan=lifespan)
 
 
+def cache_params(folder, box, src, settings=None):
+    """未配置模型时仅使用验收脚本为 CC0 精选图单独写入的离线结果。"""
+    entries = knowledge_base()
+    if not isinstance(entries, list):
+        raise ApiError(503, "kb_invalid", "知识库未通过校验，暂时无法识纹")
+    options = recognition.taxonomy(entries)
+    verified = {
+        e["id"]
+        for e in entries
+        if e["verified"]["status"] == "verified"
+        and any(c.strip() for c in e["citations"])
+    }
+    version = recognition.index_version(folder)
+    exclude = [src["id"]] if src else []
+    configured = settings and settings.llm_vision_model and settings.llm_base_url
+    return {
+        "roi": box,
+        "exclude": exclude,
+        "index": version,
+        "options": options,
+        "verified": sorted(verified),
+        "model": settings.llm_vision_model if configured else None,
+        "provider": settings.llm_base_url if configured else None,
+    }
+
+
 @router.post("/api/recognize")
 def recognize(
     request: Request,
@@ -52,30 +78,12 @@ def recognize(
         check_input("source", src)
     state = request.app.state
     folder = state.settings.var_dir / "refs"
-    entries = knowledge_base()
-    if not isinstance(entries, list):
-        raise ApiError(503, "kb_invalid", "知识库未通过校验，暂时无法识纹")
-    options = recognition.taxonomy(entries)
-    verified = {
-        e["id"]
-        for e in entries
-        if e["verified"]["status"] == "verified"
-        and any(c.strip() for c in e["citations"])
-    }
-    version = recognition.index_version(folder)
-    exclude = [src["id"]] if src else []
-    key = make_key(
-        raw,
-        {
-            "roi": box,
-            "exclude": exclude,
-            "index": version,
-            "options": options,
-            "verified": sorted(verified),
-            "model": state.settings.llm_vision_model,
-            "provider": state.settings.llm_base_url,
-        },
-    )
+    params = cache_params(folder, box, src, state.settings)
+    options = params["options"]
+    verified = set(params["verified"])
+    version = params["index"]
+    exclude = params["exclude"]
+    key = make_key(raw, params, kind="recognize")
     cache = ResultCache(state.settings.var_dir, "recognize", state.storage)
     result = cache.get(key, contract="recognition")
     if result is not None:
@@ -99,6 +107,7 @@ def recognize(
             503, "index_invalid", "参考图索引或清单损坏，请重新构建"
         ) from exc
     result = recognition.recognize(work, state.llm, options, verified, similar)
+    recognition.local_previews(similar, folder, state.storage)
     result["timing_ms"] = round((time.perf_counter() - start) * 1000)
     check_output("recognition", result)
     cache.put(key, result)

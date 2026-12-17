@@ -127,8 +127,12 @@ class LlmClient:
             return round((time.perf_counter() - started) * 1000)
 
         try:
+            # 本机视觉模型直连，避免系统代理转发选区或导致回环请求超时。
+            local = httpx.URL(url).host in {"127.0.0.1", "localhost", "::1"}
             with httpx.Client(
-                transport=self.transport, timeout=self.settings.llm_timeout
+                transport=self.transport,
+                timeout=self.settings.llm_timeout,
+                trust_env=not local,
             ) as client:
                 resp = client.post(url, json={**body, "model": model}, headers=headers)
         except httpx.ConnectError as exc:

@@ -334,3 +334,31 @@ def test_rejected_requests_do_not_use_budget(llm_client):
     assert client.post("/api/llm/chat", json={"model": "text"}).status_code == 422
     assert client.post("/api/llm/chat", json=REQUEST).status_code == 200
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "[::1]"])
+def test_loopback_model_skips_system_proxy(host, tmp_path, monkeypatch):
+    settings = load_settings(tmp_path / "empty.env")
+    from dataclasses import replace
+
+    settings = replace(
+        settings,
+        var_dir=tmp_path,
+        llm_base_url=f"http://{host}:19381/v1",
+        llm_vision_model="local",
+        llm_api_key=None,
+        daily_budget=None,
+    )
+    original = httpx.Client
+    observed = []
+
+    def capture(**kwargs):
+        observed.append(kwargs.get("trust_env"))
+        return original(**kwargs)
+
+    monkeypatch.setattr(httpx, "Client", capture)
+    client = LlmClient(
+        settings, httpx.MockTransport(lambda _: httpx.Response(200, json=REPLY))
+    )
+    client.chat({"model": "vision", "messages": []})
+    assert observed == [False]

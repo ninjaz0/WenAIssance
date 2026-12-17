@@ -1,6 +1,6 @@
 // 解纹页：上传或拍照 → 框选 → 解纹 → 切换候选 → 生成纹谱进工作台。
 
-import type { Analysis } from "@wenaissance/contracts";
+import type { Analysis, Source } from "@wenaissance/contracts";
 import { Button, Panel } from "@wenaissance/ui";
 import {
   type ChangeEvent,
@@ -14,7 +14,9 @@ import { createDesign, setRecognition } from "../../app/design-store";
 import {
   ApiError,
   analyze,
+  type Curated,
   choose,
+  getSampleImage,
   type Identification,
   isAbort,
   prepare,
@@ -24,6 +26,7 @@ import { Frame, type FrameMode, initialRoi } from "./frame";
 import { type Roi, roiProblem, type Size } from "./geometry";
 import { Knowledge } from "./knowledge";
 import { Result } from "./result";
+import { Samples } from "./samples";
 import { Xray } from "./xray";
 
 const MODES: [FrameMode, string][] = [
@@ -44,7 +47,11 @@ const message = (err: unknown) =>
 
 export default function AnalyzePage() {
   const navigate = useNavigate();
-  const [image, setImage] = useState<{ blob: Blob; url: string } | null>(null);
+  const [image, setImage] = useState<{
+    blob: Blob;
+    url: string;
+    source?: Source;
+  } | null>(null);
   const [size, setSize] = useState<Size | null>(null);
   const [selection, setSelection] = useState<Selection>({
     mode: "full",
@@ -96,6 +103,27 @@ export default function AnalyzePage() {
     setSize(null);
     setSelection({ mode: "full", roi: null });
     return epoch.current;
+  }
+
+  async function chooseSample(sample: Curated) {
+    const mine = reset();
+    const request = new AbortController();
+    controller.current = request;
+    setPreparing(true);
+    try {
+      // 精选图已按原图像素标注框选。重编码会令页面无法命中服务端预热的缓存。
+      const blob = await getSampleImage(sample, request.signal);
+      if (mine !== epoch.current) return;
+      setImage({ blob, url: URL.createObjectURL(blob), source: sample.source });
+      setSelection({ mode: sample.roi.type, roi: sample.roi });
+    } catch (err) {
+      if (mine === epoch.current) setError(message(err));
+    } finally {
+      if (mine === epoch.current) {
+        controller.current = null;
+        setPreparing(false);
+      }
+    }
   }
 
   async function pick(file: File | undefined) {
@@ -157,13 +185,20 @@ export default function AnalyzePage() {
           box,
           accessCode,
           request.signal,
+          image.source,
         );
         if (!request.signal.aborted) setIdentification(next);
         return;
       }
       const next =
         job.kind === "analyze"
-          ? await analyze(image.blob, box, accessCode, request.signal)
+          ? await analyze(
+              image.blob,
+              box,
+              accessCode,
+              request.signal,
+              image.source,
+            )
           : await choose(job.id, job.index, accessCode, request.signal);
       if (!request.signal.aborted) setResult({ analysis: next, selection });
     } catch (err) {
@@ -259,8 +294,18 @@ export default function AnalyzePage() {
           </label>
         </div>
 
+        <Samples onSelect={chooseSample} />
         {image && (
           <>
+            {image.source && (
+              <p className="az-hint">
+                已载入推荐选区 ·{" "}
+                <a href={image.source.url} target="_blank" rel="noreferrer">
+                  {image.source.title}
+                </a>{" "}
+                · Met CC0
+              </p>
+            )}
             <fieldset className="az-modes" disabled={busy || !size}>
               <legend>框选方式</legend>
               {MODES.map(([value, label]) => (
