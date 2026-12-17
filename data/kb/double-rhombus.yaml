@@ -1,0 +1,18 @@
+version: "0.1"
+id: double-rhombus
+name: 方胜纹
+aliases: []
+category: 几何
+definition: 由两个菱形局部交叠而成，可织在缎面上，也可连缀成组装饰家具。
+meaning: ""
+combos: []
+periods: []
+carriers: [缎, 家具]
+structures: []
+usage_hint: null
+citations:
+  - https://www.metmuseum.org/art/collection/search/76600
+  - https://www.dpm.org.cn/collection/embroider/230689.html
+  - https://www.dpm.org.cn/collection/gear/230617.html
+examples: ["met:76600"]
+verified: { by: null, date: null, status: draft }

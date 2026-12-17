@@ -1,0 +1,17 @@
+version: "0.1"
+id: cloud-thunder
+name: 云雷纹
+aliases: []
+category: 几何
+definition: 由连续回旋的线条组成，圆转的称云纹，方折的称雷纹。
+meaning: ""
+combos: [夔纹]
+periods: []
+carriers: [青铜器]
+structures: [地纹]
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/lemmas/241368.html
+  - https://www.dpm.org.cn/collection/bronze/232983.html
+examples: []
+verified: { by: null, date: null, status: draft }

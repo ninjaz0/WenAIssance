@@ -1,0 +1,18 @@
+version: "0.1"
+id: ice-crack
+name: 冰裂纹
+aliases: []
+category: 几何
+definition: 形似冰面裂缝的纹样，见于瓷器釉面，也可与梅花组合成冰梅纹。
+meaning: ""
+combos: [梅花纹]
+periods: []
+carriers: [瓷器, 笺纸]
+structures: []
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/collection/ceramic/227117.html
+  - https://www.dpm.org.cn/collection/studie/228362.html
+  - https://www.dpm.org.cn/lemmas/242126.html
+examples: []
+verified: { by: null, date: null, status: draft }

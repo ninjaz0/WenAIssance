@@ -1,0 +1,17 @@
+version: "0.1"
+id: tortoise
+name: 龟背纹
+aliases: []
+category: 几何
+definition: 以六边形为骨架的纹样，织锦上可在格内填入成对的兽纹。
+meaning: ""
+combos: []
+periods: []
+carriers: [织锦]
+structures: [六边形骨架]
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/collection/embroider/234498.html
+  - https://www.chinasilkmuseum.com/zggd/info_21.aspx?itemid=2231
+examples: []
+verified: { by: null, date: null, status: draft }
