@@ -72,6 +72,32 @@ def _fake_search(lats):
     return lambda gray, mask: (lats, {})
 
 
+@pytest.mark.parametrize("w, h, angle", [(8, 48, 37), (20, 80, 32), (30, 120, 32)])
+def test_tilted_rectangle_preserves_short_repeat(api, w, h, angle):
+    img, _, _ = pattern((w, 0), (0, h), size=(360, 300), angle=angle, noise=0, seed=3)
+    res = _post(api, img)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["lattices"][0]["kind"] == "rect"
+    assert (body["cell"]["width"], body["cell"]["height"]) == (w, h)
+
+
+def test_narrow_crop_cannot_verify_a_repeat(api):
+    img, _, _ = pattern((7, 0), (0, 14), size=(14, 320), noise=0, seed=3)
+    res = _post(api, img)
+    assert res.status_code == 200
+    assert res.json()["lattices"] == []
+    assert res.json()["composition"] != "wallpaper"
+
+
+def test_unverified_candidate_does_not_replace_filtered_default(api, monkeypatch):
+    unfit = Lattice(np.array([5000.0, 0.0]), np.array([0.0, 50.0]), 0.9, 0.9)
+    unverified = Lattice(np.array([60.0, 0.0]), np.array([0.0, 50.0]), 0.98, None)
+    monkeypatch.setattr(analyze, "search", _fake_search([unfit, unverified]))
+    img, _, _ = pattern((60, 0), (0, 50), size=(400, 300), noise=0, seed=1)
+    assert _post(api, img).json()["lattices"] == []
+
+
 def test_candidate_that_cannot_be_normalized_is_skipped(api, monkeypatch):
     good = Lattice(np.array([60.0, 0.0]), np.array([0.0, 50.0]), 0.9, 0.9)
     bad = Lattice(np.array([61.0, 0.0]), np.array([0.0, 51.0]), 0.95, 0.95)

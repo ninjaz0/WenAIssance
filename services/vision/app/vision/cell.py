@@ -22,13 +22,17 @@ def axis_basis(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """换一组同一晶格的基：a 取最接近水平的短格向量（织物照片多半是横平竖直的），
     b 取与 a 构成原胞的最短向量。
 
-    只用系数互质的组合：2a、3a 和 a 的倾斜度相同，浮点误差可能让它们略小而被选中，
-    但它们不是原胞向量，配不出原胞。"""
+    先确定短向量范围，再排除 2a、3a 等配不出原胞的倍数向量。
+    若先排除倍数，长宽比大时会把更长的斜向量挤进短向量范围。"""
     area = abs(cross(a, b))
-    vecs = [
-        i * a + j * b for i in range(-3, 4) for j in range(-3, 4) if math.gcd(i, j) == 1
-    ]
-    vecs = [v for v in vecs if v[0] > 1e-9 or (abs(v[0]) <= 1e-9 and v[1] > 0)]
+    candidates = []
+    for i in range(-3, 4):
+        for j in range(-3, 4):
+            v = i * a + j * b
+            if v[0] > 1e-9 or (abs(v[0]) <= 1e-9 and v[1] > 0):
+                candidates.append((v, math.gcd(i, j) == 1))
+    candidates.sort(key=lambda pair: np.hypot(*pair[0]))
+    vecs = [v for v, primitive in candidates if primitive]
 
     def tilt(v):
         return abs(v[1]) / np.hypot(*v)
@@ -37,7 +41,9 @@ def axis_basis(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     if near:
         na = min(near, key=lambda v: np.hypot(*v))
     else:
-        short = sorted(vecs, key=lambda v: np.hypot(*v))[:6]
+        short = [v for v, primitive in candidates[:6] if primitive]
+        if not short:
+            raise ValueError("切不出原胞")
         na = min(short, key=lambda v: (round(tilt(v), 9), np.hypot(*v)))
     prim = [v for v in vecs if abs(abs(cross(na, v)) - area) < 0.02 * area]
     if not prim:

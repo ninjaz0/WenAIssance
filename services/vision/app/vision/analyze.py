@@ -16,11 +16,6 @@ ROSETTE_CHECK = 0.5  # 第一候选的自相关得分或解释力低于它时检
 STRONG_ROSETTE = 0.8  # 团花旋转得分高于它时，不再当四方连续
 
 
-def _explain(lat: Lattice) -> float:
-    """没有算解释力的候选（例如用户切换时从记录里恢复的）按 1 处理，不触发团花检验。"""
-    return 1.0 if lat.explain is None else lat.explain
-
-
 def _fits(shape: tuple[int, int], lat: Lattice) -> bool:
     """单个候选切不出原胞或花回时只去掉它，不让整次解纹失败。"""
     try:
@@ -190,19 +185,20 @@ def run(
         lattices, _ = search(gray, mask)
         # 切不出合理花回的候选（过窄、超出工作图）直接去掉，不交给用户切换
         lattices = [lat for lat in lattices if _fits((h, w), lat)]
-        # 门槛检查放在过滤之后：原来的第一候选被去掉时，接替它的候选也要够格
-        if (
-            not lattices
-            or lattices[0].score < MIN_SCORE
-            or _explain(lattices[0]) < MIN_EXPLAIN
-        ):
+        # 默认候选必须有足够的重复块可验证。手动切换直接使用记录，不走这里。
+        for index, lat in enumerate(lattices):
+            if (
+                lat.score >= MIN_SCORE
+                and lat.explain is not None
+                and lat.explain >= MIN_EXPLAIN
+            ):
+                lattices = lattices[index:]
+                break
+        else:
             lattices = []
         # 晶格很弱时看是不是一朵团花：单朵团花的花瓣也会在自相关里出峰，
         # 平移后还能和别处的花瓣部分重合，所以解释力不高时也要检验
-        if (
-            not lattices
-            or min(lattices[0].score, _explain(lattices[0])) < ROSETTE_CHECK
-        ):
+        if not lattices or min(lattices[0].score, lattices[0].explain) < ROSETTE_CHECK:
             ros = sym.rosette(work)
             if ros is not None and ros.score >= STRONG_ROSETTE:
                 lattices = []
