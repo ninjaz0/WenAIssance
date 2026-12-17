@@ -212,3 +212,55 @@ it("保留着纹页记录中附带的 preview 字段", () => {
   setRecognition(id, recognition);
   expect(exportDesign(id).preview).toEqual(preview);
 });
+
+it("读取契约收口前的旧设计：不合规的解纹、识纹快照置为 null，其余内容保留", () => {
+  if (!validateAnalysis(analysis)) throw Error("解纹示例无效");
+  const legacy = (patch: object) => ({ ...demo, ...patch });
+  const placeholder = legacy({
+    id: "ds_legacy",
+    source: { image: null, analysis: { id: "an_1" }, refs: [] },
+    recognition: { motifs: [], out_of_taxonomy: true },
+  });
+  const json = JSON.stringify(placeholder);
+  files.set("wenaissance:v0.1:design:ds_legacy", json);
+  expect(renderToStaticMarkup(<Reader id="ds_legacy" />)).toBe(demo.name);
+  const read = exportDesign("ds_legacy");
+  expect(read.source.analysis).toBeNull();
+  expect(read.recognition).toBeNull();
+  expect(read.wenpus).toEqual(demo.wenpus);
+  expect(read.steps).toEqual(demo.steps);
+  // 只在读取时迁移，不改写本地缓存里的原始记录
+  expect(files.get("wenaissance:v0.1:design:ds_legacy")).toBe(json);
+
+  // 合规的快照原样保留，只把不合规的那一项置空
+  files.set(
+    "wenaissance:v0.1:design:ds_mixed",
+    JSON.stringify(
+      legacy({
+        id: "ds_mixed",
+        source: { image: null, analysis, refs: [] },
+        recognition: { motifs: [] },
+      }),
+    ),
+  );
+  const mixed = exportDesign("ds_mixed");
+  expect(mixed.source.analysis).toEqual(analysis);
+  expect(mixed.recognition).toBeNull();
+
+  // 其他字段不合规的旧记录仍按损坏处理
+  files.set(
+    "wenaissance:v0.1:design:ds_broken",
+    JSON.stringify(
+      legacy({ id: "ds_broken", name: 1, recognition: { motifs: [] } }),
+    ),
+  );
+  expect(renderToStaticMarkup(<Reader id="ds_broken" />)).toBe("无设计");
+});
+
+it("写入仍须完全合规，不合规的识纹快照不会被静默置空", () => {
+  const { id } = createDesign({ main });
+  expect(() =>
+    setRecognition(id, { motifs: [] } as unknown as typeof recognition),
+  ).toThrow("设计不符合契约");
+  expect(exportDesign(id).recognition).toBeNull();
+});

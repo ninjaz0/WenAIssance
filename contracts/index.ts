@@ -53,3 +53,27 @@ export const validateRecognition = validator.compile<Recognition>(recognition);
 export const validateWenpu = validator.compile<Wenpu>(wenpu);
 export const validateDiagnostic = validator.compile<Diagnostic>(diagnostic);
 export const validateSource = validator.compile<Source>(source);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * 读取 12/17 契约收口前保存的设计。当时 `source.analysis` 和 `recognition`
+ * 接受任意对象，现在必须符合解纹、识纹契约。读取旧记录时把不合规的这两项置为
+ * `null`，其余内容原样保留；只有整份设计因此变得合规时才采用，否则返回原值，
+ * 由调用方按不合规处理。只用于读取，新写入的设计仍须完全合规。
+ */
+export function upgradeLegacyDesign(value: unknown): unknown {
+  if (!isRecord(value) || validateDesign(value)) return value;
+  const next = { ...value };
+  const { source } = next;
+  if (
+    isRecord(source) &&
+    source.analysis != null &&
+    !validateAnalysis(source.analysis)
+  )
+    next.source = { ...source, analysis: null };
+  if (next.recognition != null && !validateRecognition(next.recognition))
+    next.recognition = null;
+  return validateDesign(next) ? next : value;
+}
