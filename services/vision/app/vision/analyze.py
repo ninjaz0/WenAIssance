@@ -8,10 +8,9 @@ import numpy as np
 from . import palette as palette_mod
 from . import symmetry as sym
 from .cell import fits, normalize, rotate, rotation_affine, stack_cell
-from .lattice import MIN_EXPLAIN, Lattice, search
+from .lattice import MIN_EXPLAIN, MIN_SCORE, Lattice, search
 
 ASSUMED_PX_PER_MM = 4.0
-MIN_SCORE = 0.25
 ROSETTE_CHECK = 0.5  # 第一候选的自相关得分或解释力低于它时检验团花
 STRONG_ROSETTE = 0.8  # 团花旋转得分高于它时，不再当四方连续
 

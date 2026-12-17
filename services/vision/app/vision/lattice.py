@@ -5,7 +5,8 @@
 3. 按"解释力"排序（PLAN 8.1 第 5 步）：自相关得分最高的几组，连同它们的半周期、倍周期变体，
    逐个把图按晶格折回一个单元，用一半重复块建模、在另一半上算能解释多少方差。
    半周期解释不了，倍周期训练块少一半会略低。取解释力不比最好的低 10%（且至少容许低 0.02）的候选里面积最小的。
-4. 前三候选 = 最优解 + 它的半周期、倍周期变体里解释力最高的两个。
+4. 默认解不可靠时，在半分辨率上分别用轮廓、细纹、局部反差复查，要求两个方向和对角都能验证。
+   前三候选 = 最优解 + 它的半周期、倍周期变体里解释力最高的两个。
 5. 在全分辨率的自相关上用高倍节点精修基向量。
 """
 
@@ -18,6 +19,8 @@ from .geom import cross
 
 SEARCH_LONG_SIDE = 512
 MIN_OVERLAP = 0.3
+DIAGONAL_OVERLAP = MIN_OVERLAP / 2  # 只用于验证，不能用来找峰
+MIN_SCORE = 0.25  # 默认候选的最低节点平均自相关
 POOL = 8  # 参与解释力排序的自相关候选数
 MIN_EXPLAIN = 0.05  # 留出块上解释的方差比例低于它，就不算找到了晶格
 EXPLAIN_DROP = 0.1  # 解释力比最好值低不超过 max(0.02, 10%) 都算"没有明显下降"
@@ -58,7 +61,9 @@ def prepare(gray: np.ndarray, mask: np.ndarray, blur: float) -> np.ndarray:
     return g.astype(np.float32)
 
 
-def autocorr(z: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def autocorr(
+    z: np.ndarray, mask: np.ndarray, min_overlap: float = MIN_OVERLAP
+) -> tuple[np.ndarray, np.ndarray]:
     """带掩膜的归一化自相关。返回 (acf, 重叠比例)，零位移在中心。"""
     h, w = z.shape
     m = (mask > 0).astype(np.float32)
@@ -76,7 +81,7 @@ def autocorr(z: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     cy, cx = fh // 2, fw // 2
     acf = acf[cy - h + 1 : cy + h, cx - w + 1 : cx + w]
     frac = frac[cy - h + 1 : cy + h, cx - w + 1 : cx + w]
-    acf = np.where(frac >= MIN_OVERLAP, acf, 0).astype(np.float32)
+    acf = np.where(frac >= min_overlap, acf, 0).astype(np.float32)
     return acf, frac.astype(np.float32)
 
 
@@ -155,9 +160,8 @@ def lattice_score(
     return float(np.mean(vals)) if len(vals) >= 4 else -1.0
 
 
-def candidates(acf: np.ndarray, frac: np.ndarray, min_dist: float) -> list[Lattice]:
-    peaks = find_peaks(acf, min_dist)
-    seen: dict[tuple, Lattice] = {}
+def _bases(peaks, min_dist: float):
+    seen = set()
     min_area = min_dist * min_dist * 0.5
     for i, (p, _) in enumerate(peaks):
         for q, _ in peaks[i + 1 :]:
@@ -167,8 +171,36 @@ def candidates(acf: np.ndarray, frac: np.ndarray, min_dist: float) -> list[Latti
             key = (round(a[0] / 2), round(a[1] / 2), round(b[0] / 2), round(b[1] / 2))
             if key in seen:
                 continue
-            seen[key] = Lattice(a, b, lattice_score(acf, frac, a, b))
-    return [lat for lat in seen.values() if lat.score > 0]
+            seen.add(key)
+            yield a, b
+
+
+def candidates(
+    acf: np.ndarray, frac: np.ndarray, min_dist: float, *, peaks=None
+) -> list[Lattice]:
+    if peaks is None:
+        peaks = find_peaks(np.where(frac >= MIN_OVERLAP, acf, 0), min_dist)
+    out = []
+    for a, b in _bases(peaks, min_dist):
+        score = lattice_score(acf, frac, a, b)
+        if score > 0:
+            out.append(Lattice(a, b, score))
+    return out
+
+
+def _direct_candidate(peaks, acf, frac, min_dist) -> Lattice | None:
+    """用最强峰直接构造解，避免真原胞因重复少或远处的倍周期而落选。"""
+    if len(peaks) < 2:
+        return None
+    # 干净的图上，远处的二、三倍峰可能仅因采样误差更高。近似等高时优先取短位移。
+    cutoff = min(peaks[1][1], 0.95 * peaks[0][1])
+    strong = sorted((p for p in peaks if p[1] >= cutoff), key=lambda p: np.hypot(*p[0]))
+    for a, b in _bases(strong[:2], min_dist):
+        if np.hypot(*a) >= min_dist:
+            score = _verified_score(acf, frac, a, b)
+            if score >= MIN_SCORE:
+                return Lattice(a, b, score)
+    return None
 
 
 def pick_best(cands: list[Lattice], tolerance: float = 0.85) -> Lattice | None:
@@ -330,6 +362,119 @@ def _resize_masked(
     return mean.astype(gray.dtype, copy=False), coverage
 
 
+def _signals(gray: np.ndarray, mask: np.ndarray):
+    """在解释力用图上复查。按需计算，先看大轮廓，再去掉慢变底色，最后忽略明暗极性。"""
+    yield prepare(gray, mask, 1.5)
+    g = np.where(mask, gray.astype(np.float32) - gray[mask].mean(), 0).astype(
+        np.float32
+    )
+    yield prepare(g - cv2.GaussianBlur(g, (0, 0), 3), mask, 0.75)
+    mean = cv2.GaussianBlur(g, (0, 0), 2)
+    variance = cv2.GaussianBlur(g * g, (0, 0), 2) - mean * mean
+    yield prepare(np.sqrt(np.maximum(variance, 0)), mask, 0.5)
+
+
+def _verified_score(acf, frac, a, b) -> float:
+    """两个基向量都要有支持，防止单向重复把平均分抬高。
+
+    各约两次重复时，沿轴平移能重叠一半，对角只剩约 1/4。只在已找到两轴后
+    用小重叠区验证 a±b，不用它们找峰。常规节点不足时仍须四个方向全部通过。
+    """
+    center = _center(acf)
+    h, w = acf.shape
+    ring = []
+    for i, v in enumerate((a, b, a + b, a - b)):
+        x, y = np.rint(center + v).astype(int)
+        if not (1 <= x < w - 1 and 1 <= y < h - 1):
+            return -1.0
+        if frac[y, x] < (MIN_OVERLAP if i < 2 else DIAGONAL_OVERLAP):
+            return -1.0
+        peak = float(acf[y - 1 : y + 2, x - 1 : x + 2].max())
+        if peak < (0.2 if i < 2 else 0.1):
+            return -1.0
+        ring.append(peak)
+    # 一条窄带反复平铺时，沿带宽的相关性接近 1，沿长边的偶然重合不能算第二个方向。
+    if min(ring[:2]) < 0.5 * max(ring[:2]):
+        return -1.0
+    score = lattice_score(acf, frac, a, b)
+    return float(np.mean(ring)) if score == -1.0 else score
+
+
+def _has_two_directions(gray, mask) -> bool:
+    """平行条纹的自相关是连续的脊，脊上的数值起伏不代表第二个周期。"""
+    # 只统计邻域完整的梯度，避免把破损边缘当成第二个方向。
+    valid = cv2.erode((mask > 0).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    gray = gray.astype(np.float32, copy=False)
+    dx = cv2.Sobel(gray, cv2.CV_32F, 1, 0)[1:-1, 1:-1]
+    dy = cv2.Sobel(gray, cv2.CV_32F, 0, 1)[1:-1, 1:-1]
+    gradients = np.stack((dx, dy))[:, valid[1:-1, 1:-1]].astype(float)
+    low, high = np.linalg.eigvalsh(gradients @ gradients.T)
+    return low > 1e-4 * high
+
+
+def _weak_axis(lat, acf, frac) -> bool:
+    """某方向的近邻几乎不相关时，不让另一方向的多个高峰单独决定结果。"""
+    for v in (lat.a, lat.b):
+        x, y = np.rint(_center(acf) + v).astype(int)
+        if 0 < y < acf.shape[0] - 1 and 0 < x < acf.shape[1] - 1:
+            if (
+                frac[y, x] >= MIN_OVERLAP
+                and acf[y - 1 : y + 2, x - 1 : x + 2].max() < 0.25 * lat.score
+            ):
+                return True
+    return False
+
+
+def _recover(half, mask, min_dist) -> list[Lattice]:
+    """常规搜索没有可靠默认项时，复查两向重复。搜索和交叉验证须在同一信号上通过。"""
+    if mask.sum() < 64:
+        return []
+    for z in _signals(half, mask):
+        acf, frac = autocorr(z, mask, DIAGONAL_OVERLAP)
+        peaks = find_peaks(np.where(frac >= MIN_OVERLAP, acf, 0), min_dist, limit=12)
+        pool = []
+        for a, b in _bases(peaks, min_dist):
+            if np.hypot(*a) < min_dist:
+                continue
+            score = _verified_score(acf, frac, a, b)
+            if score >= MIN_SCORE:
+                pool.append(Lattice(a, b, score))
+        if not pool:
+            continue
+        pool.sort(key=lambda lat: -lat.score)
+        seeds = pool[:POOL] + [pick_best(pool)]
+        best = pick_explained(rank_by_explain(seeds, z, mask, np.ones(2)))
+        if best is not None:
+            others = rank_by_explain(
+                variants(best, acf, frac, min_dist), z, mask, np.ones(2)
+            )
+            return [best] + others[:2]
+    return []
+
+
+def _check_supercell(best, direct, half, mask, k, z):
+    """远处的高峰可能拼出跨很多个花回的超胞。用最强峰直接构成的原胞复核。"""
+    if direct.area > 0.6 * best.area:
+        return best
+    # 短周期的四个近邻方向须有强支持，且原解的两向量都应落在这个小晶格上。
+    a, b = direct.a, direct.b
+    large, small = np.array([best.a, best.b]), np.array([a, b])
+    nearest = np.rint(large @ np.linalg.inv(small)) @ small
+    if np.any(
+        np.linalg.norm(large - nearest, axis=1) > 0.05 * np.linalg.norm(large, axis=1)
+    ):
+        return best
+    detail = explain(z, mask, a * k, b * k)
+    if detail is None or detail < MIN_EXPLAIN:
+        return best
+    # 布面轻微扭曲时，短周期跨多次平移后细节容易错位。再对比大轮廓的留出误差。
+    coarse = prepare(half, mask, 2.0)
+    winner = pick_explained(rank_by_explain([best, direct], coarse, mask, k))
+    if winner is not None and winner.area < best.area:
+        return Lattice(a, b, direct.score, detail)
+    return best
+
+
 def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
     """返回前三候选（工作图像素）和调试信息。"""
     h, w = gray.shape
@@ -339,19 +484,24 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
         (mask > 0).astype(np.float32),
         (max(1, round(w * f)), max(1, round(h * f))),
     )
+    if not _has_two_directions(small, small_mask):
+        return [], {"peaks": 0}
     # 取整后两轴的实际缩放比例可能不同，换回全分辨率时按轴分别除
     fxy = np.array([small.shape[1] / w, small.shape[0] / h])
-    acf, frac = autocorr(prepare(small, small_mask, 1.0), small_mask)
+    raw, frac = autocorr(prepare(small, small_mask, 1.0), small_mask, DIAGONAL_OVERLAP)
+    acf = np.where(frac >= MIN_OVERLAP, raw, 0)
     min_dist = max(8.0, 0.03 * min(small.shape))
-    cands = candidates(acf, frac, min_dist)
-    if not cands:
-        return [], {"peaks": 0}
+    peaks = find_peaks(acf, min_dist)
+    cands = candidates(acf, frac, min_dist, peaks=peaks)
+    direct = _direct_candidate(peaks, raw, frac, min_dist)
     # 候选池：自相关得分最高的几组、得分接近时面积最小的一组（干净的图上各种超胞得分
     # 几乎一样，最小原胞不一定排得进前几），以及它们的半周期、倍周期变体
     by_acf = sorted(cands, key=lambda c: -c.score)[:POOL]
     smallest = pick_best(cands)
     seeds = ([smallest] if smallest is not None else []) + by_acf[:3]
     pool = list(by_acf) + seeds[:1]
+    if direct is not None:
+        pool.append(direct)
     for c in seeds:
         pool += variants(c, acf, frac, min_dist)
 
@@ -366,10 +516,20 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
     k = np.array([half.shape[1] / small.shape[1], half.shape[0] / small.shape[0]])
     zmask = half_mask > 0
     best = pick_explained(rank_by_explain(pool, z, zmask, k))
-    if best is None:
+    if best is not None and direct is not None:
+        best = _check_supercell(best, direct, half, zmask, k, z)
+    if best is not None and best.score >= MIN_SCORE and _weak_axis(best, acf, frac):
+        # 已确认单向重复主导了得分，继续平滑只会放大另一向的偶然重合。
         return [], {"peaks": len(cands), "explain": None}
-    others = rank_by_explain(variants(best, acf, frac, min_dist), z, zmask, k)
-    ranked = [best] + others[:2]
+    ranked = []
+    if best is None or best.score < MIN_SCORE:
+        recovered = _recover(half, zmask, min_dist / 2)
+        ranked = [Lattice(c.a / k, c.b / k, c.score, c.explain) for c in recovered]
+    if not ranked:
+        if best is None:
+            return [], {"peaks": len(cands), "explain": None}
+        others = rank_by_explain(variants(best, acf, frac, min_dist), z, zmask, k)
+        ranked = [best] + others[:2]
 
     acf_full, frac_full = autocorr(prepare(gray, mask, 1.5), mask)
     out = []
@@ -382,4 +542,4 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
         if min(np.hypot(*a), np.hypot(*b)) < 8:
             continue
         out.append(Lattice(a, b, float(np.clip(lat.score, 0, 1)), lat.explain))
-    return out, {"peaks": len(cands), "search_scale": f, "explain": best.explain}
+    return out, {"peaks": len(cands), "search_scale": f, "explain": ranked[0].explain}
