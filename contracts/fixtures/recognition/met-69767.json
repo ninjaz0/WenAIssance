@@ -1,0 +1,62 @@
+{
+  "version": "0.1",
+  "id": "rc_met69767demo",
+  "image": { "id": "img_met69767demo" },
+  "motifs": [
+    { "kb": "dragon", "name": "龙纹", "confidence": 0.86 },
+    { "kb": "ruyi-cloud", "name": "如意云纹", "confidence": 0.61 }
+  ],
+  "out_of_taxonomy": false,
+  "composition": "wallpaper",
+  "rationale": "示例占位文字，不是模型输出：图中圆形团纹里有盘绕的龙形，团纹之间散布云头形纹样，按行错位重复排列。",
+  "similar": [
+    {
+      "source": {
+        "id": "met:67953",
+        "title": "Textile fragment with dragon medallions",
+        "period": "Qing dynasty (1644–1911) / 19th century",
+        "holder": "The Metropolitan Museum of Art",
+        "license": "CC0",
+        "url": "https://www.metmuseum.org/art/collection/search/67953"
+      },
+      "image": "https://images.metmuseum.org/CRDImages/as/web-large/LC-09_50_2388_obverse.jpg",
+      "score": 0.74
+    },
+    {
+      "source": {
+        "id": "met:69766",
+        "title": "Textile fragment with phoenix medallions",
+        "period": "Ming dynasty (1368–1644) / 17th century",
+        "holder": "The Metropolitan Museum of Art",
+        "license": "CC0",
+        "url": "https://www.metmuseum.org/art/collection/search/69766"
+      },
+      "image": "https://images.metmuseum.org/CRDImages/as/web-large/LC-46_133_20_obverse.jpg",
+      "score": 0.69
+    },
+    {
+      "source": {
+        "id": "met:39740",
+        "title": "Textile with Coiled Dragons",
+        "period": "Jin dynasty (1115–1234)",
+        "holder": "The Metropolitan Museum of Art",
+        "license": "CC0",
+        "url": "https://www.metmuseum.org/art/collection/search/39740"
+      },
+      "image": "https://images.metmuseum.org/CRDImages/as/web-large/DT5068.jpg",
+      "score": 0.58
+    }
+  ],
+  "period_distribution": [
+    { "label": "明", "count": 1 },
+    { "label": "清", "count": 1 },
+    { "label": "金", "count": 1 }
+  ],
+  "kb_cards": [],
+  "model": { "name": "example-vision-model", "at": "2026-12-15T08:00:00Z" },
+  "warnings": [
+    "示例文件：confidence、score、rationale 和模型名是手填占位，不用于评测",
+    "dragon、ruyi-cloud 两条知识库条目尚未核验，kb_cards 为空，知识卡显示“待核验”"
+  ],
+  "timing_ms": 0
+}

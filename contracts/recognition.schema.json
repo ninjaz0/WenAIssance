@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wenaissance.local/contracts/recognition.schema.json",
+  "title": "Recognition",
+  "description": "识纹结果，由 POST /api/recognize 产出。motifs、out_of_taxonomy、rationale 来自多模态模型，界面和导出文件上须标“AI 生成”；similar 和 period_distribution 来自参考图库检索。",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "0.1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^rc_[A-Za-z0-9]+$(?!\\n)"
+    },
+    "image": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^img_[A-Za-z0-9]+$(?!\\n)",
+          "description": "被识别的图。与同一张图的 analysis.image.id 相同。"
+        }
+      },
+      "required": ["id"]
+    },
+    "motifs": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "$ref": "#/$defs/motif"
+      },
+      "description": "母题候选，按 confidence 从高到低。"
+    },
+    "out_of_taxonomy": {
+      "type": "boolean",
+      "description": "模型认为不在 24 类母题之内。"
+    },
+    "composition": {
+      "$ref": "analysis.schema.json#/$defs/composition"
+    },
+    "rationale": {
+      "type": "string",
+      "description": "模型给出的判断依据。属于 AI 生成内容，界面上标“AI 生成”。"
+    },
+    "similar": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "$ref": "#/$defs/similar"
+      },
+      "description": "参考图库里的相似文物，按 score 从高到低。"
+    },
+    "period_distribution": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/periodCount"
+      },
+      "description": "similar 里文物的年代分布。界面只展示分布并注明“仅供参考”，不据此给出单一断代。"
+    },
+    "kb_cards": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/kbId"
+      },
+      "description": "可展示的知识卡编号，只含状态为“已核验”的知识库条目。未核验的母题不放进来，界面显示“待核验”。"
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "实际调用的模型名。"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$(?!\\n)",
+          "description": "调用时间，UTC，以 Z 结尾。"
+        }
+      },
+      "required": ["name", "at"]
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "timing_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "识纹总耗时，含模型调用和检索。"
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "motifs",
+    "out_of_taxonomy",
+    "composition",
+    "rationale",
+    "similar",
+    "period_distribution",
+    "kb_cards",
+    "model"
+  ],
+  "if": {
+    "properties": {
+      "out_of_taxonomy": {
+        "const": false
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "motifs": {
+        "type": "array",
+        "minItems": 1
+      }
+    }
+  },
+  "$defs": {
+    "httpsUrl": {
+      "title": "HttpsUrl",
+      "type": "string",
+      "pattern": "^https://[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]+$(?!\\n)",
+      "description": "https 地址。只允许 RFC 3986 的 ASCII 字符（非 ASCII 先百分号编码），不用 \\s 或 . 这类在 Ajv 和 Python 两端含义不同的写法；空白、控制字符、U+0085、U+FEFF 等一律拒绝。"
+    },
+    "kbId": {
+      "title": "KbId",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$(?!\\n)",
+      "description": "知识库条目编号，即 kb-entry 的 id，如 dragon、scroll-lotus。"
+    },
+    "motif": {
+      "title": "RecognizedMotif",
+      "type": "object",
+      "properties": {
+        "kb": {
+          "$ref": "#/$defs/kbId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "母题中文名，与知识库条目的 name 一致。"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": ["kb", "name", "confidence"]
+    },
+    "similar": {
+      "title": "SimilarArtifact",
+      "type": "object",
+      "properties": {
+        "source": {
+          "allOf": [
+            {
+              "$ref": "source.schema.json"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "$ref": "#/$defs/httpsUrl"
+                },
+                "license": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": ["url", "license"]
+            }
+          ],
+          "description": "相似文物的出处，必须带馆藏页链接和许可。"
+        },
+        "image": {
+          "anyOf": [
+            {
+              "$ref": "analysis.schema.json#/$defs/fileRef"
+            },
+            {
+              "$ref": "#/$defs/httpsUrl"
+            }
+          ],
+          "description": "缩略图。本地缓存用 /files/ 地址，否则用馆藏的 https 图片地址。"
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "相似度。"
+        }
+      },
+      "required": ["source", "image", "score"]
+    },
+    "periodCount": {
+      "title": "PeriodCount",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "年代标签，取自相似文物的 period，如“明”“清”。"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": ["label", "count"]
+    }
+  }
+}
