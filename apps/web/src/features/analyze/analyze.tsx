@@ -1,6 +1,6 @@
 // 解纹页：上传或拍照 → 框选 → 解纹 → 切换候选 → 生成纹谱进工作台。
 
-import type { Analysis } from "@wenaissance/contracts";
+import type { Analysis, Source } from "@wenaissance/contracts";
 import { Button, Panel } from "@wenaissance/ui";
 import {
   type ChangeEvent,
@@ -10,11 +10,24 @@ import {
   useState,
 } from "react";
 import { useNavigate } from "react-router";
-import { createDesign } from "../../app/design-store";
-import { ApiError, analyze, choose, isAbort, prepare } from "./api";
+import { createDesign, setRecognition } from "../../app/design-store";
+import {
+  ApiError,
+  analyze,
+  type Curated,
+  choose,
+  getSampleImage,
+  type Identification,
+  isAbort,
+  prepare,
+  recognize,
+} from "./api";
 import { Frame, type FrameMode, initialRoi } from "./frame";
 import { type Roi, roiProblem, type Size } from "./geometry";
+import { Knowledge } from "./knowledge";
 import { Result } from "./result";
+import { Samples } from "./samples";
+import { Xray } from "./xray";
 
 const MODES: [FrameMode, string][] = [
   ["full", "整图"],
@@ -22,7 +35,10 @@ const MODES: [FrameMode, string][] = [
   ["quad", "四点"],
 ];
 
-type Job = { kind: "analyze" } | { kind: "choose"; index: number; id: string };
+type Job =
+  | { kind: "analyze" }
+  | { kind: "recognize" }
+  | { kind: "choose"; index: number; id: string };
 type Selection = { mode: FrameMode; roi: Roi | null };
 type Outcome = { analysis: Analysis; selection: Selection };
 
@@ -31,7 +47,11 @@ const message = (err: unknown) =>
 
 export default function AnalyzePage() {
   const navigate = useNavigate();
-  const [image, setImage] = useState<{ blob: Blob; url: string } | null>(null);
+  const [image, setImage] = useState<{
+    blob: Blob;
+    url: string;
+    source?: Source;
+  } | null>(null);
   const [size, setSize] = useState<Size | null>(null);
   const [selection, setSelection] = useState<Selection>({
     mode: "full",
@@ -40,7 +60,11 @@ export default function AnalyzePage() {
   const { mode, roi } = selection;
   const [result, setResult] = useState<Outcome | null>(null);
   const [preparing, setPreparing] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [identification, setIdentification] = useState<Identification | null>(
+    null,
+  );
+  const [active, setActive] = useState<Job["kind"] | null>(null);
+  const busy = active !== null;
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
   const [pending, setPending] = useState<Job | null>(null);
@@ -70,7 +94,8 @@ export default function AnalyzePage() {
     epoch.current++;
     controller.current?.abort();
     controller.current = null;
-    setBusy(false);
+    setActive(null);
+    setIdentification(null);
     setPending(null);
     setResult(null);
     setError("");
@@ -78,6 +103,27 @@ export default function AnalyzePage() {
     setSize(null);
     setSelection({ mode: "full", roi: null });
     return epoch.current;
+  }
+
+  async function chooseSample(sample: Curated) {
+    const mine = reset();
+    const request = new AbortController();
+    controller.current = request;
+    setPreparing(true);
+    try {
+      // 精选图已按原图像素标注框选。重编码会令页面无法命中服务端预热的缓存。
+      const blob = await getSampleImage(sample, request.signal);
+      if (mine !== epoch.current) return;
+      setImage({ blob, url: URL.createObjectURL(blob), source: sample.source });
+      setSelection({ mode: sample.roi.type, roi: sample.roi });
+    } catch (err) {
+      if (mine === epoch.current) setError(message(err));
+    } finally {
+      if (mine === epoch.current) {
+        controller.current = null;
+        setPreparing(false);
+      }
+    }
   }
 
   async function pick(file: File | undefined) {
@@ -107,6 +153,7 @@ export default function AnalyzePage() {
   function changeSelection(next: Selection) {
     if (controller.current) return;
     setSelection(next);
+    setIdentification(null);
     setPending(null);
     setError("");
   }
@@ -117,7 +164,7 @@ export default function AnalyzePage() {
   async function run(job: Job, accessCode = code) {
     if (!image || controller.current) return;
     const box = mode === "full" ? null : roi;
-    if (job.kind === "analyze" && box) {
+    if (job.kind !== "choose" && box) {
       const problem = roiProblem(box);
       if (problem) return setError(problem);
     }
@@ -128,13 +175,31 @@ export default function AnalyzePage() {
       return setError("解纹结果已过期，请重新解纹后再切换候选");
     const request = new AbortController();
     controller.current = request;
-    setBusy(true);
+    setActive(job.kind);
     setError("");
     setPending(null);
     try {
+      if (job.kind === "recognize") {
+        setIdentification(null);
+        const next = await recognize(
+          image.blob,
+          box,
+          accessCode,
+          request.signal,
+          image.source,
+        );
+        if (!request.signal.aborted) setIdentification(next);
+        return;
+      }
       const next =
         job.kind === "analyze"
-          ? await analyze(image.blob, box, accessCode, request.signal)
+          ? await analyze(
+              image.blob,
+              box,
+              accessCode,
+              request.signal,
+              image.source,
+            )
           : await choose(job.id, job.index, accessCode, request.signal);
       if (!request.signal.aborted) setResult({ analysis: next, selection });
     } catch (err) {
@@ -153,7 +218,7 @@ export default function AnalyzePage() {
     } finally {
       if (controller.current === request && !request.signal.aborted) {
         controller.current = null;
-        setBusy(false);
+        setActive(null);
       }
     }
   }
@@ -179,6 +244,11 @@ export default function AnalyzePage() {
         main,
         source: { image: null, analysis, refs: main.sources },
       });
+      if (identification)
+        setRecognition(design.id, {
+          ...identification.result,
+          image: { id: analysis.image.id },
+        });
       navigate(`/workbench/${design.id}`);
     } catch (err) {
       setError(`生成纹谱失败：${message(err)}`);
@@ -225,8 +295,18 @@ export default function AnalyzePage() {
           </label>
         </div>
 
+        <Samples onSelect={chooseSample} />
         {image && (
           <>
+            {image.source && (
+              <p className="az-hint">
+                已载入推荐选区 ·{" "}
+                <a href={image.source.url} target="_blank" rel="noreferrer">
+                  {image.source.title}
+                </a>{" "}
+                · Met CC0
+              </p>
+            )}
             <fieldset className="az-modes" disabled={busy || !size}>
               <legend>框选方式</legend>
               {MODES.map(([value, label]) => (
@@ -272,12 +352,29 @@ export default function AnalyzePage() {
             >
               {analysis ? "重新解纹" : "开始解纹"}
             </Button>
+            <div className="az-actions">
+              <Button
+                disabled={busy || !size}
+                onClick={() => void run({ kind: "recognize" })}
+              >
+                {identification ? "重新识纹" : "开始识纹"}
+              </Button>
+              <span>
+                识纹会把选区发送给视觉模型，查找母题和相似馆藏。只做解纹时无需调用模型。
+              </span>
+            </div>
           </>
         )}
       </Panel>
 
       {(preparing || busy) && (
-        <p role="status">{preparing ? "正在读取图片…" : "正在解纹，请稍候…"}</p>
+        <p role="status">
+          {preparing
+            ? "正在读取图片…"
+            : active === "recognize"
+              ? "正在识纹，请稍候…"
+              : "正在解纹，请稍候…"}
+        </p>
       )}
       {error && (
         <p role="alert" className="az-error">
@@ -297,8 +394,15 @@ export default function AnalyzePage() {
         </form>
       )}
 
+      {identification && <Knowledge {...identification} />}
       {analysis && (
         <>
+          {!stale && (
+            <Xray
+              key={`${analysis.id}-${analysis.chosen}`}
+              analysis={analysis}
+            />
+          )}
           <Result
             analysis={analysis}
             busy={busy || stale}

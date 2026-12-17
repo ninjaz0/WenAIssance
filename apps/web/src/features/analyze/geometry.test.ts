@@ -75,6 +75,19 @@ it("四方连续画两族线，二方连续只画垂直于 a 的分隔线，基�
   expect(latticeLines(size, [2, 0], [0, 200])).toEqual([]);
 });
 
+it("已知循环单元时，晶格贴着花回四边，不穿过图心", () => {
+  const grid = latticeLines(
+    { width: 500, height: 400 },
+    [100, 0],
+    [0, 80],
+    [200, 160],
+  );
+  const xs = grid.filter(([x, , x2]) => x === x2).map(([x]) => x);
+  const ys = grid.filter(([, y, , y2]) => y === y2).map(([, y]) => y);
+  expect(xs).toEqual([0, 100, 200, 300, 400, 500]);
+  expect(ys).toEqual([0, 80, 160, 240, 320, 400]);
+});
+
 it("最小框选按服务端的面积下限判断：32×32 拦下，12×600 和 64×64 放行", () => {
   expect(MIN_ROI_AREA).toBe(4096);
   const rect = (w: number, h: number) => ({

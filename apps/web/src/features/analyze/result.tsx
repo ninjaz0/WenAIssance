@@ -3,7 +3,7 @@
 import type { Analysis } from "@wenaissance/contracts";
 import { Button, Panel } from "@wenaissance/ui";
 import { serviceUrl, workImage } from "./api";
-import { latticeLines } from "./geometry";
+import { isQuad, latticeLines } from "./geometry";
 
 const COMPOSITION: Record<Analysis["composition"], string> = {
   wallpaper: "四方连续",
@@ -34,7 +34,10 @@ export function Result({
 }) {
   const { image, lattices, chosen, cell } = analysis;
   const lattice = chosen === null ? null : lattices[chosen];
-  const lines = lattice ? latticeLines(image, lattice.a, lattice.b) : [];
+  const origin = isQuad(cell?.quad) ? cell.quad[0] : undefined;
+  const lines = lattice
+    ? latticeLines(image, lattice.a, lattice.b, origin)
+    : [];
 
   return (
     <div className="az-result">

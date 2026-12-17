@@ -1,8 +1,17 @@
 // 调用视觉服务的解纹接口。返回值先过 analysis 契约，不合格的结果不交给页面。
 // 请求和 /files/ 资源都按 VITE_API_BASE 解析；留空时走同源，契约里仍存相对地址。
 
-import { type Analysis, validateAnalysis } from "@wenaissance/contracts";
-import type { Roi } from "./geometry";
+import {
+  type Analysis,
+  type KbEntry,
+  type Recognition,
+  type Source,
+  validateAnalysis,
+  validateKbEntry,
+  validateRecognition,
+  validateSource,
+} from "@wenaissance/contracts";
+import { type Roi, roiProblem } from "./geometry";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -38,12 +47,12 @@ export function serviceUrl(path: string): string {
 export const isAbort = (err: unknown) =>
   err instanceof DOMException && err.name === "AbortError";
 
-async function call(
+async function request(
   path: string,
   init: RequestInit,
   code: string,
   signal?: AbortSignal,
-): Promise<Analysis> {
+): Promise<unknown> {
   const headers = new Headers(init.headers);
   if (code) headers.set("X-Access-Code", code);
   let response: Response;
@@ -67,6 +76,16 @@ async function call(
         : (MESSAGES[response.status] ?? `解纹失败（HTTP ${response.status}）`),
     );
   }
+  return body;
+}
+
+async function call(
+  path: string,
+  init: RequestInit,
+  code: string,
+  signal?: AbortSignal,
+): Promise<Analysis> {
+  const body = await request(path, init, code, signal);
   if (!validateAnalysis(body)) {
     const where = validateAnalysis.errors?.[0]?.instancePath || "/";
     throw new ApiError(502, "contract", `解纹结果不符合契约，位置 ${where}`);
@@ -74,16 +93,132 @@ async function call(
   return body;
 }
 
+export type Curated = { source: Source; image: string; roi: Roi };
+
+function validSample(value: unknown): value is Curated {
+  if (!value || typeof value !== "object") return false;
+  const { image, source, roi } = value as Partial<Curated>;
+  return (
+    typeof image === "string" &&
+    /^\/files\/curated\/[1-5]\.jpg$/.test(image) &&
+    validateSource(source) &&
+    source.license === "CC0" &&
+    /^met:\d+$/.test(source.id) &&
+    source.url ===
+      `https://www.metmuseum.org/art/collection/search/${source.id.slice(4)}` &&
+    !!roi &&
+    (roi.type === "rect" || roi.type === "quad") &&
+    Array.isArray(roi.points) &&
+    roi.points.length === 4 &&
+    roi.points.every(
+      (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite),
+    ) &&
+    !roiProblem(roi)
+  );
+}
+
+export async function getSamples(signal: AbortSignal): Promise<Curated[]> {
+  const entries = await request(
+    "/files/curated/index.json",
+    { method: "GET", cache: "no-cache" },
+    "",
+    signal,
+  );
+  if (
+    !Array.isArray(entries) ||
+    entries.length !== 5 ||
+    !entries.every(validSample) ||
+    new Set(entries.map((e) => e.source.id)).size !== entries.length ||
+    new Set(entries.map((e) => e.image)).size !== entries.length
+  )
+    throw new Error("精选图清单不完整，请重新准备");
+  return entries;
+}
+
+export async function getSampleImage(
+  sample: Curated,
+  signal: AbortSignal,
+): Promise<Blob> {
+  const response = await fetch(serviceUrl(sample.image), {
+    signal,
+    cache: "no-cache",
+  });
+  if (!response.ok) throw new Error("这张精选图暂时无法读取，请换一张");
+  return response.blob();
+}
+
+function formData(image: Blob, roi: Roi | null, source?: Source) {
+  const form = new FormData();
+  form.append("file", image, image instanceof File ? image.name : "photo.jpg");
+  if (roi) form.append("roi", JSON.stringify(roi));
+  if (source) form.append("source", JSON.stringify(source));
+  return form;
+}
+
 export function analyze(
   image: Blob,
   roi: Roi | null,
   code = "",
   signal?: AbortSignal,
+  source?: Source,
 ): Promise<Analysis> {
-  const form = new FormData();
-  form.append("file", image, image instanceof File ? image.name : "photo.jpg");
-  if (roi) form.append("roi", JSON.stringify(roi));
-  return call("/api/analyze", { method: "POST", body: form }, code, signal);
+  return call(
+    "/api/analyze",
+    { method: "POST", body: formData(image, roi, source) },
+    code,
+    signal,
+  );
+}
+
+export type Identification = {
+  result: Recognition;
+  cards: KbEntry[];
+  kbUnavailable: boolean;
+};
+
+export async function recognize(
+  image: Blob,
+  roi: Roi | null,
+  code = "",
+  signal?: AbortSignal,
+  source?: Source,
+): Promise<Identification> {
+  const result = await request(
+    "/api/recognize",
+    { method: "POST", body: formData(image, roi, source) },
+    code,
+    signal,
+  );
+  if (!validateRecognition(result))
+    throw new ApiError(502, "contract", "识纹结果不符合契约");
+  let cards: KbEntry[] = [];
+  let kbUnavailable = false;
+  if (!result.out_of_taxonomy && result.kb_cards.length) {
+    try {
+      const entries = await request("/api/kb", { method: "GET" }, code, signal);
+      if (!Array.isArray(entries)) throw new Error("知识库格式有误");
+      cards = entries.filter(
+        (entry): entry is KbEntry =>
+          validateKbEntry(entry) &&
+          entry.verified.status === "verified" &&
+          entry.citations.some((c) => c.trim()) &&
+          result.kb_cards.includes(entry.id) &&
+          result.motifs.some((m) => m.kb === entry.id && m.name === entry.name),
+      );
+    } catch (err) {
+      if (isAbort(err) || signal?.aborted) throw err;
+      kbUnavailable = true;
+    }
+  }
+  // 保存到设计中的可展示条目也以最新核验状态为准。
+  return {
+    result: {
+      ...result,
+      kb_cards: result.kb_cards.filter((id) => cards.some((c) => c.id === id)),
+    },
+    cards,
+    kbUnavailable,
+  };
 }
 
 export function choose(

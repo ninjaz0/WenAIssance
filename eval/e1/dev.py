@@ -7,7 +7,8 @@
 逐张调用 `/api/analyze`（整图，不框选），把 `symmetry.group` 与标签比较：
 - 四方连续：群名准确率、旋转次数准确率（群名留空时按通过的旋转操作推旋转次数）
 - 团花：旋转次数准确率、群名（Cn / Dn）准确率
-群名留空算错，单独计数。明细写到 `var/eval/e1/<集名>/results.json`。
+群名留空算错，单独计数。全量明细写到 `var/eval/e1/<集名>/results.json`。
+使用 `--only` 时只写同目录的 `results-filtered.json`，没有匹配项时不写文件。
 """
 
 import argparse
@@ -50,8 +51,15 @@ def main(argv=None) -> int:
 
     base = ROOT / "var" / "eval" / "e1" / args.name
     labels = json.loads((base / "labels.json").read_text("utf-8"))
-    if args.only:
-        labels = [x for x in labels if x["id"].startswith(args.only)]
+    output = base / "results.json"
+    if args.only is not None:
+        prefix = args.only.strip()
+        if not prefix:
+            parser.error("--only 的编号前缀不能为空")
+        labels = [x for x in labels if x["id"].startswith(prefix)]
+        if not labels:
+            parser.error(f"没有匹配前缀 {prefix!r} 的样本")
+        output = base / "results-filtered.json"
     client = TestClient(
         create_app(Settings(var_dir=base / "service")), raise_server_exceptions=False
     )
@@ -76,10 +84,11 @@ def main(argv=None) -> int:
                 "ms": an["timing_ms"],
             }
         )
-    (base / "results.json").write_text(
+    output.write_text(
         json.dumps(results, ensure_ascii=False, indent=1), "utf-8", newline="\n"
     )
 
+    print(f"评测明细已写入 {output}")
     for comp, title in (("wallpaper", "四方连续"), ("rosette", "团花")):
         rows = [r for r in results if r["composition"] == comp]
         if not rows:
