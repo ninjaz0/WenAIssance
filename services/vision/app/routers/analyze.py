@@ -85,7 +85,7 @@ def analyze(
         request.app.state.settings.var_dir, "analyze", request.app.state.storage
     )
     cache_key = make_key(data, {"roi": roi_obj, "px_per_mm": px_per_mm, "source": src})
-    if (hit := cache.get(cache_key)) is not None:
+    if (hit := cache.get(cache_key, contract="analysis")) is not None:
         return _from_cache(request, hit, started)
     try:
         img = decode(data)

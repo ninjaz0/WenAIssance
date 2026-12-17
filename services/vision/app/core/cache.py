@@ -19,6 +19,8 @@ import tempfile
 from functools import cache
 from pathlib import Path
 
+from .contracts import contract_errors
+from .errors import ApiError
 from .storage import Storage
 
 APP = Path(__file__).resolve().parents[1]
@@ -67,15 +69,18 @@ class ResultCache:
     def _path(self, key: str) -> Path:
         return self.dir / f"{key}.json"
 
-    def get(self, key: str) -> dict | None:
+    def get(self, key: str, *, contract: str) -> dict | None:
         path = self._path(key)
         try:
             result = json.loads(path.read_text("utf-8"))
-        except (OSError, ValueError):
-            return None
-        for url in _file_urls(result):
-            if not self.storage.path_for(url.removeprefix("/files/")).exists():
+            # 旧版或损坏的缓存即使能解析成 JSON，也不一定是有效的接口结果。
+            if not isinstance(result, dict) or contract_errors(contract, result):
                 return None
+            for url in _file_urls(result):
+                if not self.storage.path_for(url.removeprefix("/files/")).is_file():
+                    return None
+        except (OSError, ValueError, ApiError):
+            return None
         return result
 
     def put(self, key: str, result: dict) -> None:

@@ -74,11 +74,18 @@ def test_missing_files_fall_back_to_fresh_analysis(api, png, make_client, tmp_pa
     assert HIT_WARNING not in again["warnings"]
 
 
-def test_corrupt_cache_file_is_ignored(api, png, tmp_path):
+@pytest.mark.parametrize("contents", ["{", "{}", "[]", '{"warnings":[]}', "null"])
+def test_corrupt_cache_is_rebuilt_then_reused(api, png, tmp_path, contents):
     first = _post(api, png)
-    for path in (tmp_path / "var" / "cache" / "analyze").glob("*.json"):
-        path.write_text("{", encoding="utf-8")
-    assert _post(api, png)["id"] != first["id"]
+    (path,) = (tmp_path / "var" / "cache" / "analyze").glob("*.json")
+    path.write_text(contents, encoding="utf-8")
+    second = _post(api, png)
+    assert second["id"] != first["id"]
+    assert HIT_WARNING not in second["warnings"]
+    assert json.loads(path.read_text("utf-8")) == second
+    third = _post(api, png)
+    assert third["id"] == second["id"]
+    assert HIT_WARNING in third["warnings"]
 
 
 def test_hit_restores_default_candidate_after_choose(api, png):
