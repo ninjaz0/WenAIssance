@@ -5,6 +5,7 @@ import io
 import json
 import urllib.error
 import urllib.parse
+from http.client import IncompleteRead
 from types import SimpleNamespace
 
 import pytest
@@ -227,6 +228,61 @@ def test_fetch_retries_429():
     fetcher = fm.Fetcher(fm.RateLimiter(4, clock=c.clock, sleep=c.sleep), get)
     assert fetcher.fetch("u") == b"ok"
     assert len(attempts) == 3
+
+
+def test_fetch_survives_short_network_outage():
+    """DNS 失败几次后恢复：不中断，退避等待逐次加长且不超过 60 秒。"""
+    c = FakeClock()
+    attempts = []
+
+    def get(url):
+        attempts.append(url)
+        if len(attempts) <= 6:
+            raise urllib.error.URLError(OSError(-2, "Name or service not known"))
+        if len(attempts) == 7:
+            raise TimeoutError("read timed out")
+        return b"ok"
+
+    fetcher = fm.Fetcher(fm.RateLimiter(4, clock=c.clock, sleep=c.sleep), get)
+    assert fetcher.fetch("u") == b"ok"
+    assert len(attempts) == 8
+
+
+@pytest.mark.parametrize("failures", [1, 3])
+def test_fetch_retries_incomplete_response(failures):
+    """读到半张图片时整次重试，超过上限则报错，不返回残缺数据。"""
+    c = FakeClock()
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        if len(calls) <= failures:
+            raise IncompleteRead(b"part", 4)
+        return b"complete"
+
+    fetcher = fm.Fetcher(fm.RateLimiter(4, clock=c.clock, sleep=c.sleep), get)
+    if failures == 1:
+        assert fetcher.fetch("image", net_retries=2) == b"complete"
+        assert calls == ["image"] * 2
+    else:
+        with pytest.raises(IncompleteRead):
+            fetcher.fetch("image", net_retries=2)
+        assert calls == ["image"] * 3
+
+
+def test_fetch_gives_up_after_long_outage():
+    c = FakeClock()
+
+    def get(url):
+        raise urllib.error.URLError(OSError(-2, "Name or service not known"))
+
+    fetcher = fm.Fetcher(fm.RateLimiter(4, clock=c.clock, sleep=c.sleep), get)
+    try:
+        fetcher.fetch("u", net_retries=2)
+    except urllib.error.URLError:
+        pass
+    else:
+        raise AssertionError("长时间断网应当报错退出")
 
 
 def test_safe_url_escapes_spaces():

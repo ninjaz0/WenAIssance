@@ -27,5 +27,8 @@
 | python-multipart | 0.0.34 | Apache-2.0 | `/api/analyze` 接收上传图片的表单 | A |
 | python-dotenv | 1.2.4 | BSD-3-Clause | 视觉服务读取根目录 `.env` | A |
 | pytest | 9.2.0 | MIT | 视觉服务与契约的 Python 测试 | A |
+| PyTorch | 2.15.0 | BSD-3-Clause | 运行 DINOv2，给参考图库算视觉向量；在可选依赖组 `embed` 里，Linux 用 CPU 版 | A |
+| Transformers | 5.27.0 | Apache-2.0 | 加载 DINOv2 模型；同在 `embed` 组 | A |
+| DINOv2 ViT-B 权重（facebook/dinov2-base，版本 f9e44c8） | — | Apache-2.0 | 参考图库和查询图的视觉向量，按需从 Hugging Face 下载，不进仓库 | A |
 
-C 组登记的版本为独立联调环境实测值，未改动共享依赖清单。B 组的两项测试工具已锁定为仓库根目录的开发依赖。A 组五项锁定在 `services/vision/uv.lock`，FastAPI、uvicorn、httpx、jsonschema、referencing、ruamel.yaml、Segno 与 C 组登记的版本相同。其他成员请补录各自依赖。C 组数字模板和几何示意图仅作展示，不保证实物打褶精度。
+C 组登记的版本为独立联调环境实测值，未改动共享依赖清单。B 组的两项测试工具已锁定为仓库根目录的开发依赖。A 组各项锁定在 `services/vision/uv.lock`，PyTorch、Transformers 在可选依赖组 `embed` 里，`pnpm setup` 默认不装；FastAPI、uvicorn、httpx、jsonschema、referencing、ruamel.yaml、Segno 与 C 组登记的版本相同。其他成员请补录各自依赖。C 组数字模板和几何示意图仅作展示，不保证实物打褶精度。
