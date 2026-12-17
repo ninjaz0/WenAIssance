@@ -36,6 +36,7 @@ ORDER = {
     **dict.fromkeys(["p3", "p3m1", "p31m"], 3),
     **dict.fromkeys(["p6", "p6m"], 6),
 }
+FRIEZES = ["p1", "p11g", "p1m1", "p11m", "p2", "p2mg", "p2mm"]
 SQUARE = {"p4", "p4m", "p4g"}
 HEX = {"p3", "p3m1", "p31m", "p6", "p6m"}
 
@@ -191,6 +192,7 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--per-rosette", type=int, default=10, help="每个旋转次数几张，C、D 各半"
     )
+    parser.add_argument("--per-frieze", type=int, default=0, help="每个带饰群几张")
     parser.add_argument("--jobs", type=int, default=8)
     args = parser.parse_args(argv)
 
@@ -229,6 +231,28 @@ def main(argv=None) -> int:
             jobs.append((path, None, PX / (spec["repeat"]["w"] / 25.4)))
             labels.append(
                 {"id": wid, "composition": "rosette", "group": group, "order": n}
+            )
+
+    # 带饰只沿横向重复，渲染区域高度恰好一个花回。单独加前缀以区分同名壁纸群。
+    for group in FRIEZES:
+        for k in range(args.per_frieze):
+            wid = f"band-{group}-{k:02d}"
+            spec = wallpaper(rng, "p1", wid)
+            spec["name"] = f"合成带饰 {group}"
+            spec["layers"][1].update(type="frieze", group=group)
+            path = out / f"{wid}.json"
+            path.write_text(
+                json.dumps(spec, ensure_ascii=False, indent=1), "utf-8", newline="\n"
+            )
+            region = f"{REGION_MM}x{spec['repeat']['h']}"
+            jobs.append((path, region, PX / (REGION_MM / 25.4)))
+            labels.append(
+                {
+                    "id": wid,
+                    "composition": "frieze",
+                    "group": group,
+                    "order": 2 if group.startswith("p2") else 1,
+                }
             )
 
     with ThreadPoolExecutor(args.jobs) as pool:
