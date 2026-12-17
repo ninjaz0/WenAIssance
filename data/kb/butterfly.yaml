@@ -1,0 +1,17 @@
+version: "0.1"
+id: butterfly
+name: 蝴蝶纹
+aliases: []
+category: 动物
+definition: 以蝴蝶为题材的纹样，可与牡丹等花卉组合。
+meaning: 与瓜纹组合时寓意“瓜瓞绵绵”。
+combos: [牡丹纹]
+periods: []
+carriers: [刺绣, 丝织物, 粉彩瓷]
+structures: []
+usage_hint: null
+citations:
+  - https://www.metmuseum.org/art/collection/search/39735
+  - https://www.dpm.org.cn/collection/ceramic/227786.html
+examples: ["met:39735", "met:65941", "met:62895"]
+verified: { by: null, date: null, status: draft }
