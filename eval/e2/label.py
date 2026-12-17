@@ -13,7 +13,7 @@
   n、m 填在“跨几个周期”里。跨多个周期点能减小误差。
 - 有心排列（错行、品字形）的原胞是斜的，第二个点要点在错开的那个等价点上，不要点正上方的。
 - 以纹样形状为准。配色在重复之间轮换、导致配色周期更大时，勾选“配色周期更大”并在备注里写明。
-- 图里没有二维重复选“没有二维晶格”，看不清或拿不准选“拿不准”。这两类不计入正确率。
+- 图里没有二维重复选“没有二维晶格”，看不清或拿不准选“拿不准”。两类都要复核，整批只能预演。
 
 导出的文件放到 `eval/e2/labels/<样本集>-<标注人>.jsonl`，再用 `eval/e2/score.py` 评测。
 """
@@ -55,7 +55,7 @@ def build(name: str, out: Path, labels: list[dict]) -> tuple[Path, list[str]]:
             continue
         work = work_image(path, sample["roi"])
         file = f"work/{sample['id'].replace(':', '-')}.png"
-        cv2.imwrite(str(folder / file), work)
+        (folder / file).write_bytes(cv2.imencode(".png", work)[1].tobytes())
         items.append(
             {
                 "id": sample["id"],
@@ -102,6 +102,7 @@ input[type=number] { width: 3.5em; }
 <body>
 <div id="side">
   <p>标注人 <input id="who" size="10"></p>
+  <p id="author"></p>
   <p><button id="export">导出 JSONL</button><label>导入 <input id="import" type="file" accept=".jsonl"></label></p>
   <div id="list"></div>
 </div>
@@ -121,7 +122,7 @@ input[type=number] { width: 3.5em; }
     <button id="prev">上一张</button><button id="next">下一张</button>
     <span>备注 <input id="note" size="30"></span>
     <span id="info"></span>
-    <div id="help">依次点原点 O、第一方向第 n 个等价点 A、第二方向第 m 个等价点 B，可拖动修改。标最小平移周期（原胞）：错行排列要点错开的等价点。以形状为准，配色轮换另行勾选。每次改动自动保存在本机浏览器，完成后导出。</div>
+    <div id="help">先填写标注人，再依次点原点 O、第一方向第 n 个等价点 A、第二方向第 m 个等价点 B。可拖动修改。标最小平移周期（原胞），错行排列要点错开的等价点。以形状为准，配色轮换另行勾选。每次改动自动保存在本机浏览器，完成后导出。操作说明由 AI 生成。</div>
   </div>
   <div id="wrap"><canvas id="cv"></canvas></div>
 </div>
@@ -137,9 +138,11 @@ let idx = 0, img = new Image(), pts = [], drag = -1, scale = 1;
 function cur() { return DATA.items[idx]; }
 function rec() { return store[cur().id] || {}; }
 function save() {
-  const it = cur(), st = document.querySelector("input[name=st]:checked");
+  const it = cur(), st = document.querySelector("input[name=st]:checked"), old = rec();
+  const who = $("who").value.trim();
+  if (!who) { alert("请先填写标注人，这次修改未保存"); open(idx); $("who").focus(); return; }
   const r = { id: it.id, set: DATA.set, status: st ? st.value : "unsure", work: it.work,
-    annotator: $("who").value.trim(), labeled_at: new Date().toISOString(),
+    annotator: who, labeled_at: new Date().toISOString(),
     note: $("note").value.trim(), color_varies: $("color").checked, tool: "eval/e2/label.py" };
   if (pts.length === 3) {
     const na = Math.max(1, +$("na").value || 1), nb = Math.max(1, +$("nb").value || 1);
@@ -149,12 +152,21 @@ function save() {
     r.span = [na, nb]; r.points = pts.map((p) => p.slice());
   }
   if (r.status === "ok" && !r.a) r.status = "unsure";
+  // 单纯查看或把点拖回原处时，不改变署名和时间。
+  const unchanged = ["status", "note", "color_varies", "points", "span"].every(
+    (k) => JSON.stringify(r[k]) === JSON.stringify(old[k])
+  );
+  if (unchanged) return;
+  const prev = old.annotator && old.annotator !== who ? old.annotator : old.previous_annotator;
+  if (prev) r.previous_annotator = prev;
   store[it.id] = r;
   localStorage.setItem(KEY, JSON.stringify(store));
-  localStorage.setItem("e2-label-who", $("who").value.trim());
   list(); draw();
 }
 function list() {
+  const r = rec();
+  $("author").textContent = (r.annotator ? "本图由 " + r.annotator + " 标注" : "本图尚未署名")
+    + (r.previous_annotator ? "，上次由 " + r.previous_annotator + " 标注" : "");
   $("list").innerHTML = "";
   DATA.items.forEach((it, i) => {
     const b = document.createElement("button"), r = store[it.id];
@@ -166,6 +178,7 @@ function list() {
   });
 }
 function open(i) {
+  drag = -1;
   idx = (i + DATA.items.length) % DATA.items.length;
   const it = cur(), r = rec();
   $("name").textContent = (idx + 1) + "/" + DATA.items.length + " " + it.id + " " + it.title;
@@ -222,8 +235,13 @@ $("cv").onmousedown = (e) => {
   }
 };
 $("cv").onmousemove = (e) => { if (drag >= 0) { pts[drag] = pos(e); draw(); } };
-window.onmouseup = () => { if (drag >= 0) { drag = -1; save(); } };
-for (const id of ["na", "nb", "note", "color", "who"]) $(id).onchange = save;
+window.onmouseup = () => {
+  if (drag < 0) return;
+  drag = -1;
+  if (JSON.stringify(pts) !== JSON.stringify(rec().points)) save();
+};
+for (const id of ["na", "nb", "note", "color"]) $(id).onchange = save;
+$("who").onchange = () => localStorage.setItem("e2-label-who", $("who").value.trim());
 document.querySelectorAll("input[name=st]").forEach((x) => (x.onchange = save));
 $("zoom").onchange = draw; $("grid").onchange = draw; window.onresize = draw;
 $("clear").onclick = () => { pts = []; save(); };
@@ -231,15 +249,39 @@ $("prev").onclick = () => open(idx - 1); $("next").onclick = () => open(idx + 1)
 $("export").onclick = () => {
   const who = $("who").value.trim();
   if (!who) { alert("先填标注人"); return; }
-  const lines = DATA.items.filter((it) => store[it.id]).map((it) => JSON.stringify({ ...store[it.id], annotator: who }));
+  const records = DATA.items.map((it) => store[it.id]).filter(Boolean);
+  if (!records.length) { alert("还没有可导出的标注"); return; }
+  const unsigned = records.filter((r) => !r.annotator?.trim());
+  if (unsigned.length && !confirm(`有 ${unsigned.length} 条未署名记录，将保留空署名供复核。继续导出？`)) return;
+  const names = [...new Set(records.map((r) => r.annotator).filter(Boolean))];
+  if (names.length > 1 && !confirm(`文件将保留 ${names.join("、")} 各自的署名。继续导出？`)) return;
+  const lines = records.map((r) => JSON.stringify(r));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([lines.join("\\n") + "\\n"], { type: "application/jsonl" }));
   a.download = `${DATA.set}-${who}.jsonl`; a.click();
 };
 $("import").onchange = async (e) => {
-  const text = await e.target.files[0].text();
-  for (const line of text.split("\\n")) if (line.trim()) { const r = JSON.parse(line); store[r.id] = r; }
-  localStorage.setItem(KEY, JSON.stringify(store)); open(idx);
+  const file = e.target.files[0];
+  if (!file) return;
+  e.target.value = "";
+  const text = await file.text();
+  const incoming = new Map();
+  try {
+    for (const line of text.split("\\n")) {
+      if (!line.trim()) continue;
+      const r = JSON.parse(line);
+      if (!DATA.items.some((it) => it.id === r.id) || (r.set && r.set !== DATA.set)) {
+        throw new Error("标注与本批图片不匹配");
+      }
+      if (incoming.has(r.id)) throw new Error("文件含重复编号 " + r.id);
+      incoming.set(r.id, r);
+    }
+  } catch (err) { alert("未导入文件。" + err.message); return; }
+  const conflicts = [...incoming.keys()].filter((id) => store[id]);
+  if (conflicts.length && !confirm(`导入将替换 ${conflicts.length} 条已有标注及署名。是否继续？`)) return;
+  for (const [id, r] of incoming) store[id] = r;
+  localStorage.setItem(KEY, JSON.stringify(store));
+  open(idx);
 };
 open(0);
 </script>

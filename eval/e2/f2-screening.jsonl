@@ -271,4 +271,6 @@
 {"rank": 270, "id": "met:68962", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（多为黑白档案照、条带、标签遮挡或看不出重复），未逐张记录原因"}
 {"rank": 271, "id": "met:69949", "stage": "初筛", "decision": "reject", "reason": "缩略图初筛未入围（多为黑白档案照、条带、标签遮挡或看不出重复），未逐张记录原因"}
 {"rank": 272, "id": "met:66428", "stage": "复看", "decision": "accept", "reason": "云龙纹，横向约 3 个、纵向约 2 个重复"}
+{"rank": 273, "id": "met:68614", "stage": "补核", "decision": "reject", "reason": "初筛原因未留存。按固定顺序补看原图，成对袖边为人物景物长条，未见完整二维平铺重复"}
+{"rank": 274, "id": "met:68588", "stage": "补核", "decision": "reject", "reason": "初筛原因未留存。按固定顺序补看原图，黑白档案照中的成对袖边为狭长条带，不符合彩色平铺条件"}
 {"rank": 275, "id": "met:50492", "stage": "复看", "decision": "spare", "reason": "龙凤卷草，重复多；排第 11，已满 10 张，作备选"}

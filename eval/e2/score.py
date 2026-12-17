@@ -10,8 +10,8 @@
 且两个格点构成候选晶格的一组基（面积一致，不是子晶格），才算对。错误按面积比归为半周期、
 倍周期、其他和没有晶格。
 
-正式结果需要同时满足：样本集里每张都有人工标注，标注人不是 AI，标注时的工作图尺寸与本次
-解纹一致。不满足时报告标为“预演”，只能用于调试，不能写进 `eval/RESULTS.md`。
+正式结果要求固定样本集全部具备可计分的人工标注，标注时的工作图尺寸与本次解纹一致。
+缺标注或无法判定的样本不从分母里扣除。预演只能用于调试，不能写进 `eval/RESULTS.md`。
 
 每次运行使用新的临时服务目录，不读解纹缓存，耗时是首次分析的耗时。结果写到
 `var/eval/e2/score/<样本集>/`：`results.json`、`report.md`，以及每张失败样本的叠图。
@@ -37,6 +37,8 @@ from eval.e2 import testset  # noqa: E402
 
 TOL = 0.05
 LIMIT_MS = 8000
+EXPECTED = {"e2": 50, "f2": 20}
+F2_TOP1 = 16
 SEARCH = 4  # 在候选晶格里找格点时，系数绝对值的上限
 AI_NAMES = re.compile(r"claude|codex|gpt|gemini|qwen|llm|ai\b|模型|自动", re.I)
 
@@ -47,6 +49,8 @@ AI_NAMES = re.compile(r"claude|codex|gpt|gemini|qwen|llm|ai\b|模型|自动", re
 def reduce_basis(a, b) -> tuple[np.ndarray, np.ndarray]:
     """拉格朗日—高斯约化：返回同一晶格的最短基，|a| ≤ |b|。"""
     a, b = np.asarray(a, float), np.asarray(b, float)
+    if any(v.shape != (2,) or not np.isfinite(v).all() for v in (a, b)):
+        raise ValueError("基向量必须包含两个有限坐标")
     if abs(a[0] * b[1] - a[1] * b[0]) < 1e-9:
         raise ValueError("两个基向量共线，不构成二维晶格")
     if a @ a > b @ b:
@@ -113,24 +117,38 @@ def _inside(p1, p2, q1, q2, tol: float) -> bool:
 
 
 def load_labels(paths: list[Path]) -> tuple[dict[str, dict], list[str]]:
-    """读标注文件。同一编号以最后一条为准。返回 (编号到标注, 问题)。"""
+    """读标注文件。重复编号须先人工核对，不能靠文件顺序决定真值。"""
     labels: dict[str, dict] = {}
     problems: list[str] = []
     for path in paths:
         for rec in testset.read_jsonl(path):
             rid = rec.get("id", "?")
-            who = (rec.get("annotator") or "").strip()
-            if not who:
+            if rid in labels:
+                problems.append(f"{rid}：存在重复标注，请核对后保留一条")
+                continue
+            who = rec.get("annotator")
+            if not isinstance(who, str) or not who.strip():
                 problems.append(f"{rid}：没有标注人")
             elif AI_NAMES.search(who):
                 problems.append(f"{rid}：标注人“{who}”看起来是 AI，不算人工真值")
             if rec.get("status") not in ("ok", "none", "unsure"):
                 problems.append(f"{rid}：状态应为 ok、none 或 unsure")
             if rec.get("status") == "ok":
+                work = rec.get("work")
+                valid_work = (
+                    isinstance(work, list)
+                    and len(work) == 2
+                    and all(type(n) is int and n > 0 for n in work)
+                )
+                if not valid_work:
+                    problems.append(f"{rid}：缺少有效的工作图尺寸")
                 try:
                     reduce_basis(rec["a"], rec["b"])
-                except (KeyError, TypeError, ValueError):
-                    problems.append(f"{rid}：基向量缺失或共线")
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    problems.append(f"{rid}：基向量缺失、无效或共线")
+                    continue
+                if not valid_work:
+                    continue
             labels[rid] = rec
     return labels, problems
 
@@ -177,13 +195,16 @@ def summarize(samples: list[dict], labels: dict[str, dict], runs: dict[str, dict
     scored = [i for i in ids if labels.get(i, {}).get("status") == "ok" and i in runs]
     judged = {i: runs[i]["judge"] for i in scored if runs[i].get("judge")}
     failed_runs = [i for i in ids if runs.get(i, {}).get("error")]
-    times = [runs[i]["wall_ms"] for i in ids if runs.get(i, {}).get("wall_ms")]
+    times = [
+        runs[i]["wall_ms"] for i in ids if runs.get(i, {}).get("wall_ms") is not None
+    ]
     kinds: dict[str, int] = {}
     for j in judged.values():
         if not j["top1"]:
             kinds[j["kind"]] = kinds.get(j["kind"], 0) + 1
     return {
         "total": len(ids),
+        "no_candidates": [i for i in ids if runs.get(i, {}).get("lattices") == []],
         "labeled": len(ids) - len(missing),
         "missing": missing,
         "unsure": unsure,
@@ -211,18 +232,40 @@ def _time_stats(times: list[int]) -> dict | None:
     }
 
 
-def formal_problems(summary: dict, label_problems: list[str]) -> list[str]:
+def formal_problems(
+    summary: dict, label_problems: list[str], name: str | None = None
+) -> list[str]:
     """不能作为正式结果的原因。空列表表示可以作为正式结果。"""
     reasons = list(label_problems)
+    if name is None and summary["total"] not in EXPECTED.values():
+        reasons.append("样本集张数不符合 E2 或 F2 要求")
+    if name is not None and summary["total"] != EXPECTED[name]:
+        reasons.append(f"样本集应为 {EXPECTED[name]} 张，实际 {summary['total']} 张")
     if summary["missing"]:
         reasons.append(f"{len(summary['missing'])} 张没有人工标注")
+    if summary["no_lattice"]:
+        reasons.append(
+            f"{len(summary['no_lattice'])} 张标注为没有二维晶格，请复核样本与框选"
+        )
     if summary["unsure"]:
         reasons.append(f"{len(summary['unsure'])} 张标注为拿不准")
     if summary["run_errors"]:
         reasons.append(f"{len(summary['run_errors'])} 张解纹请求失败")
     if summary["work_mismatch"]:
         reasons.append(f"{len(summary['work_mismatch'])} 张的工作图尺寸与标注时不同")
+    if summary["scored"] != summary["total"]:
+        reasons.append(f"仅 {summary['scored']}/{summary['total']} 张可计分")
     return reasons
+
+
+def f2_acceptance(summary: dict) -> dict[str, bool]:
+    """只在完成全部标注后判断 F2 的三项验收条件。"""
+    t = summary["time_ms"]
+    return {
+        "top1": summary["top1"] >= F2_TOP1,
+        "top3": summary["top3"] == EXPECTED["f2"],
+        "time": bool(t) and t["n"] == EXPECTED["f2"] and t["over_limit"] == 0,
+    }
 
 
 def pct(n: int, d: int) -> str:
@@ -235,25 +278,32 @@ def report(name: str, summary: dict, reasons: list[str], runs: dict, samples) ->
     stamp = datetime.now(UTC).isoformat(timespec="seconds")
     if reasons:
         lines += [
-            "**预演，不是正式结果。** 不能写进 `eval/RESULTS.md`。原因：",
+            "**预演。** 以下情况尚未解决，不能写进 `eval/RESULTS.md`。",
             "",
             *[f"- {r}" for r in reasons],
             "",
         ]
     else:
-        lines += ["正式结果：全部样本均有人工标注。", ""]
+        lines += ["正式结果。全部样本均有人工标注并已计分。", ""]
     s = summary
     t = s["time_ms"]
     lines += [
         f"运行时间 {stamp}。样本 {s['total']} 张，已标注 {s['labeled']} 张，"
         f"计分 {s['scored']} 张（标注为没有晶格的 {len(s['no_lattice'])} 张、"
-        f"拿不准的 {len(s['unsure'])} 张不计分）。",
+        f"拿不准的 {len(s['unsure'])} 张）。算法未给出候选的有 {len(s['no_candidates'])} 张。",
         "",
         "| 指标 | 结果 |",
         "|---|---|",
-        f"| 第一候选正确 | {pct(s['top1'], s['scored'])} |",
-        f"| 前三候选内正确 | {pct(s['top3'], s['scored'])} |",
     ]
+    for key, title in (("top1", "第一候选"), ("top3", "前三候选内")):
+        if not s["scored"]:
+            lines.append(f"| {title}正确 | —（没有可计分的标注） |")
+        elif reasons:
+            lines.append(
+                f"| {title}已判对（预演，不报正确率） | {s[key]}/{EXPECTED[name]} |"
+            )
+        else:
+            lines.append(f"| {title}正确 | {pct(s[key], EXPECTED[name])} |")
     if t:
         lines += [
             f"| 耗时中位数 | {t['median']:.0f} ms |",
@@ -264,6 +314,18 @@ def report(name: str, summary: dict, reasons: list[str], runs: dict, samples) ->
     if s["top1_fail_kinds"]:
         kinds = "、".join(f"{k} {v}" for k, v in s["top1_fail_kinds"].items())
         lines += ["", f"第一候选错误的类型：{kinds}。"]
+    if name == "f2":
+        verdict = (
+            "预演，暂不判定"
+            if reasons
+            else ("达标" if all(f2_acceptance(s).values()) else "不达标")
+        )
+        lines += [
+            "",
+            f"## F2 验收（{verdict}）",
+            "",
+            f"第一候选至少正确 {F2_TOP1}/{EXPECTED[name]}，全部图片须在前三候选内命中，单张不超过 8 秒。",
+        ]
     lines += [
         "",
         "## 逐张",
@@ -362,18 +424,26 @@ def main(argv=None) -> int:
     sys.path.insert(0, str(ROOT / "services" / "vision"))
     samples = testset.load_samples(args.set)
     labels, problems = load_labels(args.labels)
+    problems.extend(
+        f"{i}：标注的样本集与 {args.set} 不一致"
+        for i, r in labels.items()
+        if r.get("set", args.set) != args.set
+    )
     unknown = sorted(set(labels) - {s["id"] for s in samples})
     problems += [f"{i}：不在样本集 {args.set} 中" for i in unknown]
     out = ROOT / "var" / "eval" / "e2" / "score" / args.set
     out.mkdir(parents=True, exist_ok=True)
     runs = run_all(samples, out, labels)
     summary = summarize(samples, labels, runs)
-    reasons = formal_problems(summary, problems)
+    reasons = formal_problems(summary, problems, args.set)
     text = report(args.set, summary, reasons, runs, samples)
     (out / "report.md").write_text(text, "utf-8", newline="\n")
     payload = {
         "set": args.set,
         "formal": not reasons,
+        "f2_acceptance": f2_acceptance(summary)
+        if args.set == "f2" and not reasons
+        else None,
         "reasons": reasons,
         "labels": [p.as_posix() for p in args.labels],
         "summary": summary,

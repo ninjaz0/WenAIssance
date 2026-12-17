@@ -57,7 +57,7 @@ def test_collinear_label_is_rejected(tmp_path):
     ]
     path.write_text("\n".join(json.dumps(r) for r in rows), "utf-8")
     labels, problems = score.load_labels([path])
-    assert set(labels) == {"x:1", "x:2", "x:3"}
+    assert "x:1" not in labels
     assert any("共线" in p for p in problems)
     assert any("AI" in p for p in problems)
     assert any("状态" in p for p in problems)
@@ -100,17 +100,109 @@ def test_summary_is_rehearsal_without_full_labels():
     assert s["scored"] == 1 and s["top1"] == 1 and s["top3"] == 1
     assert s["no_lattice"] == ["x:1"] and s["missing"] == ["x:2"]
     assert s["time_ms"]["over_limit"] == 1 and s["time_ms"]["max"] == 9100
-    reasons = score.formal_problems(s, [])
-    assert reasons == ["1 张没有人工标注"]
+    reasons = score.formal_problems(s, [], "e2")
+    assert "1 张没有人工标注" in reasons
+    assert any("没有二维晶格" in r for r in reasons)
     text = score.report("e2", s, reasons, runs, samples)
-    assert "预演" in text and "1/1 (100.0%)" in text
+    assert "预演" in text and "1/50" in text and "100.0%" not in text
 
 
-def test_summary_formal_when_complete():
-    samples = [{"id": "x:0"}]
+def batch(n=20, hits=16, misses=0, ms=8000):
+    samples = [{"id": f"x:{i}"} for i in range(n)]
     ok = {"status": "ok", "a": [50, 0], "b": [0, 60], "work": [400, 300]}
-    runs = {"x:0": {"wall_ms": 500, "judge": score.judge(ok, _analysis([]))}}
-    s = score.summarize(samples, {"x:0": ok}, runs)
-    assert score.formal_problems(s, []) == []
-    assert s["top1"] == 0 and s["top1_fail_kinds"] == {"没有晶格": 1}
-    assert "正式结果" in score.report("e2", s, [], runs, samples)
+    labels, runs = {}, {}
+    for i, sample in enumerate(samples):
+        sid = sample["id"]
+        labels[sid] = ok.copy()
+        vectors = [([50, 0], [0, 60])]
+        if i >= hits:
+            vectors.insert(0, ([25, 0], [0, 60]))
+        an = _analysis([] if i >= n - misses else vectors)
+        runs[sid] = {
+            "wall_ms": ms,
+            "lattices": an["lattices"],
+            "judge": score.judge(ok, an),
+        }
+    return samples, labels, runs
+
+
+@pytest.mark.parametrize("excluded", [7, 20])
+def test_none_cannot_shrink_denominator(excluded):
+    samples, labels, runs = batch(hits=20)
+    for i in range(excluded):
+        labels[f"x:{i}"] = {"status": "none"}
+        runs[f"x:{i}"].pop("judge")
+    s = score.summarize(samples, labels, runs)
+    reasons = score.formal_problems(s, [], "f2")
+    assert reasons and s["scored"] == 20 - excluded
+    text = score.report("f2", s, reasons, runs, samples)
+    assert "预演，暂不判定" in text and "100.0%" not in text
+    assert f"{20 - excluded}/20" in text
+    if excluded == 20:
+        assert "没有可计分的标注" in text
+
+
+@pytest.mark.parametrize(("name", "count"), [("e2", 49), ("f2", 19), ("f2", 0)])
+def test_incomplete_sample_set(name, count):
+    s = score.summarize(*batch(n=count))
+    assert score.formal_problems(s, [], name)
+
+
+@pytest.mark.parametrize(
+    ("hits", "misses", "ms", "passed"),
+    [
+        (16, 0, 8000, True),
+        (15, 0, 500, False),
+        (19, 1, 500, False),
+        (20, 0, 8001, False),
+    ],
+)
+def test_f2_acceptance(hits, misses, ms, passed):
+    samples, labels, runs = batch(hits=hits, misses=misses, ms=ms)
+    summary = score.summarize(samples, labels, runs)
+    assert not score.formal_problems(summary, [], "f2")
+    assert all(score.f2_acceptance(summary).values()) is passed
+    assert len(summary["no_candidates"]) == misses
+    text = score.report("f2", summary, [], runs, samples)
+    assert ("验收（达标）" if passed else "验收（不达标）") in text
+
+
+def test_e2_missed_candidates_are_errors_when_labeled():
+    samples, labels, runs = batch(n=50, hits=32, misses=18)
+    s = score.summarize(samples, labels, runs)
+    assert score.formal_problems(s, [], "e2") == []
+    assert s["top1_fail_kinds"] == {"没有晶格": 18}
+    assert "32/50 (64.0%)" in score.report("e2", s, [], runs, samples)
+
+
+def test_duplicate_labels_do_not_overwrite(tmp_path):
+    path = tmp_path / "two.jsonl"
+    path.write_text(
+        "\n".join(
+            json.dumps({"id": "x", "status": "none", "annotator": who})
+            for who in ["A", "B"]
+        ),
+        "utf-8",
+    )
+    labels, problems = score.load_labels([path])
+    assert labels["x"]["annotator"] == "A"
+    assert any("重复标注" in p for p in problems)
+
+
+@pytest.mark.parametrize(
+    "field, value", [("work", [0, 100]), ("a", [1]), ("b", [0, float("nan")])]
+)
+def test_invalid_label_cannot_reach_judge(tmp_path, field, value):
+    row = {
+        "id": "x",
+        "status": "ok",
+        "annotator": "A",
+        "a": [10, 0],
+        "b": [0, 10],
+        "work": [100, 100],
+    }
+    row[field] = value
+    path = tmp_path / "invalid.jsonl"
+    path.write_text(json.dumps(row), "utf-8")
+    labels, problems = score.load_labels([path])
+    assert problems and not labels
