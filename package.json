@@ -10,6 +10,7 @@
     "setup": "node scripts/setup.mjs",
     "dev": "node scripts/dev.mjs",
     "wenpu": "node packages/wenpu/src/cli.ts",
+    "eval:e1": "node scripts/eval-e1.mjs",
     "eval:e4": "node eval/e4/run.ts",
     "check": "node scripts/check.mjs",
     "test": "node scripts/check.mjs --tests-only",
