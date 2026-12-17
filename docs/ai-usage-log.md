@@ -30,5 +30,7 @@
 | 2026-12-15 | B | Codex（gpt-6.3-astra） | PR #25 评审意见、模拟代理响应与已提交的 E4 逐条 CSV | 遇到不可重试错误时立即停止评测并保留断点，补充回归测试、示例重合说明和敏感性分析。未调用真实模型 | 待 @ninjaz0 复核 |
 | 2026-12-16 | B | Claude Code（Claude Opus 5.5）调度 + Antigravity（Gemini 4 Carbon）实现 | PR #16 评审意见与工作台配图校验逻辑 | 修复 PR #16 内嵌和附件配图未解码校验，补充解码中、失败和成功状态的回归测试，未调用真实模型 | 待 @ninjaz0 复核 |
 | 2026-12-16 | B | Claude Code（Claude Opus 5.5）调度 + Antigravity（Gemini 4 Carbon）起草 | 作品说明草稿、主分支代码、待合并分支与 E4 评测报告 | 起草作品说明 B 部分（技术架构、创新点、E4 结果与局限、完成度声明） | 待 @ninjaz0 复核 |
+| 2026-12-16 | B | Claude Code（Claude Opus 5.5）调度 + Antigravity（Gemini 4 Carbon）实现 | B 任务书 F13、纹谱命令行与解纹接口代码、腾讯云 WorkBuddy 官方技能文档 | 实现 `skill/` 下的 WorkBuddy Skill（`SKILL.md`、`wenpu.mjs`、`analyze.mjs`、检查规则速查表、安装与验收说明及自动化测试），未调用生成式图像接口 | 待 @ninjaz0 复核 |
+| 2026-12-16 | B | Claude Code（Claude Opus 5.5）调度 + Antigravity（Gemini 4 Carbon）实现 | PR #28 评审意见、契约校验器与导出 AI 标识规范 | 修复 PR #28 评审意见（解纹防覆盖原图、拒绝 3xx 跨源跳转、复用 `validateAnalysis` 校验响应、导出自动创建父目录、含 `provenance.ai` 的 SVG/PNG 自动加可见「AI 生成」角标与元数据并支持保留无缝花回、更正 `rules.md` 示例说明及补充回归测试），未调用生成式模型 | 待 @ninjaz0 复核 |
 
 请 A、B 另行补录各自的实际使用情况。不得在日志粘贴私密图片、访问令牌或个人访谈身份信息。
