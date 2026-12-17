@@ -91,6 +91,7 @@ def recognize(
         ids = [m["kb"] for m in result["motifs"]]
         allowed = [] if result["out_of_taxonomy"] else [k for k in ids if k in verified]
         if result["kb_cards"] == allowed and all(k in options for k in ids):
+            result["rationale"] = recognition.visual_rationale(result["rationale"])
             result.setdefault("warnings", []).append(HIT_WARNING)
             result["timing_ms"] = round((time.perf_counter() - start) * 1000)
             return result

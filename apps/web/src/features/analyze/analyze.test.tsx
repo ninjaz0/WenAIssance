@@ -647,7 +647,7 @@ it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随�
     definition: "核验测试定义",
     meaning: "已核验测试含义",
     combos: [],
-    periods: [],
+    periods: ["测试流行年代"],
     carriers: [],
     structures: [],
     usage_hint: null,
@@ -678,6 +678,7 @@ it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随�
   expect(screen.getByText("测试引文")).toBeTruthy();
   expect(screen.getByText("待核验")).toBeTruthy();
   expect(document.body.textContent).not.toContain("未核验的含义");
+  expect(document.body.textContent).not.toContain("测试流行年代");
   for (const { source } of sample.similar) {
     expect(screen.getByText(source.title).getAttribute("href")).toBe(
       source.url,

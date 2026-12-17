@@ -96,6 +96,9 @@ class LocalVision(LlmClient):
                 llm_vision_model=model,
                 llm_base_url=f"http://127.0.0.1:{port}/v1",
                 llm_api_key=os.getenv("E1_LOCAL_KEY"),
+                # 仅回环推理使用独立日志，不占用线上服务的每日调用额度。
+                var_dir=settings.var_dir / "eval" / "e1" / "local",
+                daily_budget=None,
             )
         )
 

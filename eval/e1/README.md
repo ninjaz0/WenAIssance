@@ -12,9 +12,13 @@ uv run --project services/vision python eval/e1/run.py
 uv run --project services/vision python eval/e1/synth.py --name benchmark --seed 20261217 --per-group 60 --per-frieze 10 --per-rosette 10
 ```
 
+## 开发集筛选
+
+对已有的 12 月 16 日开发集运行 `uv run --project services/vision python eval/e1/dev.py --name dev --only p4g`，只评测编号以 `p4g` 开头的样本。筛选结果写入开发集目录的 `results-filtered.json`，全量结果保留在 `results.json`。空前缀或没有匹配项时返回退出码 2，两个文件都不会改写。
+
 ## 本机双模型对照
 
-在仓库根目录运行下列命令。程序只访问回环地址，忽略团队模型地址与密钥。服务关闭时可以用完整的本机预测重建报告。首次运行或缓存不全时需先启动模型，连接失败会停止并保留进度。
+在仓库根目录运行下列命令。本机模型请求只访问回环地址，忽略团队模型地址与密钥，日志单独写入 `VAR_DIR` 下的 `eval/e1/local/logs/llm-usage.jsonl`。本机推理不占用服务端的每日额度，远端评测仍受 `DAILY_BUDGET` 限制。服务关闭时可以用完整的本机预测重建报告。首次运行或缓存不全时需先启动模型，连接失败会停止并保留进度。
 
 ```console
 uv run --project services/vision python eval/e1/run.py --local

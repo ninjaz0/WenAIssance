@@ -201,6 +201,40 @@ def test_reference_ids_and_licenses_come_from_manifest(tmp_path, monkeypatch):
         assert "period" not in src
 
 
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("这是明代织物，寓意吉祥。", recognition.NO_EVIDENCE),
+        ("未见左右对称。", recognition.NO_EVIDENCE),
+        ("身体盘曲、明代、可见鳞片", "身体盘曲，可见鳞片。"),
+        ("按行重复。象征富贵", "按行重复。"),
+        ("按行重复，Ming dynasty", "按行重复。"),
+    ],
+)
+def test_unverified_claims_never_reach_response_or_cache(api, photo, text, expected):
+    api.out.update(motifs=[{"name": "凤纹", "confidence": 0.9}], rationale=text)
+    first = post(api, photo).json()
+    assert first["kb_cards"] == [] and first["motifs"][0]["name"] == "凤纹"
+    assert first["rationale"] == expected
+    folder = api.app.state.settings.var_dir / "cache" / "recognize"
+    (path,) = folder.glob("*.json")
+    saved = json.loads(path.read_text("utf-8"))
+    assert saved["rationale"] == expected
+    # 即使已有缓存中残留未受约束的旧文字，命中时也不能透传。
+    saved["rationale"] = text
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    hit = post(api, photo).json()
+    assert hit["rationale"] == expected
+    assert HIT_WARNING in hit["warnings"] and len(api.calls) == 1
+
+
+def test_visible_features_survive_cache_and_are_deduplicated(api, photo):
+    api.out["rationale"] = "身体盘曲、按行重复、身体盘曲"
+    for _ in range(2):
+        assert post(api, photo).json()["rationale"] == "身体盘曲，按行重复。"
+    assert len(api.calls) == 1
+
+
 def test_chinese_names_must_match_taxonomy(api, photo):
     api.out["motifs"] = [{"name": "龙纹", "confidence": 0.76}]
     response = post(api, photo).json()

@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import benchmark
+import dev
 import run
 
 
@@ -107,6 +108,82 @@ def test_local_ports_do_not_inherit_remote_credentials(tmp_path, monkeypatch):
             *benchmark.OPTIONS[p["composition"]["const"]],
             None,
         ]
+
+
+def test_loopback_evaluation_does_not_consume_the_service_budget(tmp_path):
+    import httpx
+
+    from app.core.errors import ApiError
+    from app.core.llm import LlmClient
+    from app.core.settings import Settings
+
+    settings = Settings(
+        var_dir=tmp_path,
+        llm_base_url="https://example.invalid",
+        llm_vision_model="team",
+        daily_budget=1,
+    )
+    transport = httpx.MockTransport(
+        lambda req: httpx.Response(
+            200, json={"model": json.loads(req.content)["model"]}
+        )
+    )
+    service = LlmClient(settings, transport=transport)
+    local = run.LocalVision(settings, "local", 19381)
+    local.transport = transport
+    body = {"model": "vision", "messages": []}
+    assert local.chat(body)["model"] == "local"
+    assert service.budget.used() == 0
+    assert not service.log_path.exists()
+    assert local.log_path.is_file()
+    assert service.chat(body)["model"] == "team"
+    with pytest.raises(ApiError) as exc:
+        service.chat(body)
+    assert exc.value.code == "budget_exhausted"
+    assert local.chat(body)["model"] == "local"
+    assert service.budget.used() == 1
+
+
+def test_dev_filter_never_overwrites_the_full_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(dev, "ROOT", tmp_path)
+    folder = tmp_path / "var/eval/e1/dev"
+    folder.mkdir(parents=True)
+    labels = []
+    for key in ("p1-00", "p2-00"):
+        labels.append(
+            {"id": key, "composition": "wallpaper", "group": key[:2], "order": 1}
+        )
+        (folder / f"{key}.png").write_bytes(b"data")
+    (folder / "labels.json").write_text(json.dumps(labels), encoding="utf-8")
+
+    class Client:
+        def post(self, *args, **kwargs):
+            import httpx
+
+            return httpx.Response(
+                200,
+                json={
+                    "composition": "wallpaper",
+                    "symmetry": None,
+                    "lattices": [],
+                    "timing_ms": 1,
+                },
+            )
+
+    monkeypatch.setattr(dev, "TestClient", lambda *args, **kwargs: Client())
+    assert dev.main([]) == 0
+    full = folder / "results.json"
+    original = full.read_bytes()
+    assert len(json.loads(original)) == 2
+    assert dev.main(["--only", "p2"]) == 0
+    filtered = folder / "results-filtered.json"
+    subset = filtered.read_bytes()
+    assert [r["id"] for r in json.loads(subset)] == ["p2-00"]
+    for prefix in ("nonexistent", "", " "):
+        with pytest.raises(SystemExit) as exc:
+            dev.main(["--only", prefix])
+        assert exc.value.code == 2
+    assert full.read_bytes() == original and filtered.read_bytes() == subset
 
 
 def test_concurrent_jobs_keep_sample_ids(tmp_path, monkeypatch):

@@ -27,7 +27,44 @@ GEOMETRIC = {
     "ice-crack": "冰裂纹",
     "ball-road": "球路纹",
 }
+# 自由文本只用于匹配可见特征。响应、缓存和设计快照中只使用本地短语，
+# 不拼接模型原句，也不依靠穷举朝代名或寓意词来过滤。
+VISUAL_FEATURES = (
+    "身体盘曲",
+    "可见鳞片",
+    "头部有角",
+    "有长耳",
+    "奔跑姿态",
+    "双翼展开",
+    "尾羽细长",
+    "可见花瓣",
+    "枝蔓卷曲",
+    "云纹装饰",
+    "圆形图案",
+    "圆形轮廓",
+    "连续折线",
+    "波浪曲线",
+    "菱形网格",
+    "左右对称",
+    "按行重复",
+    "错位排列",
+    "斜向重复",
+    "沿两个方向重复",
+    "围绕中心排列",
+    "水平带状",
+    "垂直带状",
+    "重复出现",
+)
+NO_EVIDENCE = "模型未提供可核对的外观特征。"
 _lock = Lock()
+
+
+def visual_rationale(text: str) -> str:
+    # 不把“未见左右对称”等否定描述变成肯定结论。
+    if any(word in text for word in ("不", "未", "无", "没", "非", "难以", "无法")):
+        return NO_EVIDENCE
+    features = [phrase for phrase in VISUAL_FEATURES if phrase in text]
+    return "，".join(features[:3]) + "。" if features else NO_EVIDENCE
 
 
 def taxonomy(entries: list[dict]) -> dict:
@@ -164,8 +201,11 @@ def recognize(work, llm, options, verified, similar) -> dict:
         data = json.loads(raw)
         outside = data["out_of_taxonomy"]
         items = data["motifs"]
+        rationale = data["rationale"]
         if (
-            not isinstance(outside, bool)
+            not isinstance(rationale, str)
+            or not rationale.strip()
+            or not isinstance(outside, bool)
             or not isinstance(items, list)
             or not (0 if outside else 1) <= len(items) <= 3
         ):
@@ -219,7 +259,7 @@ def recognize(work, llm, options, verified, similar) -> dict:
             "motifs": motifs,
             "out_of_taxonomy": outside,
             "composition": data["composition"],
-            "rationale": data["rationale"].strip(),
+            "rationale": visual_rationale(rationale),
             "similar": similar,
             "period_distribution": [
                 {"label": label, "count": count}
@@ -231,7 +271,7 @@ def recognize(work, llm, options, verified, similar) -> dict:
             "model": {"name": reply.get("model") or llm.resolve("vision"), "at": at},
             "warnings": warnings,
         }
-        if not result["rationale"] or contract_errors("recognition", result):
+        if contract_errors("recognition", result):
             raise ValueError
     except (
         ValueError,

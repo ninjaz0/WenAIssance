@@ -36,9 +36,6 @@ export function Knowledge({ result, cards, kbUnavailable }: Identification) {
                 <>
                   <p>{card.definition}</p>
                   {card.meaning && <p>寓意　{card.meaning}</p>}
-                  {!!card.periods.length && (
-                    <p>母题流行年代　{card.periods.join("、")}</p>
-                  )}
                   {!!card.carriers.length && (
                     <p>常见载体　{card.carriers.join("、")}</p>
                   )}
