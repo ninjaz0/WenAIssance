@@ -4,7 +4,7 @@
 2. 峰两两组合成基向量对，约化后去重，按"晶格节点上的平均自相关"打分。
 3. 按"解释力"排序（PLAN 8.1 第 5 步）：自相关得分最高的几组，连同它们的半周期、倍周期变体，
    逐个把图按晶格折回一个单元，用一半重复块建模、在另一半上算能解释多少方差。
-   半周期解释不了，倍周期训练块少一半会略低。取解释力不比最好的低 10% 的候选里面积最小的。
+   半周期解释不了，倍周期训练块少一半会略低。取解释力不比最好的低 10%（且至少容许低 0.02）的候选里面积最小的。
 4. 前三候选 = 最优解 + 它的半周期、倍周期变体里解释力最高的两个。
 5. 在全分辨率的自相关上用高倍节点精修基向量。
 """
@@ -20,7 +20,7 @@ SEARCH_LONG_SIDE = 512
 MIN_OVERLAP = 0.3
 POOL = 8  # 参与解释力排序的自相关候选数
 MIN_EXPLAIN = 0.05  # 留出块上解释的方差比例低于它，就不算找到了晶格
-EXPLAIN_DROP = 0.1  # 解释力相对最好值下降不超过 10% 都算"没有明显下降"
+EXPLAIN_DROP = 0.1  # 解释力比最好值低不超过 max(0.02, 10%) 都算"没有明显下降"
 MIN_PERIODS = 1.5  # 每个基向量方向上至少要有这么多个周期，否则验证不了重复
 
 
@@ -254,9 +254,9 @@ def explain(
 
 
 def rank_by_explain(
-    pool: list[Lattice], z: np.ndarray, mask: np.ndarray, k: float
+    pool: list[Lattice], z: np.ndarray, mask: np.ndarray, k: np.ndarray
 ) -> list[Lattice]:
-    """给候选算解释力（坐标乘 k 换到 z 上），去重后按解释力降序。"""
+    """给候选算解释力（坐标按轴乘 k 换到 z 上），去重后按解释力降序。"""
     seen: set[tuple] = set()
     out = []
     for lat in pool:
@@ -339,6 +339,8 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
         (mask > 0).astype(np.float32),
         (max(1, round(w * f)), max(1, round(h * f))),
     )
+    # 取整后两轴的实际缩放比例可能不同，换回全分辨率时按轴分别除
+    fxy = np.array([small.shape[1] / w, small.shape[0] / h])
     acf, frac = autocorr(prepare(small, small_mask, 1.0), small_mask)
     min_dist = max(8.0, 0.03 * min(small.shape))
     cands = candidates(acf, frac, min_dist)
@@ -360,7 +362,8 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
         (max(1, small.shape[1] // 2), max(1, small.shape[0] // 2)),
     )
     z = prepare(half, half_mask, 0.5)
-    k = half.shape[1] / small.shape[1]
+    # 边长为奇数时两轴比例不同（如 67 → 33），只按宽度算会把纵向周期数算少
+    k = np.array([half.shape[1] / small.shape[1], half.shape[0] / small.shape[0]])
     zmask = half_mask > 0
     best = pick_explained(rank_by_explain(pool, z, zmask, k))
     if best is None:
@@ -371,10 +374,10 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
     acf_full, frac_full = autocorr(prepare(gray, mask, 1.5), mask)
     out = []
     for lat in ranked:
-        a = refine(acf_full, frac_full, lat.a / f, 2.5 / f)
-        b = refine(acf_full, frac_full, lat.b / f, 2.5 / f)
-        if abs(cross(a, b)) < 0.8 * lat.area / f / f:
-            a, b = lat.a / f, lat.b / f
+        a = refine(acf_full, frac_full, lat.a / fxy, 2.5 / f)
+        b = refine(acf_full, frac_full, lat.b / fxy, 2.5 / f)
+        if abs(cross(a, b)) < 0.8 * lat.area / (fxy[0] * fxy[1]):
+            a, b = lat.a / fxy, lat.b / fxy
         a, b = reduce_basis(a, b)
         if min(np.hypot(*a), np.hypot(*b)) < 8:
             continue

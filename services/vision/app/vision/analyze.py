@@ -8,7 +8,7 @@ import numpy as np
 from . import palette as palette_mod
 from . import symmetry as sym
 from .cell import fits, normalize, rotate, rotation_affine, stack_cell
-from .lattice import Lattice, search
+from .lattice import MIN_EXPLAIN, Lattice, search
 
 ASSUMED_PX_PER_MM = 4.0
 MIN_SCORE = 0.25
@@ -19,6 +19,14 @@ STRONG_ROSETTE = 0.8  # 团花旋转得分高于它时，不再当四方连续
 def _explain(lat: Lattice) -> float:
     """没有算解释力的候选（例如用户切换时从记录里恢复的）按 1 处理，不触发团花检验。"""
     return 1.0 if lat.explain is None else lat.explain
+
+
+def _fits(shape: tuple[int, int], lat: Lattice) -> bool:
+    """单个候选切不出原胞或花回时只去掉它，不让整次解纹失败。"""
+    try:
+        return fits(shape, normalize(lat.a, lat.b))
+    except ValueError:
+        return False
 
 
 def png(img: np.ndarray) -> bytes:
@@ -103,15 +111,17 @@ def _ops_out(ops: list[dict], to_work) -> list[dict]:
     return out
 
 
-def tile_mapper(rc, work_shape, cell_shape):
+def tile_mapper(rc, work_shape):
     """X 光高亮的花回：取工作图中心所在的那个花回，返回把单元坐标换到工作图的函数。
 
     花回原点与 stack_cell 的取块位置一致：第 j 行起点是 (j * v[0], j * 高)，行内按宽度排开。
+    宽和高用浮点周期，不用单元图取整后的尺寸，否则行号、列号越大偏得越多。
+    stack_cell 按整数尺寸原样裁块，单元图像素与旋转后的图一比一，四角按单元图尺寸算。
     返回的函数 to_work(点, 是否方向)：方向只做旋转，不加平移。
     """
     m, _ = rotation_affine(work_shape, rc.angle_deg)
     inv = cv2.invertAffineTransform(m)
-    cw, ch = float(cell_shape[1]), float(cell_shape[0])
+    cw, ch = float(rc.u[0]), float(rc.v[1])
     cx, cy = m @ np.array([work_shape[1] / 2, work_shape[0] / 2, 1.0])
     j = np.floor(cy / ch)
     row = j * float(rc.v[0])
@@ -172,10 +182,15 @@ def run(
     ros = None
     if lattices is None:
         lattices, _ = search(gray, mask)
-        if not lattices or lattices[0].score < MIN_SCORE:
-            lattices = []
         # 切不出合理花回的候选（过窄、超出工作图）直接去掉，不交给用户切换
-        lattices = [lat for lat in lattices if fits((h, w), normalize(lat.a, lat.b))]
+        lattices = [lat for lat in lattices if _fits((h, w), lat)]
+        # 门槛检查放在过滤之后：原来的第一候选被去掉时，接替它的候选也要够格
+        if (
+            not lattices
+            or lattices[0].score < MIN_SCORE
+            or _explain(lattices[0]) < MIN_EXPLAIN
+        ):
+            lattices = []
         # 晶格很弱时看是不是一朵团花：单朵团花的花瓣也会在自相关里出峰，
         # 平移后还能和别处的花瓣部分重合，所以解释力不高时也要检验
         if (
@@ -202,7 +217,7 @@ def run(
         suffix = f"-{chosen}" if chosen else ""
         cell_url = storage.save(f"cells/{an_id}{suffix}.png", png(cell))
         ev_url = storage.save(f"cells/{an_id}{suffix}-evidence.png", png(ev_img))
-        to_work = tile_mapper(rc, (h, w), cell.shape)
+        to_work = tile_mapper(rc, (h, w))
         cell_info = {
             "image": cell_url,
             "width": int(cell.shape[1]),

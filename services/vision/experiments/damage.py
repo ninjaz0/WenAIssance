@@ -198,7 +198,23 @@ def main(argv=None) -> int:
             continue
         for kind in ("known", "unknown"):
             for seed in args.seeds:
-                rows.append(run_one(img_id, clean, lats[0], seed, kind))
+                try:
+                    rows.append(run_one(img_id, clean, lats[0], seed, kind))
+                except Exception as e:  # 单条失败只记原因，不中断整批
+                    print(f"{img_id} {kind} 种子 {seed} 失败：{e!r}")
+                    rows.append(
+                        {
+                            "image": img_id,
+                            "seed": seed,
+                            "kind": kind,
+                            "damage": None,
+                            "lattice_kept": False,
+                            "found": None,
+                            "error": repr(e),
+                            "mae_inpaint": None,
+                            "mae_ours": None,
+                        }
+                    )
 
     (OUT / "results.json").write_text(
         json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8"
@@ -210,9 +226,10 @@ def main(argv=None) -> int:
     names = {"known": "已知", "unknown": "未知"}
     for r in rows:
         print(
-            f"| {r['image'][4:]} | {r['seed']} | {names[r['kind']]} | {r['damage']:.0%} "
+            f"| {r['image'][4:]} | {r['seed']} | {names[r['kind']]} "
+            f"| {'—' if r['damage'] is None else format(r['damage'], '.0%')} "
             f"| {'是' if r['lattice_kept'] else '否'} | {r['mae_ours'] if r['mae_ours'] is not None else '—'} "
-            f"| {r.get('mae_ours_no_iter', '—')} | {r['mae_inpaint']} |"
+            f"| {r.get('mae_ours_no_iter', '—')} | {r['mae_inpaint'] if r['mae_inpaint'] is not None else '—'} |"
         )
     print()
     for kind in ("known", "unknown"):

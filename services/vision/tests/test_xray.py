@@ -68,6 +68,13 @@ def test_quad_matches_cell_content(api, angle):
     assert _paste_score(api, body, img) > 0.9
 
 
+def test_quad_follows_fractional_period(api):
+    # 花回原点要按浮点周期算；按单元图的整数尺寸算，行号、列号越大偏得越多
+    img, _, _ = pattern((33.4, 0), (0, 32.45), size=(500, 400), noise=0, seed=3)
+    body = _post(api, img)
+    assert _paste_score(api, body, img) > 0.9
+
+
 def test_symmetry_centers_inside_highlighted_tile(api):
     cell, _ = cell_for("p4m", 7)
     tile = np.tile(cell.astype(np.uint8), (6, 8))
