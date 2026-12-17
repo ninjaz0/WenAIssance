@@ -192,6 +192,17 @@ def prompt(work, options: dict, similar: list[dict]) -> dict:
     }
 
 
+def _confidence(item: dict) -> float:
+    score = item["confidence"]
+    if (
+        type(score) not in (float, int)
+        or not math.isfinite(score)
+        or not 0 <= score <= 1
+    ):
+        raise ValueError
+    return score
+
+
 def recognize(work, llm, options, verified, similar) -> dict:
     at = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
     reply = llm.chat(prompt(work, options, similar))
@@ -208,20 +219,14 @@ def recognize(work, llm, options, verified, similar) -> dict:
             or not (0 if outside else 1) <= len(items) <= 3
         ):
             raise ValueError
-        # 先让模型自由命名，再按表内原名精确匹配。表外主体不能靠一个
-        # 外观相近的表内编号获得知识卡，也不把模型臆造的名称写入知识库。
+        # 先校验并排序所有候选，再过滤表外名称。并列最高分中有表外主体时不发知识卡。
+        ranked = sorted(items, key=_confidence, reverse=True)
         ids = {opt["name"]: key for key, opt in options.items()}
         motifs = []
-        warnings = []
+        unknown_primary = False
         seen = set()
-        for i, item in enumerate(items):
+        for item in ranked:
             score = item["confidence"]
-            if (
-                type(score) not in (float, int)
-                or not math.isfinite(score)
-                or not 0 <= score <= 1
-            ):
-                raise ValueError
             if "kb" in item:
                 # 兼容只返回分类表编号的模型，名称始终从本地表读取。
                 key = item["kb"]
@@ -235,11 +240,8 @@ def recognize(work, llm, options, verified, similar) -> dict:
                     raise ValueError
                 key = ids.get(name)
                 if key is None:
-                    if i == 0:
-                        outside = True
-                        warnings.append(
-                            "AI 识别的主体名称未匹配到分类表，暂不提供知识卡。"
-                        )
+                    if score == ranked[0]["confidence"]:
+                        unknown_primary = True
                     continue
             if key in seen:
                 raise ValueError
@@ -247,9 +249,11 @@ def recognize(work, llm, options, verified, similar) -> dict:
             motifs.append(
                 {"kb": key, "name": options[key]["name"], "confidence": score}
             )
-        if warnings:
+        warnings = []
+        if unknown_primary:
+            outside = True
             motifs.clear()
-        motifs.sort(key=lambda x: -x["confidence"])
+            warnings.append("AI 识别的主体名称未匹配到分类表，暂不提供知识卡。")
         periods = Counter(
             s["source"]["period"] for s in similar if s["source"].get("period")
         )

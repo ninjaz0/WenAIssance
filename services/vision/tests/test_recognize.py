@@ -134,6 +134,12 @@ def test_outside_taxonomy_has_no_cards(api, photo, items):
         {"motifs": [{"kb": "dragon", "confidence": True}]},
         {"motifs": [{"kb": "dragon", "confidence": 0.9}] * 2},
         {"motifs": [{"kb": "dragon", "confidence": float("nan")}]},
+        {
+            "motifs": [
+                {"name": "兔子纹", "confidence": 0.95},
+                {"kb": "dragon", "confidence": False},
+            ]
+        },
         {"out_of_taxonomy": "false"},
         {"rationale": ""},
     ],
@@ -317,13 +323,18 @@ def test_chinese_names_must_match_taxonomy(api, photo):
     assert response["kb_cards"] == ["dragon"]
 
 
-def test_unknown_primary_motif_cannot_unlock_a_verified_card(api, photo):
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("dragon_score", [0.20, 0.95])
+def test_unknown_primary_motif_cannot_unlock_a_verified_card(
+    api, photo, reverse, dragon_score
+):
+    items = [
+        {"name": "兔子纹", "confidence": 0.95},
+        {"name": "龙纹", "confidence": dragon_score},
+    ]
     api.out.update(
-        motifs=[
-            {"name": "兔子纹", "confidence": 0.85},
-            {"name": "龙纹", "confidence": 0.5},
-        ],
-        rationale="成行排列的奔跑动物",
+        motifs=items[::-1] if reverse else items,
+        rationale="主体是兔子纹",
         out_of_taxonomy=False,
     )
     value = post(api, photo).json()
@@ -332,7 +343,24 @@ def test_unknown_primary_motif_cannot_unlock_a_verified_card(api, photo):
     )
     assert "未匹配" in value["warnings"][0]
     second = post(api, photo).json()
+    assert (
+        second["out_of_taxonomy"]
+        and second["motifs"] == []
+        and second["kb_cards"] == []
+    )
     assert HIT_WARNING in second["warnings"] and len(api.calls) == 1
+
+
+def test_lower_ranked_unknown_does_not_hide_known_primary(api, photo):
+    api.out["motifs"] = [
+        {"name": "兔子纹", "confidence": 0.20},
+        {"kb": "phoenix", "confidence": 0.60},
+        {"kb": "dragon", "confidence": 0.95},
+    ]
+    value = post(api, photo).json()
+    assert not value["out_of_taxonomy"]
+    assert [item["kb"] for item in value["motifs"]] == ["dragon", "phoenix"]
+    assert value["kb_cards"] == ["dragon"]
 
 
 def test_only_known_cc0_images_are_saved_locally(tmp_path, photo):

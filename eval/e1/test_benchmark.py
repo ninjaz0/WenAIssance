@@ -262,17 +262,64 @@ def test_two_writers_can_replace_the_same_prediction(tmp_path, monkeypatch):
 
     path = tmp_path / "sample.json"
     barrier = Barrier(2)
-    replace = Path.replace
+    write = Path.write_text
 
-    def together(self, target):
+    def together(self, *args, **kwargs):
+        written = write(self, *args, **kwargs)
+        # 两份临时文件写完后同时提交。重试替换时不再等待已经成功的写入者。
         barrier.wait(timeout=5)
-        return replace(self, target)
+        return written
 
-    monkeypatch.setattr(Path, "replace", together)
+    monkeypatch.setattr(Path, "write_text", together)
     items = [{"composition": None, "group": None, "model": name} for name in ("a", "b")]
     with ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(lambda item: run.save_prediction(path, item), items))
     assert run.read_prediction(path, Dummy()) in items
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("winerror", [5, 32, 33])
+def test_prediction_retries_transient_windows_lock(tmp_path, monkeypatch, winerror):
+    from pathlib import Path
+
+    path = tmp_path / "sample.json"
+    replace = Path.replace
+    attempts = []
+
+    def locked_once(self, target):
+        attempts.append(self)
+        if len(attempts) == 1:
+            error = PermissionError("文件正在使用")
+            error.winerror = winerror
+            raise error
+        return replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", locked_once)
+    result = {"composition": None, "group": None, "model": "a"}
+    run.save_prediction(path, result)
+    assert attempts == [attempts[0]] * 2
+    assert run.read_prediction(path, Dummy()) == result
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_prediction_does_not_swallow_persistent_lock(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    path = tmp_path / "sample.json"
+    path.write_text("original", "utf-8")
+    attempts = []
+
+    def locked(self, target):
+        attempts.append(self)
+        error = PermissionError("持续占用")
+        error.winerror = 5
+        raise error
+
+    monkeypatch.setattr(Path, "replace", locked)
+    with pytest.raises(PermissionError, match="持续占用"):
+        run.save_prediction(path, {})
+    assert len(attempts) == 5
+    assert path.read_text("utf-8") == "original"
     assert list(tmp_path.iterdir()) == [path]
 
 

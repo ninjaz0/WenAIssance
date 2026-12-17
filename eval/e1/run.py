@@ -7,6 +7,7 @@ import json
 import os
 import re
 import tempfile
+import time
 from collections import Counter, deque
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import replace
@@ -173,7 +174,15 @@ def save_prediction(path, result):
     with tempfile.TemporaryDirectory(dir=path.parent) as folder:
         temp = Path(folder) / path.name
         temp.write_text(json.dumps(result), "utf-8")
-        temp.replace(path)
+        # Windows 上另一个进程刚替换目标文件时，句柄可能还未释放。
+        for attempt in range(5):
+            try:
+                temp.replace(path)
+                return
+            except PermissionError as exc:
+                if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == 4:
+                    raise
+                time.sleep(0.01 * 2**attempt)
 
 
 def evaluate(jobs, folder, workers, client=None):
