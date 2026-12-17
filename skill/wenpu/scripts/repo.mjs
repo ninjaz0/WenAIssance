@@ -79,15 +79,16 @@ export async function canonicalizePath(targetPath) {
 export async function areSameFilePath(pathA, pathB) {
   const resolvedA = resolve(pathA);
   const resolvedB = resolve(pathB);
+  // bigint 保留完整的卷标识和文件编号：Windows 上 dev 是卷序列号、ino 是 64 位文件编号，
+  // 用 number 会丢失精度；硬链接的规范路径不同，只能靠这两项识别为同一文件。
   const [statA, statB] = await Promise.all([
-    stat(resolvedA).catch(() => null),
-    stat(resolvedB).catch(() => null),
+    stat(resolvedA, { bigint: true }).catch(() => null),
+    stat(resolvedB, { bigint: true }).catch(() => null),
   ]);
   if (
     statA &&
     statB &&
-    process.platform !== "win32" &&
-    statA.ino > 0 &&
+    statA.ino !== 0n &&
     statA.dev === statB.dev &&
     statA.ino === statB.ino
   ) {

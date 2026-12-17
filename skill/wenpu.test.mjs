@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
   copyFile,
+  link,
   mkdir,
   mkdtemp,
   readFile,
@@ -606,7 +607,7 @@ describe("WorkBuddy wenpu Skill", () => {
     }
   });
 
-  it("analyze.mjs 在上传前保护输入原图，拒绝相同路径及不同路径写法的 --out 并保持原图字节不变", async () => {
+  it("analyze.mjs 在上传前保护输入原图，拒绝相同路径、不同路径写法及硬链接的 --out 并保持原图字节不变", async () => {
     const validAnalysisRaw = await readFile(exampleAnalysisJson, "utf8");
     let serverHits = 0;
     const mock = await withMockServer((req, res) => {
@@ -648,6 +649,11 @@ describe("WorkBuddy wenpu Skill", () => {
       if (symlinkCreated) {
         candidateOuts.push(symlinkPath);
       }
+
+      // 硬链接与原图规范路径不同，但指向同一文件（Windows NTFS 同样支持）
+      const hardlinkPath = join(dir, "output.json");
+      await link(copiedPng, hardlinkPath);
+      candidateOuts.push(hardlinkPath);
 
       for (const outArg of candidateOuts) {
         const res = await runNodeScriptAsync(
