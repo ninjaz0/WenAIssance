@@ -2,6 +2,7 @@ import {
   type Design,
   type Outfit,
   type Step,
+  upgradeLegacyDesign,
   validateDesign,
   type Wenpu,
 } from "@wenaissance/contracts";
@@ -25,8 +26,10 @@ function freeze(value: unknown) {
   }
 }
 
-function decode(json: string): Design {
-  const design: unknown = JSON.parse(json);
+// legacy 只在读取本地缓存时为 true：收口前的旧设计里不合规的解纹、识纹快照置为 null。
+function decode(json: string, legacy = false): Design {
+  const parsed: unknown = JSON.parse(json);
+  const design = legacy ? upgradeLegacyDesign(parsed) : parsed;
   if (!validateDesign(design)) {
     const path = validateDesign.errors?.[0]?.instancePath;
     throw new Error(`设计不符合契约，位置 ${path || "/"}`);
@@ -53,7 +56,7 @@ function read(id: string): Design | undefined {
   try {
     const json = localStorage.getItem(prefix + id);
     if (json === null) return;
-    const stored = decode(json);
+    const stored = decode(json, true);
     if (stored.id !== id) return;
     designs.set(id, stored);
     return stored;

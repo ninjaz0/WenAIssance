@@ -1,5 +1,9 @@
 import { readFile } from "node:fs/promises";
-import { type Op, validateDesign } from "@wenaissance/contracts";
+import {
+  type Op,
+  validateAnalysis,
+  validateDesign,
+} from "@wenaissance/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -166,6 +170,7 @@ it.each([
   expect(page(createDesign({ main: w }).id)).toContain(label);
 });
 it("从 A 的 met-69767 草稿创建设计，工作台的 2×2 花回逐像素重复，接缝无透明线", async () => {
+  if (!validateAnalysis(analysis)) throw Error("解纹示例无效");
   const main = parse(analysis.wenpu_draft);
   const design = createDesign({
     source: {

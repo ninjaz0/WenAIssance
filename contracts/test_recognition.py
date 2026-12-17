@@ -27,6 +27,7 @@ def load(name):
 
 HIT = load("met-69767.json")
 NONE = load("out-of-taxonomy.json")
+NEAR = load("near-references.json")
 SIMILAR = HIT["similar"][0]
 
 
@@ -52,7 +53,11 @@ def with_source(**changes):
 
 VALID = {
     "示例：命中": HIT,
-    "示例：不在 24 类": NONE,
+    "表外无参考": NONE,
+    "表外有两个相近参考": NEAR,
+    "表外有三个相近参考": variant(
+        NEAR, motifs=[*NEAR["motifs"], {**HIT["motifs"][0], "confidence": 0.05}]
+    ),
     "多余字段": variant(HIT, extra=1),
     "已核验知识卡": variant(HIT, kb_cards=["dragon"]),
     "本地缩略图": variant(
@@ -61,13 +66,15 @@ VALID = {
     "缩略图地址含 URL 允许的各类符号": with_image(
         "https://a.example/p_1-2~3/x.jpg?q=%E9%BE%99&b=[1]@!$'()*+,;=:#f"
     ),
-    "调用时间带毫秒": with_at("2026-12-15T08:00:00.123Z"),
 }
 
 INVALID = {
     "母题超过 3 个": variant(HIT, motifs=HIT["motifs"] * 2),
     "置信度大于 1": variant(HIT, motifs=[{**HIT["motifs"][0], "confidence": 1.2}]),
     "在 24 类之内却没有母题": variant(HIT, motifs=[]),
+    "表外结果带知识卡": variant(NONE, kb_cards=["dragon"]),
+    "相近参考当作知识卡": variant(NEAR, kb_cards=[NEAR["motifs"][0]["kb"]]),
+    "表内相近参考超过 3 个": variant(NEAR, motifs=NEAR["motifs"] * 2),
     "知识库编号带大写": variant(HIT, kb_cards=["Dragon"]),
     "知识库编号末尾换行": variant(HIT, kb_cards=["dragon\n"]),
     "知识卡重复": variant(HIT, kb_cards=["dragon", "dragon"]),

@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fireEvent, screen } from "@testing-library/dom";
-import type { Diagnostic } from "@wenaissance/contracts";
+import { type Diagnostic, validateAnalysis } from "@wenaissance/contracts";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import analysis from "../../../../../contracts/fixtures/analysis/met-69767.json";
@@ -300,6 +300,7 @@ it("大纹谱的旧诊断即使晚到，也不覆盖最新检查结果", async (
 });
 
 it("A 的位图草稿载入后，画布用内嵌图片平铺", async () => {
+  if (!validateAnalysis(analysis)) throw Error("解纹示例无效");
   const main = parse(analysis.wenpu_draft);
   const image = await readFile(
     resolve(
