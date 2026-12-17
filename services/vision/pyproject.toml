@@ -20,9 +20,21 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest>=9,<10"]
+# 参考图库的视觉向量（PLAN 4 节：DINOv2 ViT-B + numpy 余弦相似度）。体积大，默认不装：
+#   uv sync --group embed
+embed = ["torch>=2.5,<3", "transformers>=4.46,<6"]
 
 [tool.uv]
 exclude-newer = "7 days"
+
+# Linux 上 PyPI 的 torch 自带 CUDA，体积几个 GB；改从 PyTorch 的 CPU 源装。Windows、macOS 照常用 PyPI。
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

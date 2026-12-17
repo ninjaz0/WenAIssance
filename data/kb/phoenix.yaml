@@ -1,0 +1,17 @@
+version: "0.1"
+id: phoenix
+name: 凤纹
+aliases: []
+category: 动物
+definition: 以凤为题材的纹样，织物上可见凤纹团窠，也可与龙纹同织。
+meaning: ""
+combos: [龙纹]
+periods: []
+carriers: [丝织物]
+structures: []
+usage_hint: null
+citations:
+  - https://www.metmuseum.org/art/collection/search/69766
+  - https://www.metmuseum.org/art/collection/search/70203
+examples: ["met:69766", "met:70203", "met:77154"]
+verified: { by: null, date: null, status: draft }

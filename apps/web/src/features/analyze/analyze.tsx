@@ -1,0 +1,327 @@
+// 解纹页：上传或拍照 → 框选 → 解纹 → 切换候选 → 生成纹谱进工作台。
+
+import type { Analysis } from "@wenaissance/contracts";
+import { Button, Panel } from "@wenaissance/ui";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { useNavigate } from "react-router";
+import { createDesign } from "../../app/design-store";
+import { ApiError, analyze, choose, isAbort, prepare } from "./api";
+import { Frame, type FrameMode, initialRoi } from "./frame";
+import { type Roi, roiProblem, type Size } from "./geometry";
+import { Result } from "./result";
+
+const MODES: [FrameMode, string][] = [
+  ["full", "整图"],
+  ["rect", "矩形"],
+  ["quad", "四点"],
+];
+
+type Job = { kind: "analyze" } | { kind: "choose"; index: number; id: string };
+type Selection = { mode: FrameMode; roi: Roi | null };
+type Outcome = { analysis: Analysis; selection: Selection };
+
+const message = (err: unknown) =>
+  err instanceof Error ? err.message : String(err);
+
+export default function AnalyzePage() {
+  const navigate = useNavigate();
+  const [image, setImage] = useState<{ blob: Blob; url: string } | null>(null);
+  const [size, setSize] = useState<Size | null>(null);
+  const [selection, setSelection] = useState<Selection>({
+    mode: "full",
+    roi: null,
+  });
+  const { mode, roi } = selection;
+  const [result, setResult] = useState<Outcome | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [code, setCode] = useState("");
+  const [pending, setPending] = useState<Job | null>(null);
+
+  // 图片版本：每次选图、读图失败、离开页面都加一，旧的准备和请求一律作废。
+  const epoch = useRef(0);
+  // 同步阻止重复提交。只有当前控制器对应的请求能写回结果。
+  const controller = useRef<AbortController | null>(null);
+
+  useEffect(
+    () => () => {
+      if (image) URL.revokeObjectURL(image.url);
+    },
+    [image],
+  );
+
+  useEffect(
+    () => () => {
+      epoch.current++;
+      controller.current?.abort();
+    },
+    [],
+  );
+
+  /** 丢掉当前图片和与它相关的一切：进行中的请求、等访问码的请求、结果和框选。 */
+  function reset() {
+    epoch.current++;
+    controller.current?.abort();
+    controller.current = null;
+    setBusy(false);
+    setPending(null);
+    setResult(null);
+    setError("");
+    setImage(null);
+    setSize(null);
+    setSelection({ mode: "full", roi: null });
+    return epoch.current;
+  }
+
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    const mine = reset();
+    setPreparing(true);
+    let blob: Blob;
+    try {
+      blob = await prepare(file);
+    } catch (err) {
+      if (mine !== epoch.current) return;
+      setPreparing(false);
+      setError(message(err));
+      return;
+    }
+    if (mine !== epoch.current) return;
+    setPreparing(false);
+    setImage({ blob, url: URL.createObjectURL(blob) });
+  }
+
+  function unreadable(url: string) {
+    if (image?.url !== url) return;
+    reset();
+    setError("这张图片无法读取，请换一张");
+  }
+
+  function changeSelection(next: Selection) {
+    if (controller.current) return;
+    setSelection(next);
+    setPending(null);
+    setError("");
+  }
+
+  // 框选每次修改都会换一个对象，连改回原位置也不能误用此前的候选。
+  const stale = result !== null && result.selection !== selection;
+
+  async function run(job: Job, accessCode = code) {
+    if (!image || controller.current) return;
+    const box = mode === "full" ? null : roi;
+    if (job.kind === "analyze" && box) {
+      const problem = roiProblem(box);
+      if (problem) return setError(problem);
+    }
+    if (
+      job.kind === "choose" &&
+      (!result || stale || !job.id || result.analysis.id !== job.id)
+    )
+      return setError("解纹结果已过期，请重新解纹后再切换候选");
+    const request = new AbortController();
+    controller.current = request;
+    setBusy(true);
+    setError("");
+    setPending(null);
+    try {
+      const next =
+        job.kind === "analyze"
+          ? await analyze(image.blob, box, accessCode, request.signal)
+          : await choose(job.id, job.index, accessCode, request.signal);
+      if (!request.signal.aborted) setResult({ analysis: next, selection });
+    } catch (err) {
+      if (request.signal.aborted || isAbort(err)) return;
+      if (
+        err instanceof ApiError &&
+        (err.status === 401 || err.status === 403)
+      ) {
+        setPending(job);
+        setError(
+          accessCode
+            ? "访问码不对，请重新输入"
+            : "服务需要访问码，请输入后继续",
+        );
+      } else setError(message(err));
+    } finally {
+      if (controller.current === request && !request.signal.aborted) {
+        controller.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  function submitCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    // 提交即消费 pending，表单随之收起；只有这次请求再要访问码时才重新打开。
+    if (!pending || controller.current) return;
+    const value = String(
+      new FormData(event.currentTarget).get("code") ?? "",
+    ).trim();
+    setCode(value);
+    setPending(null);
+    void run(pending, value);
+  }
+
+  function generate() {
+    if (!result || stale || controller.current) return;
+    const { analysis } = result;
+    try {
+      const main = analysis.wenpu_draft;
+      const design = createDesign({
+        main,
+        source: { image: null, analysis, refs: main.sources },
+      });
+      navigate(`/workbench/${design.id}`);
+    } catch (err) {
+      setError(`生成纹谱失败：${message(err)}`);
+    }
+  }
+
+  const analysis = result?.analysis ?? null;
+  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    // 清空后同一个文件也能再选一次
+    event.currentTarget.value = "";
+    void pick(file);
+  };
+
+  return (
+    <div className="az-page">
+      <header className="az-head">
+        <h1>识纹与解纹</h1>
+        <p>
+          上传或拍一张纹样照片，框出重复的部分，找出循环单元和配色，再生成纹谱进工作台修改。
+        </p>
+      </header>
+
+      <Panel compact className="az-input">
+        <div className="az-pickers">
+          <label className="ui-button" data-variant="primary">
+            选择图片
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              aria-label="选择图片"
+              onChange={onFile}
+            />
+          </label>
+          <label className="ui-button" data-variant="outline">
+            拍照
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              aria-label="拍照"
+              onChange={onFile}
+            />
+          </label>
+        </div>
+
+        {image && (
+          <>
+            <fieldset className="az-modes" disabled={busy || !size}>
+              <legend>框选方式</legend>
+              {MODES.map(([value, label]) => (
+                <Button
+                  key={value}
+                  variant={mode === value ? "primary" : "outline"}
+                  aria-pressed={mode === value}
+                  onClick={() => {
+                    if (value !== mode)
+                      changeSelection({
+                        mode: value,
+                        roi: initialRoi(value, size),
+                      });
+                  }}
+                >
+                  {label}
+                </Button>
+              ))}
+            </fieldset>
+            <p className="az-hint">
+              {mode === "full" &&
+                "整张图参与解纹。背景杂乱时改用矩形或四点框选。"}
+              {mode === "rect" && "在图上拖出矩形，只保留纹样部分。"}
+              {mode === "quad" &&
+                "拖动四个角点贴住纹样的四角，斜拍的照片会被拉正。"}
+            </p>
+            <Frame
+              key={image.url}
+              src={image.url}
+              size={size}
+              mode={mode}
+              roi={roi}
+              disabled={busy}
+              onSize={setSize}
+              onChange={(next) => changeSelection({ mode, roi: next })}
+              onError={() => unreadable(image.url)}
+            />
+            <Button
+              variant="primary"
+              className="az-go"
+              disabled={busy || !size}
+              onClick={() => void run({ kind: "analyze" })}
+            >
+              {analysis ? "重新解纹" : "开始解纹"}
+            </Button>
+          </>
+        )}
+      </Panel>
+
+      {(preparing || busy) && (
+        <p role="status">{preparing ? "正在读取图片…" : "正在解纹，请稍候…"}</p>
+      )}
+      {error && (
+        <p role="alert" className="az-error">
+          {error}
+        </p>
+      )}
+      {pending && (
+        <form className="az-code" onSubmit={submitCode}>
+          <fieldset disabled={busy}>
+            <label>
+              访问码 <input name="code" type="password" autoComplete="off" />
+            </label>
+            <Button type="submit" variant="primary">
+              继续
+            </Button>
+          </fieldset>
+        </form>
+      )}
+
+      {analysis && (
+        <>
+          <Result
+            analysis={analysis}
+            busy={busy || stale}
+            onChoose={(index) =>
+              void run({ kind: "choose", index, id: analysis.id })
+            }
+          />
+          <div className="az-actions">
+            <Button
+              variant="primary"
+              disabled={busy || stale}
+              onClick={generate}
+            >
+              生成纹谱
+            </Button>
+            <span>
+              {stale
+                ? "框选已改动，当前显示的是上一次框选的结果。请重新解纹后再切换候选或生成纹谱。"
+                : "用当前候选生成纹谱草稿，进入创纹工作台继续修改。"}
+            </span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

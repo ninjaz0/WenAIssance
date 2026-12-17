@@ -26,6 +26,7 @@ it.each([
   if (url.startsWith("/workbench/")) {
     expect(main).toContain("找不到这份设计");
     expect(main).toMatch(/href="\/"[^>]*>返回入口<\/a>/);
-  } else expect(main).toContain(`docs/tasks/${owner}-`);
+  } else if (url === "/analyze") expect(main).toContain("选择图片");
+  else expect(main).toContain(`docs/tasks/${owner}-`);
   if (param) expect(main).toContain(`>${param}</code>`);
 });
