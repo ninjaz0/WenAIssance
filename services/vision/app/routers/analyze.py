@@ -9,6 +9,7 @@ import cv2
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from pydantic import BaseModel
 
+from ..core.cache import HIT_WARNING, ResultCache, make_key
 from ..core.contracts import check_input, check_output
 from ..core.errors import ApiError
 from ..vision import analyze as engine
@@ -79,9 +80,15 @@ def analyze(
     src = _parse_json(source, "source")
     if src is not None:
         check_input("source", src)
+    roi_obj = _parse_json(roi, "roi")
+    cache = ResultCache(
+        request.app.state.settings.var_dir, "analyze", request.app.state.storage
+    )
+    cache_key = make_key(data, {"roi": roi_obj, "px_per_mm": px_per_mm, "source": src})
+    if (hit := cache.get(cache_key)) is not None:
+        return _from_cache(request, hit, started)
     try:
         img = decode(data)
-        roi_obj = _parse_json(roi, "roi")
         if roi_obj is None:  # 只有不传、空串或 null 才算整张图；{} 之类按框选校验
             roi_obj = full_roi(img)
         work, scale = to_work(img, roi_obj)
@@ -112,7 +119,17 @@ def analyze(
     )
     check_output("analysis", result)
     _save_record(request, result)
+    cache.put(cache_key, result)
     return result
+
+
+def _from_cache(request: Request, hit: dict, started: float) -> dict:
+    """返回第一次的结果。记录恢复成默认候选，耗时按本次实际计，并明示来自缓存。"""
+    hit["timing_ms"] = int((time.perf_counter() - started) * 1000)
+    hit["warnings"] = [*hit["warnings"], HIT_WARNING]
+    check_output("analysis", hit)
+    _save_record(request, hit)
+    return hit
 
 
 class Choose(BaseModel):
