@@ -64,7 +64,7 @@ Node、pnpm、Python、uv 的版本在搭空壳时锁定，写进 `package.json`
 | `pnpm wenpu <render\|check\|text> <文件>` | 纹谱命令行 |
 | `pnpm e2e` | 演示主流程的端到端检查。先对着示例文件跑，后接真服务 |
 | `pnpm ping:llm` | 验证模型接口连通 |
-| `pnpm eval:e1`、`pnpm eval:e4` 等 | 跑对应的评测并出结果表 |
+| `pnpm eval:e1`、`pnpm eval:e4` 等 | 跑对应的评测并出结果表。`eval:e1` 在合成集不存在时先生成，可加 `--name`、`--only`、`--regen` |
 
 ### 2.4 环境变量
 
