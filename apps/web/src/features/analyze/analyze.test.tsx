@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import fixture from "../../../../../contracts/fixtures/analysis/met-69767.json";
+import sample from "../../../../../contracts/fixtures/recognition/met-69767.json";
 import { Shell } from "../../app/shell";
 import * as api from "./api";
 
@@ -632,4 +633,176 @@ it("结果区：只有当前候选写实际叠加块数，有对称群时带置�
   expect(screen.queryByRole("alert")?.textContent ?? "").toBe("");
   expect(screen.getByText(/没有找到重复的晶格/)).toBeTruthy();
   expect(screen.queryByText(/图上红线/)).toBeNull();
+});
+
+it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随设计保存", async () => {
+  await open();
+  await upload();
+  const entry = {
+    version: "0.1",
+    id: "dragon",
+    name: "龙纹",
+    aliases: [],
+    category: "动物",
+    definition: "核验测试定义",
+    meaning: "已核验测试含义",
+    combos: [],
+    periods: [],
+    carriers: [],
+    structures: [],
+    usage_hint: null,
+    citations: ["测试引文"],
+    examples: [],
+    verified: { by: "测试", date: "2026-12-16", status: "verified" },
+  };
+  replies.push(
+    { status: 200, body: { ...sample, kb_cards: ["dragon", "ruyi-cloud"] } },
+    {
+      status: 200,
+      body: [
+        entry,
+        {
+          ...entry,
+          id: "ruyi-cloud",
+          name: "如意云纹",
+          verified: { by: null, date: null, status: "draft" },
+          meaning: "未核验的含义",
+        },
+      ],
+    },
+  );
+  await click("开始识纹");
+  expect(calls.map((c) => c.url)).toEqual(["/api/recognize", "/api/kb"]);
+  expect(screen.getByText(/AI 生成 · example-vision-model/)).toBeTruthy();
+  expect(screen.getByText(/3 件开放馆藏的相似度，仅供参考/)).toBeTruthy();
+  expect(screen.getByText("测试引文")).toBeTruthy();
+  expect(screen.getByText("待核验")).toBeTruthy();
+  expect(document.body.textContent).not.toContain("未核验的含义");
+  for (const { source } of sample.similar) {
+    expect(screen.getByText(source.title).getAttribute("href")).toBe(
+      source.url,
+    );
+    expect(screen.getByText(source.title).parentElement?.textContent).toContain(
+      source.license,
+    );
+  }
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  await click("生成纹谱");
+  const key = localStorage.key(0);
+  const design = key && JSON.parse(localStorage.getItem(key) ?? "");
+  expect(design.recognition).toMatchObject({
+    kb_cards: ["dragon"],
+    image: { id: base.image.id },
+  });
+});
+
+it("表外识纹不请求知识卡，重新框选后清空结果，识纹失败不影响解纹", async () => {
+  await open();
+  await upload();
+  replies.push({
+    status: 200,
+    body: { ...sample, out_of_taxonomy: true, kb_cards: [] },
+  });
+  await click("开始识纹");
+  expect(screen.getByText(/不在 24 类母题内/)).toBeTruthy();
+  expect(calls).toHaveLength(1);
+  await click("矩形");
+  expect(screen.queryByText("识纹结果")).toBeNull();
+  await click("整图");
+  replies.push({ status: 200, body: base }, { status: 200, body: {} });
+  await click("开始解纹");
+  await click("开始识纹");
+  expect(screen.getByRole("alert").textContent).toContain("识纹结果不符合契约");
+  expect(button("生成纹谱").disabled).toBe(false);
+});
+
+it("X 光按工作图坐标绘制单元和对称，逐步查看后可重播，切候选后回到起点", async () => {
+  await open();
+  await upload();
+  const quad = [
+    [2, 3],
+    [42, 3],
+    [42, 33],
+    [2, 33],
+  ];
+  const axis = { point: [40, 40], dir: [0, 1] };
+  const ops = [
+    { type: "rot2", center: [42, 51], score: 0.8 },
+    { type: "mirror", axis, score: 0.7 },
+    { type: "glide", axis, score: 0.6 },
+  ];
+  replies.push({
+    status: 200,
+    body: {
+      ...base,
+      cell: { ...base.cell, quad },
+      symmetry: { ...base.symmetry, ops },
+    },
+  });
+  await click("开始解纹");
+  await click("播放 X 光");
+  expect(document.querySelector(".az-outline")).toBeTruthy();
+  await click("暂停");
+  expect(
+    document.querySelector(".az-playback")?.getAttribute("data-paused"),
+  ).toBe("true");
+  await click("继续播放");
+  await click("下一步");
+  expect(document.querySelector(".az-scan line")).toBeTruthy();
+  await click("下一步");
+  expect(document.querySelector(".az-highlight")?.getAttribute("points")).toBe(
+    "2,3 42,3 42,33 2,33",
+  );
+  await click("下一步");
+  expect(document.querySelector(".az-marks circle")?.getAttribute("cx")).toBe(
+    "42",
+  );
+  expect(
+    document.querySelectorAll(".az-marks line[stroke-dasharray]"),
+  ).toHaveLength(1);
+  await click("下一步");
+  expect(screen.getByLabelText("循环单元平铺预览")).toBeTruthy();
+  await click("下一步");
+  expect(document.querySelectorAll(".az-fan li")).toHaveLength(
+    base.palette.length,
+  );
+  await click("下一步");
+  expect(
+    screen.getByLabelText("纹谱草稿文本").textContent?.length,
+  ).toBeGreaterThan(10);
+  await click("重播");
+  expect(document.querySelector(".az-outline")).toBeTruthy();
+  replies.push({ status: 200, body: { ...base, chosen: 1 } });
+  await click("候选 2");
+  expect(screen.queryByAltText("X 光工作图")).toBeNull();
+});
+
+it("减少动态效果时手动前进，缺少单元和对称时仍能读到纹谱", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  await open();
+  await upload();
+  replies.push({
+    status: 200,
+    body: {
+      ...base,
+      composition: "rosette",
+      lattices: [],
+      chosen: null,
+      cell: null,
+      symmetry: null,
+    },
+  });
+  await click("开始解纹");
+  await click("播放 X 光");
+  expect(button("继续播放")).toBeTruthy();
+  await click("下一步");
+  await click("下一步");
+  expect(screen.getByText(/未提取到循环单元/)).toBeTruthy();
+  await click("下一步");
+  expect(screen.getByText(/未检出可靠/)).toBeTruthy();
+  await click("跳到纹谱");
+  expect(screen.getByLabelText("纹谱草稿文本")).toBeTruthy();
+  await click("收起 X 光");
+  expect(screen.queryByAltText("X 光工作图")).toBeNull();
 });

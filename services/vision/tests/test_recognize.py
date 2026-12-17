@@ -1,0 +1,201 @@
+"""识纹接口。用可控的模型和检索结果验证边界，不请求外网。"""
+
+import base64
+import json
+
+import cv2
+import numpy as np
+import pytest
+
+from app import routers
+from app.core.cache import HIT_WARNING
+from app.core.contracts import contract_errors
+from app.routers import recognize as route
+from app.vision import recognition
+from tests.synth import pattern
+
+
+@pytest.fixture
+def api(make_client, monkeypatch):
+    client = make_client(
+        routers=routers, llm_vision_model="test", llm_base_url="https://example.invalid"
+    )
+    client.calls = []
+    client.entries = [
+        {
+            "name": "龙纹",
+            "id": "dragon",
+            "verified": {"status": "verified"},
+            "definition": "用于测试",
+            "citations": ["测试引文"],
+        },
+        {
+            "name": "凤纹",
+            "id": "phoenix",
+            "verified": {"status": "draft"},
+            "definition": "用于测试",
+            "citations": ["测试引文"],
+        },
+    ]
+    monkeypatch.setattr(route, "knowledge_base", lambda: client.entries)
+    client.out = {
+        "motifs": [
+            {"kb": "phoenix", "confidence": 0.6},
+            {"kb": "dragon", "confidence": 0.9, "name": "虚构名称"},
+        ],
+        "composition": "wallpaper",
+        "out_of_taxonomy": False,
+        "rationale": "按行重复",
+        "kb_cards": ["phoenix"],
+        "similar": [],
+    }
+
+    def reply(payload):
+        client.calls.append(payload)
+        return {"choices": [{"message": {"content": json.dumps(client.out)}}]}
+
+    monkeypatch.setattr(client.app.state.llm, "chat", reply)
+
+    def retrieve(work, folder, version, exclude):
+        return [
+            {
+                "source": {
+                    "id": "met:1",
+                    "title": "样例",
+                    "url": "https://example.org/1",
+                    "license": "CC0",
+                    "period": "清",
+                },
+                "image": "https://example.org/1.jpg",
+                "score": 0.8,
+            }
+        ]
+
+    monkeypatch.setattr(recognition, "retrieve", retrieve)
+    return client
+
+
+@pytest.fixture
+def photo():
+    img = pattern((60, 0), (0, 50), size=(300, 240), seed=4)[0]
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def post(api, photo, **form):
+    return api.post(
+        "/api/recognize", files={"file": ("example.png", photo, "image/png")}, data=form
+    )
+
+
+def test_only_returns_verified_matched_cards_and_real_sources(api, photo):
+    roi = json.dumps(
+        {"type": "rect", "points": [[15, 20], [215, 20], [215, 120], [15, 120]]}
+    )
+    res = post(api, photo, roi=roi)
+    assert res.status_code == 200, res.text
+    result = res.json()
+    assert not contract_errors("recognition", result)
+    assert result["kb_cards"] == ["dragon"]
+    assert [m["name"] for m in result["motifs"]] == ["龙纹", "凤纹"]
+    assert result["period_distribution"] == [{"label": "清", "count": 1}]
+    assert result["similar"][0]["source"]["license"] == "CC0"
+    assert result["model"]["at"].endswith("Z")
+    payload = api.calls[0]
+    assert payload["model"] == "vision"
+    data = payload["messages"][1]["content"][1]["image_url"]["url"].split(",")[1]
+    work = cv2.imdecode(
+        np.frombuffer(base64.b64decode(data), np.uint8), cv2.IMREAD_COLOR
+    )
+    assert work.shape[:2] == (100, 200)
+    hit = post(api, photo, roi=roi).json()
+    assert hit["id"] == result["id"] and hit["warnings"] == [HIT_WARNING]
+    assert hit["timing_ms"] < 1000 and len(api.calls) == 1
+    api.entries[0]["verified"]["status"] = "draft"
+    assert post(api, photo, roi=roi).json()["kb_cards"] == []
+    assert len(api.calls) == 2
+    assert post(api, photo).json()["id"] != result["id"]
+
+
+@pytest.mark.parametrize("items", [[], [{"kb": "dragon", "confidence": 0.1}]])
+def test_outside_taxonomy_has_no_cards(api, photo, items):
+    api.out.update(motifs=items, out_of_taxonomy=True)
+    result = post(api, photo).json()
+    assert result["out_of_taxonomy"] and result["kb_cards"] == []
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"motifs": []},
+        {"composition": "other"},
+        {"motifs": [{"kb": "absent", "confidence": 0.5}]},
+        {"motifs": [{"kb": "dragon", "confidence": True}]},
+        {"motifs": [{"kb": "dragon", "confidence": 0.9}] * 2},
+        {"motifs": [{"kb": "dragon", "confidence": float("nan")}]},
+        {"out_of_taxonomy": "false"},
+        {"rationale": ""},
+    ],
+)
+def test_bad_model_output_is_not_cached(api, photo, invalid):
+    valid = api.out.copy()
+    api.out.update(invalid)
+    res = post(api, photo)
+    assert res.status_code == 502 and res.json()["error"]["code"] == "bad_recognition"
+    api.out = valid
+    assert post(api, photo).status_code == 200 and len(api.calls) == 2
+
+
+def test_invalid_input_does_not_use_model(api, photo):
+    assert post(api, b"").status_code == 422
+    assert post(api, photo, roi="{}").status_code == 422
+    assert post(api, photo, roi="[").status_code == 422
+    assert not api.calls
+
+
+def test_unconfigured_model_leaves_analysis_available(make_client, photo):
+    client = make_client(routers=routers)
+    assert post(client, photo).status_code == 503
+    assert (
+        client.post(
+            "/api/analyze", files={"file": ("x.png", photo, "image/png")}
+        ).status_code
+        == 200
+    )
+
+
+def test_corrupt_index_does_not_call_model(api, photo, monkeypatch):
+    def broken(*args):
+        raise ValueError("bad vectors")
+
+    monkeypatch.setattr(recognition, "retrieve", broken)
+    response = post(api, photo)
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "index_invalid"
+    assert not api.calls
+
+
+def test_reference_ids_and_licenses_come_from_manifest(tmp_path, monkeypatch):
+    module = recognition.embed
+    records = [
+        {
+            "id": f"met:{i}",
+            "title": f"藏品{i}",
+            "url": f"https://example.org/{i}",
+            "image_url": f"https://example.org/{i}.jpg",
+            "license": "CC0",
+            "period": None,
+        }
+        for i in range(7)
+    ]
+    vectors = np.eye(len(records), module.DIM, dtype=np.float32)
+    index = module.Index([r["id"] for r in records], vectors)
+    monkeypatch.setattr(module.Index, "load", lambda folder: index)
+    monkeypatch.setattr(module, "load_manifest", lambda: records)
+    monkeypatch.setattr(recognition, "encoder", lambda: lambda batch: [vectors[0]])
+    matches = recognition.retrieve(None, tmp_path, (), ["met:0"])
+    assert len(matches) == 5
+    for match in matches:
+        src = match["source"]
+        assert src["id"] != "met:0" and src["license"] == "CC0"
+        assert src["url"] == match["image"].removesuffix(".jpg")
+        assert "period" not in src

@@ -10,11 +10,21 @@ import {
   useState,
 } from "react";
 import { useNavigate } from "react-router";
-import { createDesign } from "../../app/design-store";
-import { ApiError, analyze, choose, isAbort, prepare } from "./api";
+import { createDesign, setRecognition } from "../../app/design-store";
+import {
+  ApiError,
+  analyze,
+  choose,
+  type Identification,
+  isAbort,
+  prepare,
+  recognize,
+} from "./api";
 import { Frame, type FrameMode, initialRoi } from "./frame";
 import { type Roi, roiProblem, type Size } from "./geometry";
+import { Knowledge } from "./knowledge";
 import { Result } from "./result";
+import { Xray } from "./xray";
 
 const MODES: [FrameMode, string][] = [
   ["full", "整图"],
@@ -22,7 +32,10 @@ const MODES: [FrameMode, string][] = [
   ["quad", "四点"],
 ];
 
-type Job = { kind: "analyze" } | { kind: "choose"; index: number; id: string };
+type Job =
+  | { kind: "analyze" }
+  | { kind: "recognize" }
+  | { kind: "choose"; index: number; id: string };
 type Selection = { mode: FrameMode; roi: Roi | null };
 type Outcome = { analysis: Analysis; selection: Selection };
 
@@ -40,7 +53,11 @@ export default function AnalyzePage() {
   const { mode, roi } = selection;
   const [result, setResult] = useState<Outcome | null>(null);
   const [preparing, setPreparing] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [identification, setIdentification] = useState<Identification | null>(
+    null,
+  );
+  const [active, setActive] = useState<Job["kind"] | null>(null);
+  const busy = active !== null;
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
   const [pending, setPending] = useState<Job | null>(null);
@@ -70,7 +87,8 @@ export default function AnalyzePage() {
     epoch.current++;
     controller.current?.abort();
     controller.current = null;
-    setBusy(false);
+    setActive(null);
+    setIdentification(null);
     setPending(null);
     setResult(null);
     setError("");
@@ -107,6 +125,7 @@ export default function AnalyzePage() {
   function changeSelection(next: Selection) {
     if (controller.current) return;
     setSelection(next);
+    setIdentification(null);
     setPending(null);
     setError("");
   }
@@ -117,7 +136,7 @@ export default function AnalyzePage() {
   async function run(job: Job, accessCode = code) {
     if (!image || controller.current) return;
     const box = mode === "full" ? null : roi;
-    if (job.kind === "analyze" && box) {
+    if (job.kind !== "choose" && box) {
       const problem = roiProblem(box);
       if (problem) return setError(problem);
     }
@@ -128,10 +147,20 @@ export default function AnalyzePage() {
       return setError("解纹结果已过期，请重新解纹后再切换候选");
     const request = new AbortController();
     controller.current = request;
-    setBusy(true);
+    setActive(job.kind);
     setError("");
     setPending(null);
     try {
+      if (job.kind === "recognize") {
+        const next = await recognize(
+          image.blob,
+          box,
+          accessCode,
+          request.signal,
+        );
+        if (!request.signal.aborted) setIdentification(next);
+        return;
+      }
       const next =
         job.kind === "analyze"
           ? await analyze(image.blob, box, accessCode, request.signal)
@@ -153,7 +182,7 @@ export default function AnalyzePage() {
     } finally {
       if (controller.current === request && !request.signal.aborted) {
         controller.current = null;
-        setBusy(false);
+        setActive(null);
       }
     }
   }
@@ -179,6 +208,11 @@ export default function AnalyzePage() {
         main,
         source: { image: null, analysis, refs: main.sources },
       });
+      if (identification)
+        setRecognition(design.id, {
+          ...identification.result,
+          image: { id: analysis.image.id },
+        });
       navigate(`/workbench/${design.id}`);
     } catch (err) {
       setError(`生成纹谱失败：${message(err)}`);
@@ -272,12 +306,29 @@ export default function AnalyzePage() {
             >
               {analysis ? "重新解纹" : "开始解纹"}
             </Button>
+            <div className="az-actions">
+              <Button
+                disabled={busy || !size}
+                onClick={() => void run({ kind: "recognize" })}
+              >
+                {identification ? "重新识纹" : "开始识纹"}
+              </Button>
+              <span>
+                识纹会把选区发送给视觉模型，查找母题和相似馆藏。只做解纹时无需调用模型。
+              </span>
+            </div>
           </>
         )}
       </Panel>
 
       {(preparing || busy) && (
-        <p role="status">{preparing ? "正在读取图片…" : "正在解纹，请稍候…"}</p>
+        <p role="status">
+          {preparing
+            ? "正在读取图片…"
+            : active === "recognize"
+              ? "正在识纹，请稍候…"
+              : "正在解纹，请稍候…"}
+        </p>
       )}
       {error && (
         <p role="alert" className="az-error">
@@ -297,8 +348,15 @@ export default function AnalyzePage() {
         </form>
       )}
 
+      {identification && <Knowledge {...identification} />}
       {analysis && (
         <>
+          {!stale && (
+            <Xray
+              key={`${analysis.id}-${analysis.chosen}`}
+              analysis={analysis}
+            />
+          )}
           <Result
             analysis={analysis}
             busy={busy || stale}

@@ -1,0 +1,105 @@
+"""识纹与精选图离线缓存。解纹和识纹使用相同的图片坐标与框选方式。"""
+
+import logging
+import time
+from contextlib import asynccontextmanager
+from zipfile import BadZipFile
+
+from fastapi import APIRouter, File, Form, Request, UploadFile
+
+from ..core.cache import HIT_WARNING, ResultCache, make_key
+from ..core.contracts import check_input, check_output
+from ..core.errors import ApiError
+from ..vision import recognition
+from ..vision.imageio import ImageError, decode, full_roi, to_work
+from .analyze import MAX_UPLOAD, _parse_json
+from .kb import knowledge_base
+
+
+INDEX_ERRORS = (OSError, ValueError, KeyError, TypeError, EOFError, BadZipFile)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    settings = app.state.settings
+    folder = settings.var_dir / "refs"
+    if settings.llm_vision_model and settings.llm_base_url and folder.is_dir():
+        try:
+            recognition.collection(folder, recognition.index_version(folder))
+            recognition.encoder()
+        except (ApiError, *INDEX_ERRORS) as exc:
+            logging.getLogger("vision").warning("识纹预热未完成，仍可读取缓存：%s", exc)
+    yield
+
+
+router = APIRouter(tags=["recognize"], lifespan=lifespan)
+
+
+@router.post("/api/recognize")
+def recognize(
+    request: Request,
+    file: UploadFile = File(...),
+    roi: str | None = Form(None),
+    source: str | None = Form(None),
+) -> dict:
+    start = time.perf_counter()
+    raw = file.file.read(MAX_UPLOAD + 1)
+    if len(raw) > MAX_UPLOAD:
+        raise ApiError(413, "too_large", "图片不能超过 25 MB")
+    box = _parse_json(roi, "roi")
+    src = _parse_json(source, "source")
+    if src is not None:
+        check_input("source", src)
+    state = request.app.state
+    folder = state.settings.var_dir / "refs"
+    entries = knowledge_base()
+    if not isinstance(entries, list):
+        raise ApiError(503, "kb_invalid", "知识库未通过校验，暂时无法识纹")
+    options = recognition.taxonomy(entries)
+    verified = {
+        e["id"]
+        for e in entries
+        if e["verified"]["status"] == "verified"
+        and any(c.strip() for c in e["citations"])
+    }
+    version = recognition.index_version(folder)
+    exclude = [src["id"]] if src else []
+    key = make_key(
+        raw,
+        {
+            "roi": box,
+            "exclude": exclude,
+            "index": version,
+            "options": options,
+            "verified": sorted(verified),
+            "model": state.settings.llm_vision_model,
+            "provider": state.settings.llm_base_url,
+        },
+    )
+    cache = ResultCache(state.settings.var_dir, "recognize", state.storage)
+    result = cache.get(key, contract="recognition")
+    if result is not None:
+        # 读取旧缓存时也不能让模型或过期快照授权显示知识卡。
+        ids = [m["kb"] for m in result["motifs"]]
+        allowed = [] if result["out_of_taxonomy"] else [k for k in ids if k in verified]
+        if result["kb_cards"] == allowed and all(k in options for k in ids):
+            result.setdefault("warnings", []).append(HIT_WARNING)
+            result["timing_ms"] = round((time.perf_counter() - start) * 1000)
+            return result
+    try:
+        img = decode(raw)
+        work, _ = to_work(img, full_roi(img) if box is None else box)
+    except ImageError as exc:
+        raise ApiError(422, "bad_image", str(exc)) from exc
+    state.llm.resolve("vision")
+    try:
+        similar = recognition.retrieve(work, folder, version, exclude)
+    except INDEX_ERRORS as exc:
+        raise ApiError(
+            503, "index_invalid", "参考图索引或清单损坏，请重新构建"
+        ) from exc
+    result = recognition.recognize(work, state.llm, options, verified, similar)
+    result["timing_ms"] = round((time.perf_counter() - start) * 1000)
+    check_output("recognition", result)
+    cache.put(key, result)
+    return result

@@ -1,0 +1,92 @@
+.az-xray { overflow: hidden }
+.az-xray .az-actions { margin-bottom: 14px; color: var(--ink); gap: 8px }
+.az-xray h2 { margin-right: auto }
+.az-scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  background: var(--soft);
+  padding: 12px;
+  overflow: hidden;
+}
+.az-scene .az-stage { overflow: hidden }
+.az-scene .az-stage > img:first-child { max-height: min(52vh, 480px) }
+.az-scene .az-overlay { overflow: hidden }
+.az-outline, .az-scan line, .az-marks line, .az-highlight, .az-marks circle {
+  stroke: var(--surface);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  fill: none;
+}
+.az-outline { stroke-width: 6; stroke-dasharray: 1; animation: az-outline 1.2s ease-out both }
+.az-scan { animation: az-scan 1.25s ease-in-out both }
+.az-highlight, .az-marks circle { fill: var(--frame); animation: az-appear .45s both }
+.az-marks text { fill: var(--surface); font-weight: 600 }
+.az-marks line { stroke-width: 2.5; stroke: var(--vermilion) }
+.az-marks { animation: az-appear .4s both }
+.az-xray .az-unit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-width: 48%;
+  max-height: 66%;
+  transform: translate(-50%, -50%);
+  outline: 2px solid var(--surface);
+  box-shadow: 0 6px 18px var(--frame);
+  animation: az-appear .4s both;
+}
+.az-tiles { position: absolute; inset: 0; background-position: center }
+.az-scene[data-step="5"] .az-tiles { animation: az-spread 1.3s both }
+.az-scene[data-step="5"] .az-unit { animation: az-lift 1.3s both }
+.az-scene:is([data-step="6"], [data-step="7"]) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) }
+.az-fan {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.az-fan li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  padding: 6px;
+  font-size: 13px;
+  animation: az-fly .65s ease-out both;
+}
+.az-fan i { width: 32px; height: 32px; border: 1px solid var(--line) }
+.az-scene section { min-width: 0 }
+.az-scene pre {
+  max-height: min(48vh, 450px);
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+  background: var(--surface);
+  font-size: 13px;
+  line-height: 1.7;
+  animation: az-in .6s ease-out both;
+}
+.az-playback[data-paused="true"] * { animation-play-state: paused !important }
+@keyframes az-outline { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+@keyframes az-scan { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
+@keyframes az-appear { from { opacity: 0 } to { opacity: 1 } }
+@keyframes az-spread { 0% { clip-path: inset(32% 32%) } 42% { clip-path: inset(32% 32%) } 100% { clip-path: inset(0) } }
+@keyframes az-lift {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.7) }
+  40% { opacity: 1; transform: translate(-50%, -56%) scale(1.1) }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(.9) }
+}
+@keyframes az-fly { from { opacity: 0; transform: translateX(-70%) } }
+@keyframes az-in { from { opacity: 0; transform: translateX(15%) } }
+@media(max-width: 720px) {
+  .az-scene:is([data-step="6"], [data-step="7"]) { grid-template-columns: minmax(0, 1fr) }
+  .az-scene pre { max-height: 180px }
+  .az-xray h2 { width: 100% }
+}
+@media(prefers-reduced-motion: reduce) {
+  .az-scene * { animation: none !important }
+  .az-tiles .az-unit { display: none }
+}
