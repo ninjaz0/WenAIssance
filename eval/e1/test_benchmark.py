@@ -2,6 +2,7 @@
 
 import csv
 import json
+import sys
 
 import cv2
 import numpy as np
@@ -9,7 +10,10 @@ import pytest
 
 import benchmark
 import dev
-import run
+
+# 与 E2 同进程运行时，两个入口不能共用顶层模块名 run。
+sys.path.insert(0, str(dev.ROOT))
+from eval.e1 import run  # noqa: E402
 
 
 def test_perturbation_is_repeatable_and_crops():

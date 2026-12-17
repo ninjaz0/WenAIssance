@@ -22,9 +22,10 @@ from pathlib import Path
 import numpy as np
 from fastapi.testclient import TestClient
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# 直接运行脚本时也按包名加载，避免与 E1 的 run.py 混用。
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import run as e2  # noqa: E402
+from eval.e2 import run as e2  # noqa: E402
 from app.vision.imageio import ImageError, decode  # noqa: E402
 
 ROOT = e2.ROOT
