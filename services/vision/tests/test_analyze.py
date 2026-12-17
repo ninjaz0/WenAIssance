@@ -107,6 +107,17 @@ def api(make_client):
     return make_client(routers=real_routers)
 
 
+def _assert_palette(body):
+    palette = body["palette"]
+    assert 1 <= len(palette) <= 8
+    assert all(s["name"] and s["approx"] is True for s in palette)
+    assert body["wenpu_draft"]["palette"] == [
+        {"id": f"c{i}", "hex": s["hex"], "name": s["name"], "approx": True}
+        for i, s in enumerate(palette, 1)
+    ]
+    assert not any("暂无色名" in warning for warning in body["warnings"])
+
+
 def test_api_analyze_contract_and_time(api, images):
     img, ta, tb = images["rect"]
     t = time.perf_counter()
@@ -124,7 +135,7 @@ def test_api_analyze_contract_and_time(api, images):
     motif = body["wenpu_draft"]["motifs"]["cell"]
     assert motif["href"] == body["cell"]["image"]
     assert motif["px"] == [body["cell"]["width"], body["cell"]["height"]]
-    assert 1 <= len(body["palette"]) <= 8
+    _assert_palette(body)
 
 
 def test_api_roi_and_source(api, images):
@@ -158,6 +169,7 @@ def test_api_choose(api, images):
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["chosen"] == 1
+    _assert_palette(body)
     assert body["cell"]["image"] != first["cell"]["image"]
     assert contract_errors("analysis", body) == []
     bad = api.post(f"/api/analyze/{first['id']}/choose", json={"index": 5})
@@ -175,10 +187,25 @@ def test_api_no_structure(api):
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert contract_errors("analysis", body) == []
+    _assert_palette(body)
     if body["composition"] == "unknown":
         assert (
             body["lattices"] == [] and body["cell"] is None and body["chosen"] is None
         )
+
+
+def test_api_solid_color_without_lattice(api):
+    img = np.full((160, 160, 3), (240, 236, 214), np.uint8)
+    resp = api.post(
+        "/api/analyze", files={"file": ("moon.png", _png(img), "image/png")}
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["cell"] is None
+    _assert_palette(body)
+    assert body["palette"] == [
+        {"hex": "#D6ECF0", "name": "月白", "approx": True, "share": 1.0}
+    ]
 
 
 def test_api_bad_inputs(api):
