@@ -12,19 +12,32 @@ uv run --project services/vision python eval/e1/run.py
 uv run --project services/vision python eval/e1/synth.py --name benchmark --seed 20261217 --per-group 60 --per-frieze 10 --per-rosette 10
 ```
 
-## 多模态对照
+## 本机双模型对照
 
-将以下两个占位名换成同一服务商提供的两个不同视觉模型。沿用服务端的模型地址、密钥、请求预算和调用日志。只发送合成图片，不携带文件名或标签。两个模型收到相同的图片字节、选项表和文字定义。服务商返回的模型名保存在预测明细中，报告使用请求的模型名。
+在仓库根目录运行下列命令。程序只访问回环地址，忽略团队模型地址与密钥。服务关闭时可以用完整的本机预测重建报告。首次运行或缓存不全时需先启动模型，连接失败会停止并保留进度。
 
 ```console
-uv run --project services/vision python eval/e1/run.py --model MODEL_A --model MODEL_B --quick
-uv run --project services/vision python eval/e1/run.py --model MODEL_A --model MODEL_B
+uv run --project services/vision python eval/e1/run.py --local
 ```
 
-- 快速模式每个群取一张，两档共 76 张次，每个模型最多请求 76 次。首次使用仍会准备完整图集。
-- 完整模式两档共 2,320 张次。两个模型从头跑完最多请求 4,640 次，请根据预算选择。已完成的相同预测会复用。
-- 远端服务报错时停止本次运行，保留已完成的预测。格式错误的响应计错，不重复扣费。没有两个完整模型结果时报告会明确提示。
-- `--jobs` 设置本地解纹并行数，默认 4。模型串行调用。测试用 `uv run --project services/vision python -m pytest eval/e1/test_benchmark.py`。
+`--local` 按顺序使用下表的别名和端口。需要自定义时用两组 `--model 名称 --local-port 端口` 替换 `--local`。服务须支持 OpenAI 兼容的视觉输入与 JSON Schema 输出，响应中的模型名须与别名一致。若启用鉴权，只在评测进程中把本机服务的临时密钥传给 `E1_LOCAL_KEY`。
+
+| 模型与权重版本 | 别名 | 端口 | 视觉投影文件 | 上下文 |
+|---|---|---:|---|---:|
+| [Qwen3.5-0.8B Q4_K_M](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/tree/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0) | qwen35-08b | 19382 | mmproj-F16.gguf | 8192 |
+| [Qwen3-VL-2B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/tree/52d6c8ffea26cc873ac5ad116f8631268d7eb503) | qwen3-vl-2b | 19381 | mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf | 16384 |
+
+本次使用 [llama.cpp b13065](https://github.com/ggml-org/llama.cpp/releases/tag/b13065) 的 CUDA 12.4 版。可将权重放在 `var/models/<别名>/` 下，准备仅本机可读的临时密钥文件，分别启动两个进程。显存不足时可以分次运行，第一组预测完成后切到第二个模型，重跑同一条评测命令即可。权重、密钥和运行时文件不入库。
+
+```console
+llama-server --host 127.0.0.1 --port 19382 --no-webui --alias qwen35-08b -m var/models/qwen35-08b/Qwen3.5-0.8B-Q4_K_M.gguf --mmproj var/models/qwen35-08b/mmproj-F16.gguf --api-key-file var/m2-local/key -ngl 99 -t 4 --parallel 4 --ctx-size 8192 --image-max-tokens 256 --image-min-tokens 64 --cache-ram 384 --reasoning off --temp 0 --seed 20261217
+llama-server --host 127.0.0.1 --port 19381 --no-webui --alias qwen3-vl-2b -m var/models/qwen3-vl-2b/Qwen3VL-2B-Instruct-Q4_K_M.gguf --mmproj var/models/qwen3-vl-2b/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf --api-key-file var/m2-local/key -ngl 99 -t 4 --parallel 4 --ctx-size 16384 --image-max-tokens 256 --image-min-tokens 64 --cache-ram 384 --reasoning off --temp 0 --seed 20261217
+```
+
+- 两个模型收到相同的合成图字节、选项表、文字定义和结构化输出约束。请求不包含文件名或标签。温度为 0，输出上限为 64 个 token。更换权重或推理配置时应切换别名，避免复用旧预测。
+- `--quick` 每个群取一张，两档共 76 张次。正式运行每个模型 2320 张次，双模型合计 4640 次。两种模式共用逐图预测。
+- `--jobs` 控制解纹进程数，`--model-jobs` 控制单个本机模型的请求并发。默认分别为 4 和 1，实测使用 6 和 4。只给出多个 `--model` 而不指定端口会调用服务端配置的供应商，可能产生费用，本次未使用。
+- 单独测试评测逻辑可运行 `uv run --project services/vision python -m pytest eval/e1/test_benchmark.py`。
 
 ## 统计方法
 
@@ -32,19 +45,4 @@ uv run --project services/vision python eval/e1/run.py --model MODEL_A --model M
 
 构成和群名分别计数。群名正确要求构成也正确，避免把壁纸和带饰中同名的 p1、p2 混为一类。空值、未知构成及错误均计入分母。
 
-输出目录为 `var/eval/e1/benchmark/full/`，快速模式为同级 `quick/`。结果表见 `results.md`，逐例错误见 `failures.json`，每个系统每档分别生成构成和群名两个 CSV 混淆矩阵。矩阵行是真值，列是预测。逐图预测在 `predictions/` 下按图集和系统分开保存。
-
-## 12 月 17 日 Windows 试跑
-
-解纹基于 `fa8fc74`，没有包含 #30 的候选重排。2,320 次接口请求均成功，群名错误共 432 次。第二次运行复用已有预测，结果表哈希一致。未配置外部视觉模型，多模态对照待测。
-
-| 条件 | 构成 | 构成正确 | 群名正确 |
-|---|---|---:|---:|
-| 干净 | 四方连续 | 1019/1020 | 969/1020（95.0%） |
-| 退化 | 四方连续 | 990/1020 | 821/1020（80.5%） |
-| 干净 | 团花 | 66/70 | 66/70（94.3%） |
-| 退化 | 团花 | 36/70 | 32/70（45.7%） |
-| 干净 | 带饰 | 0/70 | 0/70 |
-| 退化 | 带饰 | 0/70 | 0/70 |
-
-现有解纹算法未实现带饰群判别。干净档中 61 张带饰被判为四方连续，另 9 张构成未知。退化档中 24 张团花被判为四方连续，例如 `d2-01` 被判为 p1。另有部分壁纸图构成正确但群名留空，例如干净档的 `pg-07`。这些数字只反映合成图上的表现。
+双模型结果在 `var/eval/e1/benchmark/full/` 下，快速模式在同级 `quick/` 下。只跑解纹时写入各自的 `algorithm/` 子目录，保留上次完整对照。结果表见 `results.md`，逐例错误见 `failures.json`。每个系统每档分别生成构成和群名两个 CSV 混淆矩阵，行是真值，列是预测。逐图预测在 `predictions/` 下按图集和系统分开保存。实测结果与局限见[评测汇总](../RESULTS.md)。

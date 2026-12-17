@@ -72,3 +72,89 @@ def test_rejects_single_model_before_evaluation(monkeypatch, models):
     monkeypatch.setattr(run, "load_settings", lambda: pytest.fail("应先检查模型数量"))
     with pytest.raises(SystemExit):
         run.main()
+
+
+def test_local_ports_do_not_inherit_remote_credentials(tmp_path, monkeypatch):
+    from app.core.settings import Settings
+    from app.core.errors import ApiError
+    from app.core.llm import LlmClient
+
+    monkeypatch.delenv("E1_LOCAL_KEY", raising=False)
+    settings = Settings(
+        llm_api_key="test-only",
+        llm_base_url="https://example.invalid",
+        var_dir=tmp_path,
+    )
+    a = run.LocalVision(settings, "a", 19381)
+    b = run.LocalVision(settings, "b", 19382)
+    assert a.settings.llm_api_key is None
+    assert a.settings.llm_base_url == "http://127.0.0.1:19381/v1"
+    requests = []
+
+    def fake(self, body):
+        requests.append(body)
+        return {"model": "a"}
+
+    monkeypatch.setattr(LlmClient, "chat", fake)
+    a.chat({"messages": []})
+    with pytest.raises(ApiError, match="模型名"):
+        b.chat({"messages": []})
+    assert requests[0] == requests[1]
+    choices = requests[0]["response_format"]["json_schema"]["schema"]["oneOf"]
+    for choice in choices[:-1]:
+        p = choice["properties"]
+        assert p["group"]["enum"] == [
+            *benchmark.OPTIONS[p["composition"]["const"]],
+            None,
+        ]
+
+
+def test_concurrent_jobs_keep_sample_ids(tmp_path, monkeypatch):
+    import time
+
+    jobs = [(str(i), "clean") for i in range(5)]
+
+    def fake(client, job):
+        if job[0] == "0":
+            time.sleep(0.04)
+        return {"group": job[0]}
+
+    monkeypatch.setattr(run, "predict", fake)
+    results = run.evaluate(jobs, tmp_path / "jobs", 3, Dummy())
+    assert all(results[job]["group"] == job[0] for job in jobs)
+
+
+def test_local_preset_offline_replay_preserves_full_report(monkeypatch, tmp_path):
+    monkeypatch.setattr(run, "BASE", tmp_path)
+    labels = [
+        {"id": f"{k}-1", "composition": k, "group": v[0]}
+        for k, v in benchmark.OPTIONS.items()
+    ]
+    monkeypatch.setattr(run, "dataset", lambda: (labels, "id"))
+    monkeypatch.setattr(run, "predict", lambda client, job: {})
+    monkeypatch.setattr(run, "engine_fingerprint", lambda: "engine")
+    jobs = [(r["id"], c) for r in labels for c in benchmark.CONDITIONS]
+    run.evaluate(jobs, tmp_path / "predictions/id/engine", 1, Dummy())
+    models = []
+
+    def fake(client, job):
+        models.append((client.settings.llm_vision_model, client.settings.llm_base_url))
+        return {"composition": "wallpaper", "group": "p1"}
+
+    monkeypatch.setattr(run, "predict", fake)
+    monkeypatch.setattr("sys.argv", ["run.py", "--local"])
+    run.main()
+    assert (
+        models
+        == [("qwen35-08b", "http://127.0.0.1:19382/v1")] * 6
+        + [("qwen3-vl-2b", "http://127.0.0.1:19381/v1")] * 6
+    )
+    full = tmp_path / "full/results.md"
+    results = full.read_bytes()
+    models.clear()
+    run.main()
+    assert not models
+    monkeypatch.setattr("sys.argv", ["run.py"])
+    run.main()
+    assert full.read_bytes() == results
+    assert (tmp_path / "full/algorithm/results.md").exists()

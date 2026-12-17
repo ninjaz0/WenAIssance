@@ -1,11 +1,12 @@
-"""E1 合成基准。默认只运行本地算法，指定至少两个 --model 才会调用服务商。"""
+"""E1 合成基准。默认只跑解纹，--local 追加两个本机视觉模型。"""
 
 import argparse
 import csv
 import hashlib
 import json
-from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
+import os
+from collections import Counter, deque
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
@@ -61,6 +62,61 @@ def dataset():
     return labels, fingerprint.hexdigest()
 
 
+# 两个本机模型使用同一组选项，只约束输出格式。每个构成都允许群名留空。
+OUTPUT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "e1",
+        "strict": True,
+        "schema": {
+            "oneOf": [
+                {
+                    "type": "object",
+                    "properties": {
+                        "composition": {"const": comp},
+                        "group": {"enum": [*groups, None]},
+                    },
+                    "required": ["composition", "group"],
+                    "additionalProperties": False,
+                }
+                for comp, groups in [*OPTIONS.items(), (None, [])]
+            ],
+        },
+    },
+}
+
+
+class LocalVision(LlmClient):
+    """只向指定的本机端口发送合成图，既不使用团队密钥，也不回退到远端。"""
+
+    def __init__(self, settings, model, port):
+        super().__init__(
+            replace(
+                settings,
+                llm_vision_model=model,
+                llm_base_url=f"http://127.0.0.1:{port}/v1",
+                llm_api_key=os.getenv("E1_LOCAL_KEY"),
+            )
+        )
+
+    def chat(self, body):
+        result = super().chat(
+            {
+                **body,
+                "temperature": 0,
+                "max_tokens": 64,
+                "response_format": OUTPUT,
+            }
+        )
+        if result.get("model") != self.settings.llm_vision_model:
+            raise ApiError(
+                502,
+                "unexpected_model",
+                "本地服务返回的模型名与评测参数不符，请检查端口和别名",
+            )
+        return result
+
+
 def evaluate(jobs, folder, workers, client=None):
     folder.mkdir(parents=True, exist_ok=True)
     paths = {job: folder / f"{job[0]}-{job[1]}.json" for job in jobs}
@@ -77,7 +133,21 @@ def evaluate(jobs, folder, workers, client=None):
                     f"已完成 {i}/{len(todo)}，复用 {len(jobs) - len(todo)}", flush=True
                 )
 
-    if client is not None:
+    if client is not None and workers > 1 and todo:
+        # 按输入顺序写入，避免并发响应错位。同时只保留 workers 个在途请求。
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+
+            def concurrent():
+                pending = deque()
+                for job in todo:
+                    pending.append(pool.submit(predict, client, job))
+                    if len(pending) == workers:
+                        yield pending.popleft().result()
+                while pending:
+                    yield pending.popleft().result()
+
+            save(concurrent())
+    elif client is not None:
         save(predict(client, job) for job in todo)
     elif todo:
         with ProcessPoolExecutor(max_workers=workers) as pool:
@@ -149,24 +219,51 @@ def report(out, labels, systems):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument(
+        "--local", action="store_true", help="使用文档中的两个本机模型和端口"
+    )
     parser.add_argument(
         "--model", action="append", default=[], help="可用的视觉模型名，至少两个不同值"
+    )
+    parser.add_argument(
+        "--local-port",
+        type=int,
+        action="append",
+        default=[],
+        help="按模型顺序给出本机 OpenAI 兼容端口，仅直连 127.0.0.1",
+    )
+    parser.add_argument(
+        "--model-jobs", type=int, default=1, help="本机模型的并发数，远端始终串行"
     )
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument(
         "--quick", action="store_true", help="每个群只取一张，用于流程验证"
     )
     args = parser.parse_args()
+    if args.local:
+        if args.model or args.local_port:
+            parser.error("--local 已指定模型和端口，不能再传 --model 或 --local-port")
+        args.model = ["qwen35-08b", "qwen3-vl-2b"]
+        args.local_port = [19382, 19381]
     args.model = [name.strip() for name in args.model]
     if args.jobs < 1:
         parser.error("并行数须为正")
     if args.model and (
-        len(set(args.model)) < 2 or any(not m.strip() for m in args.model)
+        len(set(args.model)) < 2
+        or len(set(args.model)) != len(args.model)
+        or any(not m.strip() for m in args.model)
     ):
         parser.error("请传入至少两个不同的模型名")
+    if args.local_port and (
+        len(args.local_port) != len(args.model)
+        or any(p < 1 or p > 65535 for p in args.local_port)
+    ):
+        parser.error("请为每个模型指定一个有效的本机端口")
+    if args.model_jobs < 1 or (args.model_jobs > 1 and not args.local_port):
+        parser.error("多并发仅适用于本机模型，参数必须为正数")
     settings = load_settings()
-    if args.model and not settings.llm_base_url:
+    if args.model and not args.local_port and not settings.llm_base_url:
         parser.error("请先配置服务端 LLM_BASE_URL")
     labels, fingerprint = dataset()
     if args.quick:
@@ -175,20 +272,33 @@ def main():
     out = BASE / ("quick" if args.quick else "full")
     cache = BASE / "predictions" / fingerprint[:20]
     systems = {"解纹": evaluate(jobs, cache / engine_fingerprint(), args.jobs)}
-    report(out, labels, systems)
-    for model in dict.fromkeys(args.model):
-        client = LlmClient(replace(settings, llm_vision_model=model))
+    # 仅跑算法或对照中断时，不覆盖上一次完整的对照结果。
+    if not args.model:
+        report(out / "algorithm", labels, systems)
+        return
+    for i, model in enumerate(args.model):
+        if args.local_port:
+            client = LocalVision(settings, model, args.local_port[i])
+        else:
+            client = LlmClient(replace(settings, llm_vision_model=model))
         key = hashlib.sha256(
-            json.dumps([settings.llm_base_url, model, PROMPT]).encode()
+            json.dumps(
+                [
+                    client.settings.llm_base_url,
+                    model,
+                    PROMPT,
+                    OUTPUT if args.local_port else "default",
+                ]
+            ).encode()
         ).hexdigest()
         try:
-            result = evaluate(jobs, cache / key, 1, client)
+            result = evaluate(jobs, cache / key, args.model_jobs, client)
         except ApiError as exc:
             raise SystemExit(
                 f"模型 {model} 调用中止，已保存进度。{exc.message}"
             ) from exc
         systems[f"模型 {model}"] = result
-        report(out, labels, systems)
+    report(out, labels, systems)
 
 
 if __name__ == "__main__":
