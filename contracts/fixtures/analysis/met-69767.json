@@ -50,7 +50,8 @@
     "width": 280,
     "height": 200,
     "evidence": "met-69767-evidence.png",
-    "evidence_max": 20
+    "evidence_max": 20,
+    "quad": [[0, 0], [280, 0], [280, 200], [0, 200]]
   },
   "symmetry": {
     "group": "p2",

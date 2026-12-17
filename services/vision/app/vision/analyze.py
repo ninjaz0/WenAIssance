@@ -8,12 +8,20 @@ import numpy as np
 from . import palette as palette_mod
 from . import symmetry as sym
 from .cell import fits, normalize, rotate, rotation_affine, stack_cell
-from .lattice import Lattice, search
+from .lattice import MIN_EXPLAIN, Lattice, search
 
 ASSUMED_PX_PER_MM = 4.0
 MIN_SCORE = 0.25
-ROSETTE_CHECK = 0.5  # 第一候选得分低于它时检验团花
+ROSETTE_CHECK = 0.5  # 第一候选的自相关得分或解释力低于它时检验团花
 STRONG_ROSETTE = 0.8  # 团花旋转得分高于它时，不再当四方连续
+
+
+def _fits(shape: tuple[int, int], lat: Lattice) -> bool:
+    """单个候选切不出原胞或花回时只去掉它，不让整次解纹失败。"""
+    try:
+        return fits(shape, normalize(lat.a, lat.b))
+    except ValueError:
+        return False
 
 
 def png(img: np.ndarray) -> bytes:
@@ -104,21 +112,40 @@ def _ops_out(ops: list[dict], to_work) -> list[dict]:
     return out
 
 
-def wallpaper_symmetry(cell, rc, work_shape, consistency) -> tuple[dict, list[str]]:
-    """在循环单元上判别，再把中心和轴放到工作图中央附近的那个花回里。"""
-    res = sym.wallpaper(cell, rc.kind, consistency)
-    m, (rw, rh) = rotation_affine(work_shape, rc.angle_deg)
+def tile_mapper(rc, work_shape):
+    """X 光高亮的花回：取工作图中心所在的那个花回，返回把单元坐标换到工作图的函数。
+
+    花回原点与 stack_cell 的取块位置一致：第 j 行起点是 (j * v[0], j * 高)，行内按宽度排开。
+    宽和高用浮点周期，不用单元图取整后的尺寸，否则行号、列号越大偏得越多。
+    stack_cell 按整数尺寸原样裁块，单元图像素与旋转后的图一比一，四角按单元图尺寸算。
+    返回的函数 to_work(点, 是否方向)：方向只做旋转，不加平移。
+    """
+    m, _ = rotation_affine(work_shape, rc.angle_deg)
     inv = cv2.invertAffineTransform(m)
-    size = np.array([cell.shape[1], cell.shape[0]], float)
-    center_rot = m @ np.array([work_shape[1] / 2, work_shape[0] / 2, 1.0])
-    shift = np.floor(center_rot / size) * size
+    cw, ch = float(rc.u[0]), float(rc.v[1])
+    cx, cy = m @ np.array([work_shape[1] / 2, work_shape[0] / 2, 1.0])
+    j = np.floor(cy / ch)
+    row = j * float(rc.v[0])
+    origin = np.array([row + np.floor((cx - row) / cw) * cw, j * ch])
 
     def to_work(p, direction: bool):
         p = np.asarray(p, float)
         if direction:
             return inv[:, :2] @ p
-        return inv @ np.append(p + shift, 1.0)
+        return inv @ np.append(p + origin, 1.0)
 
+    return to_work
+
+
+def cell_quad(to_work, cell_shape) -> list[list[float]]:
+    """单元图四角（左上、右上、右下、左下）在工作图上的位置。"""
+    h, w = cell_shape[:2]
+    return [_pt(to_work((x, y), False)) for x, y in ((0, 0), (w, 0), (w, h), (0, h))]
+
+
+def wallpaper_symmetry(cell, rc, to_work, consistency) -> tuple[dict, list[str]]:
+    """在循环单元上判别，中心和轴换到 X 光高亮的那个花回里。"""
+    res = sym.wallpaper(cell, rc.kind, consistency)
     warnings = []
     if res.group is None:
         warnings.append("对称群判别不出来，只列出通过检验的操作")
@@ -156,12 +183,22 @@ def run(
     ros = None
     if lattices is None:
         lattices, _ = search(gray, mask)
-        if not lattices or lattices[0].score < MIN_SCORE:
-            lattices = []
         # 切不出合理花回的候选（过窄、超出工作图）直接去掉，不交给用户切换
-        lattices = [lat for lat in lattices if fits((h, w), normalize(lat.a, lat.b))]
-        # 晶格很弱时看是不是一朵团花：单朵团花的花瓣也会在自相关里出峰
-        if not lattices or lattices[0].score < ROSETTE_CHECK:
+        lattices = [lat for lat in lattices if _fits((h, w), lat)]
+        # 默认候选必须有足够的重复块可验证。手动切换直接使用记录，不走这里。
+        for index, lat in enumerate(lattices):
+            if (
+                lat.score >= MIN_SCORE
+                and lat.explain is not None
+                and lat.explain >= MIN_EXPLAIN
+            ):
+                lattices = lattices[index:]
+                break
+        else:
+            lattices = []
+        # 晶格很弱时看是不是一朵团花：单朵团花的花瓣也会在自相关里出峰，
+        # 平移后还能和别处的花瓣部分重合，所以解释力不高时也要检验
+        if not lattices or min(lattices[0].score, lattices[0].explain) < ROSETTE_CHECK:
             ros = sym.rosette(work)
             if ros is not None and ros.score >= STRONG_ROSETTE:
                 lattices = []
@@ -182,12 +219,14 @@ def run(
         suffix = f"-{chosen}" if chosen else ""
         cell_url = storage.save(f"cells/{an_id}{suffix}.png", png(cell))
         ev_url = storage.save(f"cells/{an_id}{suffix}-evidence.png", png(ev_img))
+        to_work = tile_mapper(rc, (h, w))
         cell_info = {
             "image": cell_url,
             "width": int(cell.shape[1]),
             "height": int(cell.shape[0]),
             "evidence": ev_url,
             "evidence_max": emax,
+            "quad": cell_quad(to_work, cell.shape),
         }
         for i, (lat, r) in enumerate(zip(lattices, rcs, strict=True)):
             copies = (
@@ -212,7 +251,7 @@ def run(
         )
         composition = "wallpaper"
         symmetry, sym_warnings = wallpaper_symmetry(
-            cell, rc, (h, w), res["consistency"]
+            cell, rc, to_work, res["consistency"]
         )
         warnings.extend(sym_warnings)
     else:
