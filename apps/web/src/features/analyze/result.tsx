@@ -123,14 +123,14 @@ export function Result({
 
       <Panel compact>
         <h2>配色</h2>
-        <ul className="az-palette">
+        {analysis.palette.length === 0 && <p>未提取到配色</p>}
+        <ul className="az-palette" aria-label="配色色卡">
           {analysis.palette.map((s) => (
             <li key={s.hex}>
               <i style={{ background: s.hex }} />
-              <span>
-                {s.name ?? "暂无色名"}
-                {s.name && s.approx && "（近似）"}
-              </span>
+              {s.name && (
+                <span>{s.approx ? `近似色名：${s.name}` : s.name}</span>
+              )}
               <small>
                 {s.hex} · {Math.round(s.share * 100)}%
               </small>

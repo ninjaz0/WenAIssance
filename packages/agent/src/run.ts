@@ -13,21 +13,33 @@ function failure(round: RoundLog) {
   );
 }
 
-export async function runAgent({
-  wenpu,
-  instruction,
-  kb = [],
-  llm,
-  maxRounds = 4,
-  onRound,
-  beforeRender,
-}: AgentInput): Promise<AgentResult> {
+export function runAgent(input: AgentInput): Promise<AgentResult> {
+  return runProposalLoop(input, { prompt: systemPrompt, parse: parseProposal });
+}
+
+// 两个入口各自限定模型的输出，共用操作执行、展开前检查和回滚。
+export async function runProposalLoop(
+  {
+    wenpu,
+    instruction,
+    kb = [],
+    llm,
+    maxRounds = 4,
+    onRound,
+    beforeRender,
+  }: AgentInput,
+  proposal: {
+    prompt: typeof systemPrompt;
+    parse: typeof parseProposal;
+    retry?: string;
+  },
+): Promise<AgentResult> {
   if (!Number.isSafeInteger(maxRounds) || maxRounds < 1) {
     throw new RangeError("maxRounds 必须为正整数");
   }
   const verified = kb.filter((entry) => entry.verified.status === "verified");
   const ctx = { kb: verified };
-  const system = systemPrompt(wenpu, verified);
+  const system = proposal.prompt(wenpu, verified);
   const initial = check(wenpu, ctx);
   const rounds: RoundLog[] = [];
 
@@ -36,7 +48,13 @@ export async function runAgent({
     const previous = rounds.at(-1);
     const feedback =
       previous && !previous.error ? previous.diagnostics : initial;
-    const request = makeRequest(system, instruction, feedback, previous);
+    const request = makeRequest(
+      system,
+      instruction,
+      feedback,
+      previous,
+      proposal.retry,
+    );
     // 服务错误交给调用方处理，重复生成操作无法修复鉴权或配额问题。
     const response = await llm(request);
     const round: RoundLog = {
@@ -56,7 +74,7 @@ export async function runAgent({
     };
     rounds.push(round);
     try {
-      const { ops, note } = parseProposal(round.raw);
+      const { ops, note } = proposal.parse(round.raw);
       round.ops = ops;
       const candidate = applyOps(wenpu, ops, {
         actor: "ai",

@@ -1,0 +1,17 @@
+version: "0.1"
+id: fish
+name: 鱼纹
+aliases: []
+category: 动物
+definition: 以鱼为题材的纹样，可与水藻、莲荷组成鱼藻纹。
+meaning: “鱼”与“余”同音，鱼藻纹有“富贵有余”“连年有余”的含义。
+combos: []
+periods: []
+carriers: [五彩瓷, 青花瓷]
+structures: []
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/collection/ceramic/227384.html
+  - https://www.dpm.org.cn/collection/ceramic/226916.html
+examples: []
+verified: { by: null, date: null, status: draft }
