@@ -88,3 +88,32 @@ def same_lattice(a1, b1, a2, b2, tol: float = 0.08) -> bool:
         return False
     r = np.round(m)
     return bool(np.abs(m - r).max() < tol and abs(round(np.linalg.det(r))) == 1)
+
+
+def lab_image(lab: np.ndarray) -> np.ndarray:
+    """按原始尺度的 Lab（L 0-100）生成 BGR 图。"""
+    bgr = cv2.cvtColor(lab.astype(np.float32), cv2.COLOR_LAB2BGR)
+    return np.clip(np.rint(bgr * 255), 0, 255).astype(np.uint8)
+
+
+LOW_GROUND = (40.0, 6.8, 18.5)  # 接近 Met 44121 的褐色底
+LOW_MOTIF = (46.0, 11.5, 27.5)  # 同色系、略亮略黄的花纹，色差约 11.7
+
+
+def low_contrast_cell(
+    w: int = 130, h: int = 160, noise: float = 1.5, seed: int = 3
+) -> np.ndarray:
+    """低对比的循环单元：褐底上两朵同色系的花纹，边缘模糊并带织物噪声。
+
+    花纹和底色的色差介于噪声与明显不同色之间，k-means 会在模糊边缘上
+    分出若干过渡色。一朵花纹跨右边界，平铺后应完整。
+    """
+    motif = np.zeros((h, w), np.uint8)
+    cv2.ellipse(motif, (40, 45), (30, 18), 15, 0, 360, 1, -1)
+    cv2.ellipse(motif, (w - 10, 118), (28, 20), -20, 0, 360, 1, -1)
+    cv2.ellipse(motif, (-10, 118), (28, 20), -20, 0, 360, 1, -1)
+    t = cv2.GaussianBlur(motif.astype(np.float32), (0, 0), 2.0)[..., None]
+    lab = (1 - t) * np.array(LOW_GROUND) + t * np.array(LOW_MOTIF)
+    img = lab_image(lab).astype(np.float32)
+    img += np.random.default_rng(seed).normal(0, noise, img.shape)
+    return np.clip(np.rint(img), 0, 255).astype(np.uint8)
