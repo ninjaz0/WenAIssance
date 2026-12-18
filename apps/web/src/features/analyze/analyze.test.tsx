@@ -286,6 +286,90 @@ it("生成纹谱把草稿和解纹结果存进设计，并跳到工作台", asyn
   expect(screen.queryByRole("heading", { name: "识纹与解纹" })).toBeNull();
 });
 
+it("点选母题后生成纹谱：矢量母题单独成层，位图母题兜底，移除的不带进设计", async () => {
+  await open();
+  await upload();
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  const surface = button("在图上点选母题");
+  // 循环单元图 280×200 像素按 560×400 显示
+  Object.defineProperty(surface, "getBoundingClientRect", {
+    value: () => ({ left: 10, top: 20, width: 560, height: 400 }),
+  });
+  const pickAt = (clientX: number, clientY: number) =>
+    act(async () => {
+      fireEvent.click(surface, { clientX, clientY });
+    });
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30"><path d="M0 0L40 0L40 30Z" fill="#C9A45C"/></svg>';
+  replies.push({
+    status: 200,
+    body: {
+      id: "m1",
+      bbox: [100, 80, 40, 30],
+      mask: "/files/motifs/an_x/m1.png",
+      svg,
+    },
+  });
+  await pickAt(250, 220);
+  expect(calls.at(-1)?.url).toBe(`/api/analyze/${base.id}/motif`);
+  expect(JSON.parse(String(calls.at(-1)?.init.body))).toEqual({
+    x: 120,
+    y: 100,
+  });
+  await until(() => screen.getByText("矢量 · 1 色"));
+
+  replies.push({
+    status: 422,
+    body: { error: { code: "ground", message: "点到了底色，请点在花纹上" } },
+  });
+  await pickAt(12, 22);
+  expect(screen.getByRole("alert").textContent).toContain("点到了底色");
+
+  replies.push({
+    status: 200,
+    body: {
+      id: "m2",
+      bbox: [0, 0, 20, 20],
+      mask: "/files/motifs/an_x/m2.png",
+      svg: null,
+    },
+  });
+  await pickAt(30, 40);
+  await until(() => screen.getByText("位图 · 矢量化效果不好，保留位图"));
+  replies.push({
+    status: 200,
+    body: {
+      id: "m3",
+      bbox: [200, 10, 20, 20],
+      mask: "/files/motifs/an_x/m3.png",
+      svg: null,
+    },
+  });
+  await pickAt(430, 60);
+  await until(() => screen.getByAltText("母题 m3"));
+  const removeButtons = screen.getAllByRole("button", { name: "移除" });
+  await act(async () => {
+    fireEvent.click(removeButtons[2]);
+  });
+  expect(screen.queryByAltText("母题 m3")).toBeNull();
+
+  await click("生成纹谱");
+  const key = localStorage.key(0);
+  const design: unknown = key && JSON.parse(localStorage.getItem(key) ?? "");
+  if (!validateDesign(design)) throw new Error("存下的设计不合契约");
+  const main = design.wenpus.main;
+  expect(main.layers.map((l) => l.id)).toEqual([
+    "main",
+    "motif-cover",
+    "motifs",
+  ]);
+  expect(main.motifs.motif_m1?.kind).toBe("path");
+  expect(main.motifs.motif_m2?.kind).toBe("raster");
+  expect(main.motifs.motif_m3).toBeUndefined();
+  expect(design.source.analysis?.motifs.map((m) => m.id)).toEqual(["m1", "m2"]);
+});
+
 function deferred() {
   let open = () => {};
   const gate = new Promise<void>((done) => {

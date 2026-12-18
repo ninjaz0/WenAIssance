@@ -1,18 +1,20 @@
-"""解纹接口：POST /api/analyze 和 POST /api/analyze/{id}/choose。"""
+"""解纹接口：POST /api/analyze、/api/analyze/{id}/choose 和 /api/analyze/{id}/motif。"""
 
 import json
 import math
 import time
 import uuid
+from typing import Annotated
 
 import cv2
 from fastapi import APIRouter, File, Form, Request, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..core.cache import HIT_WARNING, ResultCache, make_key
 from ..core.contracts import check_input, check_output
 from ..core.errors import ApiError
 from ..vision import analyze as engine
+from ..vision import motif as motif_mod
 from ..vision.imageio import ImageError, decode, full_roi, to_work
 
 router = APIRouter(tags=["analyze"])
@@ -178,3 +180,53 @@ def _run_choose(work, an_id, prev, storage, work_url, index, started) -> dict:
         lattices=engine.lattices_from(prev),
         started=started,
     )
+
+
+Coord = Annotated[float, Field(allow_inf_nan=False)]
+
+
+class MotifPick(BaseModel):
+    x: Coord
+    y: Coord
+
+
+@router.post("/api/analyze/{an_id}/motif")
+def motif(request: Request, an_id: str, body: MotifPick) -> dict:
+    """点选母题。坐标是循环单元图的像素；没有循环单元时是工作图的像素。
+
+    返回一个 `analysis` 的母题：`mask` 是母题外框内的透明底位图，`svg` 是矢量化结果，
+    矢量化效果不好时为 null，调用方改用 `mask` 当位图母题。结果同时追加到解纹记录里。
+    """
+    path = _record_path(request, an_id)
+    if not path.exists():
+        raise ApiError(404, "not_found", "没有这个解纹结果")
+    record = json.loads(path.read_text("utf-8"))
+    storage = request.app.state.storage
+    cell = record["cell"]
+    relative = cell["image"].removeprefix("/files/") if cell else f"work/{an_id}.png"
+    img = cv2.imread(str(storage.path_for(relative)), cv2.IMREAD_COLOR)
+    if img is None:
+        raise ApiError(410, "gone", "循环单元图已被清理，请重新解纹")
+    hexes = [s["hex"] for s in record["palette"]]
+    try:
+        picked = motif_mod.pick(img, hexes, body.x, body.y, tile=cell is not None)
+    except motif_mod.MotifError as exc:
+        status = 409 if exc.code == "no_palette" else 422
+        raise ApiError(status, exc.code, str(exc)) from exc
+    svg, _agree = motif_mod.vectorize(picked, hexes)
+    mid = f"m{len(record['motifs']) + 1}"
+    # 命中缓存会重置记录里的母题，文件名加随机后缀，免得覆盖已存进设计的图
+    mask_url = storage.save(
+        f"motifs/{an_id}/{mid}-{uuid.uuid4().hex[:8]}.png",
+        engine.png(motif_mod.cutout(picked)),
+    )
+    item = {
+        "id": mid,
+        "bbox": [int(v) for v in picked.bbox],
+        "mask": mask_url,
+        "svg": svg,
+    }
+    record["motifs"].append(item)
+    check_output("analysis", record)
+    _save_record(request, record)
+    return item
