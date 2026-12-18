@@ -177,11 +177,12 @@ def run(
     started = started or time.perf_counter()
     warnings: list[str] = []
     h, w = work.shape[:2]
+    info = {}
     gray = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY)
     mask = np.ones((h, w), np.uint8)
     ros = None
     if lattices is None:
-        lattices, _ = search(gray, mask)
+        lattices, info = search(gray, mask)
         # 切不出合理花回的候选（过窄、超出工作图）直接去掉，不交给用户切换
         lattices = [lat for lat in lattices if _fits((h, w), lat)]
         # 默认候选必须有足够的重复块可验证。手动切换直接使用记录，不走这里。
@@ -207,6 +208,14 @@ def run(
 
     out_lattices, cell_info, swatches = [], None, []
     if lattices:
+        if info.get("evidence") == "edges":
+            warnings.append(
+                "图中花回重复较少，已根据相对两边的重合估计周期，请核对平铺接缝"
+            )
+        elif info.get("evidence") == "texture":
+            warnings.append(
+                "按局部织纹估计循环单元，可能遗漏较大的主纹，请对照原图确认"
+            )
         chosen = min(max(chosen, 0), len(lattices) - 1)
         rcs = [normalize(lat.a, lat.b) for lat in lattices]
         rc = rcs[chosen]
@@ -268,9 +277,19 @@ def run(
         else:
             composition = "unknown"
             symmetry = None
-            warnings.append(
-                "没有找到重复结构，整张图作为一个位图母题。可以缩小框选再试"
-            )
+            if "single_shift" in info:
+                x, y = map(abs, info["single_shift"])
+                direction = (
+                    "近水平" if y < x * 0.1 else "近竖直" if x < y * 0.1 else "倾斜"
+                )
+                warnings.append(
+                    f"仅在{direction}方向检测到约 {np.hypot(x, y):.0f} 像素的重复，另一方向证据不足。"
+                    "已保留工作图，请扩大框选以包含更多花回"
+                )
+            else:
+                warnings.append(
+                    "没有找到重复结构，整张图作为一个位图母题。可以缩小框选再试"
+                )
 
     return {
         "version": "0.1",
