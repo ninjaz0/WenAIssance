@@ -1,0 +1,18 @@
+version: "0.1"
+id: wan
+name: 卍字纹
+aliases: []
+category: 几何
+definition: 以“卍”字为基本图形，可绣在斜格内，也可与蝙蝠组合。
+meaning: ""
+combos: [蝙蝠纹]
+periods: []
+carriers: [丝织物, 刺绣, 粉彩瓷]
+structures: []
+usage_hint: null
+citations:
+  - https://www.metmuseum.org/art/collection/search/54413
+  - https://www.metmuseum.org/art/collection/search/39827
+  - https://www.dpm.org.cn/collection/ceramic/227786.html
+examples: ["met:54413", "met:39827"]
+verified: { by: null, date: null, status: draft }

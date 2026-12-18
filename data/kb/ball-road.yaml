@@ -1,0 +1,18 @@
+version: "0.1"
+id: ball-road
+name: 球路纹
+aliases: []
+category: 几何
+definition: 由圆环相互套联构成的纹样，可在绢上织成地纹，衬托朵花。
+meaning: ""
+combos: []
+periods: []
+carriers: [绢, 双层锦]
+structures: [地纹]
+usage_hint: null
+citations:
+  - https://www.dpm.org.cn/lemmas/242110.html
+  - https://intl.dpm.org.cn/Textiles/18125.html
+  - https://www.chinasilkmuseum.com/zggd/info_21.aspx?itemid=2478
+examples: []
+verified: { by: null, date: null, status: draft }

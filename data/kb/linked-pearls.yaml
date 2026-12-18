@@ -1,0 +1,18 @@
+version: "0.1"
+id: linked-pearls
+name: 联珠纹
+aliases: [连珠纹]
+category: 几何
+definition: 将大小相近的圆点接连排列，可围成团窠，内饰龙纹或对狮纹。
+meaning: ""
+combos: [龙纹]
+periods: [魏晋南北朝, 隋唐]
+carriers: [丝织物]
+structures: [团窠]
+usage_hint: null
+citations:
+  - https://www.metmuseum.org/art/collection/search/40108
+  - https://www.chinasilkmuseum.com/zggd/info_21.aspx?itemid=2268
+  - https://www.chinasilkmuseum.com/zggd/info_21.aspx?itemid=2313
+examples: ["met:40108"]
+verified: { by: null, date: null, status: draft }
