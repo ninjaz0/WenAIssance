@@ -19,6 +19,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OUTPUT = ROOT / "var/eval/e3"
+REVIEW_FIELDS = ("id", "reviewer", "label_id", "region", "evidence", "decision")
 sys.path.insert(0, str(ROOT / "services/vision"))
 
 from app.routers.kb import knowledge_base  # noqa: E402
@@ -186,9 +187,7 @@ def review_files(rows, labels, folder):
             continue
         with path.open("x", encoding="utf-8", newline="") as stream:
             writer = csv.writer(stream, lineterminator="\n")
-            writer.writerow(
-                ["id", "reviewer", "label_id", "region", "evidence", "decision"]
-            )
+            writer.writerow(REVIEW_FIELDS)
             writer.writerows([r["id"], "", "", "", "", ""] for r in order)
     cards = []
     for index, row in enumerate(order, 1):
@@ -199,16 +198,25 @@ def review_files(rows, labels, folder):
             else ""
         )
         cards.append(
-            f'<article><a href="{image}"><img loading="lazy" src="{image}" alt="{row["id"]}"></a>'
+            f'<article data-id="{row["id"]}"><a href="{image}" target="_blank" rel="noopener"><img loading="lazy" src="{image}" alt="{row["id"]}"></a>'
             f"<h2>{index:03} · {row['id']}</h2><p>{escape(row['title'])}</p>"
             f"<small>{escape(row['culture'])} · {escape(row['period'])}</small>{excerpt}"
             f"<p>{escape(row['holder'])} · {escape(row['accession'])}</p>"
-            f'<p><a href="{escape(row["url"])}">馆藏原页</a> · '
-            f'<a href="{escape(row["metadata_url"])}">馆方记录</a> · CC0</p></article>'
+            f'<p><a href="{escape(row["url"])}" target="_blank" rel="noopener">馆藏原页</a> · '
+            f'<a href="{escape(row["metadata_url"])}" target="_blank" rel="noopener">馆方记录</a> · CC0</p></article>'
         )
     names = "　".join(
         f"{escape(v['name'])} ({escape(k)})" for k, v in sorted(labels.items())
     )
+    options = "".join(
+        f'<option value="{escape(k)}">{escape(v["name"])} · {escape(k)}</option>'
+        for k, v in sorted(labels.items())
+    )
+    # 图片或分类表有变化时，不能自动套用上一次的复核记录。
+    batch = hashlib.sha256(
+        json.dumps([[(r["id"], r["sha256"]) for r in order], sorted(labels)]).encode()
+    ).hexdigest()
+    script = (HERE / "review.js").read_text("utf-8")
     page = f"""<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>纹艺复兴 · E3 独立复核</title>
@@ -218,14 +226,49 @@ main {{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px)
 article,details {{background:white;padding:1rem;border:1px solid #dedad2;border-radius:10px;overflow-wrap:anywhere}}
 img {{width:100%;height:280px;object-fit:contain;background:#f7f7f7}}
 h2 {{font-size:1.05rem}} a {{color:#853d2d}} details {{margin-bottom:1rem}} summary {{cursor:pointer}}
+form,nav {{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem;margin-bottom:1rem}}
+input,textarea,select,button {{box-sizing:border-box;font:inherit;padding:.45rem .65rem;border:1px solid #938b79;border-radius:.4rem;background:white;color:inherit}}
+button {{cursor:pointer}} button:disabled {{opacity:.55;cursor:default}}
+#begin,#download {{background:#853d2d;color:white}}
+#editor {{background:white;padding:1rem;border:1px solid #dedad2;border-radius:10px}}
+#editor label {{display:block;margin:.7rem 0 .2rem;font-weight:600}}
+#editor :is(input,textarea,select) {{width:100%}}
+main.reviewing {{display:block}} .reviewing img {{height:clamp(260px,49vh,600px)}}
+#saved,#error {{color:#853d2d}} #count {{font-weight:700}}
+#guide {{margin-bottom:1rem}} button:focus-visible {{outline:3px solid #306a72}}
+@media(min-width:800px) {{section:has(.reviewing) {{display:grid;grid-template-columns:1.35fr 1fr;gap:1rem;align-items:start}}}}
+@media(max-width:799px) {{body {{padding:.7rem}} h1 {{font-size:1.25rem}} .reviewing img {{height:32vh}}}}
 </style>
 <h1>E3 纹样复核 · {len(rows)} 张候选图</h1>
-<p>各自另存一份空表，独立填写 <a href="review-1.csv" download>复核表一</a> 或 <a href="review-2.csv" download>复核表二</a>。
-点击图片查看原图。结合馆方标题和说明，记录复核人、类别编号、可见位置、依据和结论。
-结论填 keep、unsure 或 reject。多种母题无法区分主次、纹样不清或出处不支持时请保留疑问。</p>
-<details><summary>查看 24 类编号</summary>{names}</details>
-<main>{"".join(cards)}</main>
-<footer>复核说明由 AI 生成。图片与题名来自各馆公开数据，页面未列出 AI 建议标签。</footer></html>
+<form id="start" autocomplete="off">
+<label>复核人 <input id="author" required maxlength="60" placeholder="姓名或团队账号"></label>
+<button id="begin">开始或继续复核</button><span id="error" role="alert"></span>
+</form>
+<div id="guide">
+<p>两人分别在自己的设备上独立填写。用同一浏览器打开同一文件并输入原署名可续填。建议每隔一段时间导出 CSV 备份，换设备后可继续在表格软件中填写。</p>
+<details><summary>手工填表和 24 类编号</summary>
+<p>也可下载空表 <a href="review-1.csv" download>复核表一</a> 或 <a href="review-2.csv" download>复核表二</a>。
+结论填 keep、unsure 或 reject。保留时填写类别编号、可见位置和馆方依据，存疑或排除时写明理由。</p>{names}</details>
+</div>
+<section>
+<main id="cards" data-batch="{batch}">{"".join(cards)}</main>
+<aside id="editor" hidden>
+<nav><button id="prev">上一张</button><button id="next">下一张</button><button id="pending">下一张未完成</button></nav>
+<label for="position">跳转到藏品</label><select id="position"></select>
+<label for="decision">复核结论</label>
+<select id="decision"><option value="">未判断</option><option value="keep">保留</option><option value="unsure">存疑</option><option value="reject">排除</option></select>
+<label for="label_id">母题类别（保留时必填）</label>
+<select id="label_id"><option value="">请选择</option>{options}</select>
+<label for="region">图中位置（保留时必填）</label>
+<input id="region" placeholder="说明花纹位于器物或织物的哪一处">
+<label for="evidence">馆方依据或存疑、排除的原因</label>
+<textarea id="evidence" rows="3" placeholder="结合馆方题名、说明和可见花纹填写"></textarea>
+<p>点击图片查看原图。纹样不清、主次难分或缺少依据时请选择“存疑”。</p>
+<nav><span id="count" role="status"></span><button id="download">导出进度 CSV</button></nav>
+<small id="saved" role="status"></small>
+</aside></section>
+<footer>复核说明由 AI 生成。图片与题名来自各馆公开数据，页面未列出 AI 建议标签。</footer>
+<script>{script}</script></html>
 """
     (folder / "review.html").write_text(page, encoding="utf-8", newline="\n")
 
