@@ -9,7 +9,7 @@
 3. 矢量化用 OpenCV 轮廓：先画整块剪影（用块内面积最大的颜色），再按面积从大到小
    叠上其余颜色。轮廓用 approxPolyDP 化简，再用中点二次曲线抹圆锯齿。
    外轮廓和洞的绕向相反，按默认的 nonzero 规则就能画出洞。
-4. 把化简后的多边形按同样顺序画回像素，和量化结果比。一致率低于 MIN_AGREE
+4. 把输出的二次曲线按图层顺序采样，按像素覆盖率和量化结果比。一致率低于 MIN_AGREE
    或点数过多时判为失败，`svg` 为 null，调用方保留位图母题。
 
 坐标都是循环单元图的像素，bbox 可以为负或超出单元，表示母题跨过了花回边界。
@@ -22,7 +22,7 @@ import numpy as np
 
 MIN_AREA = 24  # 母题至少这么多像素
 MIN_SPECK = 4  # 比这小的色块和洞忽略
-EPSILON = 0.7  # approxPolyDP 的容差，像素
+EPSILON = 0.5  # approxPolyDP 的容差，像素
 MIN_AGREE = 0.85
 MAX_POINTS = 6000
 
@@ -108,10 +108,13 @@ def pick(img: np.ndarray, hexes: list[str], x: float, y: float, tile: bool) -> P
     )
 
 
-def cutout(picked: Picked) -> np.ndarray:
-    """母题的透明底位图（BGRA），矢量化失败时当位图母题用。"""
+def cutout(picked: Picked, ground: str | None = None) -> np.ndarray:
+    """同一透明度的母题位图和底色剪影（BGRA），剪影不填母题内部的孔洞。"""
     alpha = np.where(picked.mask, 255, 0).astype(np.uint8)
-    return np.dstack([picked.image, alpha])
+    image = picked.image
+    if ground is not None:
+        image = np.full_like(image, list(bytes.fromhex(ground[1:]))[::-1])
+    return np.dstack([image, alpha])
 
 
 def _clean(mask: np.ndarray) -> np.ndarray:
@@ -125,16 +128,22 @@ def _clean(mask: np.ndarray) -> np.ndarray:
 
 
 def _polygons(mask: np.ndarray) -> list[np.ndarray]:
-    """外轮廓和洞的多边形（像素中心坐标），外轮廓逆时针为正、洞取反。"""
-    padded = np.pad(mask.astype(np.uint8), 1)
+    """沿像素边界取轮廓，外轮廓为正，洞取反。"""
+    # 每个像素扩为 2×2，四个角在加一圈留白后整除 2，恰好落到原像素的四角。
+    # 直接连接像素中心会让细线两侧各缩半个像素。
+    enlarged = cv2.resize(
+        mask.astype(np.uint8), None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST
+    )
+    padded = np.pad(enlarged, 1)
     contours, hierarchy = cv2.findContours(
-        padded, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE
+        padded, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE
     )
     out = []
     for i, contour in enumerate(contours):
-        if abs(cv2.contourArea(contour)) < MIN_SPECK:
+        border = contour // 2
+        if abs(cv2.contourArea(border)) < MIN_SPECK:
             continue
-        approx = cv2.approxPolyDP(contour, EPSILON, True)[:, 0, :].astype(float) - 1
+        approx = cv2.approxPolyDP(border, EPSILON, True)[:, 0, :].astype(float)
         if len(approx) < 3:
             continue
         outer = hierarchy[0][i][3] == -1
@@ -150,12 +159,16 @@ def _num(v: float) -> str:
     return "0" if text == "-0" else text
 
 
+def _curves(polygons: list[np.ndarray]):
+    for pts in polygons:
+        ends = (pts + np.roll(pts, -1, axis=0)) / 2
+        yield pts, ends
+
+
 def _path_d(polygons: list[np.ndarray]) -> str:
     """每个多边形用中点二次曲线连起来：从一条边的中点出发，以顶点为控制点。"""
     parts = []
-    for poly in polygons:
-        pts = poly + 0.5  # 像素中心
-        mids = (pts + np.roll(pts, -1, axis=0)) / 2
+    for pts, mids in _curves(polygons):
         seg = [f"M{_num(mids[-1][0])} {_num(mids[-1][1])}"]
         for p, m in zip(pts, mids, strict=True):
             seg.append(f"Q{_num(p[0])} {_num(p[1])} {_num(m[0])} {_num(m[1])}")
@@ -163,10 +176,28 @@ def _path_d(polygons: list[np.ndarray]) -> str:
     return "".join(parts)
 
 
-def _fill(canvas: np.ndarray, polygons: list[np.ndarray], value: int) -> None:
-    layer = np.zeros(canvas.shape, np.uint8)
-    cv2.fillPoly(layer, [np.round(p).astype(np.int32) for p in polygons], 1)
-    canvas[layer > 0] = value
+def _coverage(shape: tuple[int, int], polygons: list[np.ndarray]) -> np.ndarray:
+    """按 SVG 的起点、控制点和终点采样二次曲线，缩回每像素的覆盖比例。"""
+    h, w = shape
+    scale = 8 if max(h, w) <= 512 else 4
+    layer = np.zeros((h * scale, w * scale), np.uint8)
+    loops = []
+    for controls, ends in _curves(polygons):
+        starts = np.roll(ends, 1, axis=0)
+        # 二次曲线等分后的弦误差至多为二阶差分长度的 1/(4n²)。
+        bend = np.linalg.norm(starts - 2 * controls + ends, axis=1).max()
+        steps = max(2, int(np.ceil(np.sqrt(bend * scale))))
+        t = np.arange(steps)[None, :, None] / steps
+        points = (
+            (1 - t) ** 2 * starts[:, None]
+            + 2 * (1 - t) * t * controls[:, None]
+            + t**2 * ends[:, None]
+        )
+        loops.append(np.rint(points.reshape(-1, 2) * scale - 0.5).astype(np.int32))
+    cv2.fillPoly(layer, loops, 255)
+    return (
+        cv2.resize(layer, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    )
 
 
 def vectorize(picked: Picked, hexes: list[str]) -> tuple[str | None, float]:
@@ -185,14 +216,17 @@ def vectorize(picked: Picked, hexes: list[str]) -> tuple[str | None, float]:
     if not layers:
         return None, 0.0
 
-    rendered = np.full((h, w), -1, np.int32)
+    if sum(len(p) for _, polys in layers for p in polys) > MAX_POINTS:
+        return None, 0.0
+    # 后画的颜色按覆盖率遮住下层。漏画、越界和串色都扣分。
+    matched = np.zeros(mask.shape, np.float32)
+    alpha = np.zeros_like(matched)
     for color, polys in layers:
-        _fill(rendered, polys, color)
-    truth = np.where(mask, labels, -1)
-    region = (truth >= 0) | (rendered >= 0)
-    agree = float((rendered[region] == truth[region]).mean())
-    points = sum(len(p) for _, polys in layers for p in polys)
-    if agree < MIN_AGREE or points > MAX_POINTS:
+        coverage = _coverage(mask.shape, polys)
+        matched = (1 - coverage) * matched + coverage * (mask & (labels == color))
+        alpha = (1 - coverage) * alpha + coverage
+    agree = float(matched.sum() / np.maximum(mask, alpha).sum())
+    if agree < MIN_AGREE:
         return None, agree
 
     body = "".join(

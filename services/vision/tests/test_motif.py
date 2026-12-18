@@ -132,6 +132,17 @@ def test_poor_vector_falls_back_to_raster(monkeypatch):
     assert (rgba[..., 3] == 255).sum() == picked.mask.sum()
 
 
+def test_curve_agreement_detects_rounded_corners():
+    # 四条中点二次曲线会切掉矩形的四角。直接填控制多边形会误报 100%。
+    mask = np.ones((80, 80), bool)
+    picked = M.Picked(
+        (0, 0, 80, 80), np.zeros((80, 80, 3), np.uint8), mask, mask.astype(np.int32)
+    )
+    svg, agree = M.vectorize(picked, HEXES)
+    assert svg is None
+    assert agree == pytest.approx(5 / 6, abs=0.015)
+
+
 # ---------- 接口 ----------
 
 
@@ -168,7 +179,7 @@ def test_api_motif(api):
     resp = api.post(f"/api/analyze/{body['id']}/motif", json={"x": x, "y": y})
     assert resp.status_code == 200, resp.text
     motif = resp.json()
-    assert motif["id"] == "m1" and motif["svg"]
+    assert re.fullmatch(r"m\d+", motif["id"]) and motif["svg"]
     assert motif["svg"].startswith("<svg") and "<path" in motif["svg"]
     png = api.get(motif["mask"])
     assert png.status_code == 200
@@ -176,12 +187,12 @@ def test_api_motif(api):
     assert rgba.shape[2] == 4 and list(rgba.shape[1::-1]) == motif["bbox"][2:]
 
     again = api.post(f"/api/analyze/{body['id']}/motif", json={"x": x, "y": y})
-    assert again.json()["id"] == "m2"
+    assert again.json()["id"] != motif["id"]
     assert again.json()["mask"] != motif["mask"]
-    # 母题记进解纹记录，切换候选后记录重算、母题清空
+    # 已点选的母题属于当前候选的记录。
     record = api.app.state.settings.var_dir / "analyses" / f"{body['id']}.json"
     saved = json.loads(record.read_text("utf-8"))
-    assert [m["id"] for m in saved["motifs"]] == ["m1", "m2"]
+    assert saved["motifs"] == [motif, again.json()]
     assert contract_errors("analysis", saved) == []
 
 
@@ -198,3 +209,62 @@ def test_api_motif_errors(api):
     missing = api.post("/api/analyze/an_nothere/motif", json={"x": 1, "y": 1})
     assert missing.status_code == 404
     assert api.post("/api/analyze/../motif", json={"x": 1, "y": 1}).status_code == 404
+
+
+def test_cached_replay_does_not_reuse_motif_or_change_other_tabs_cell(api):
+    first = _analyzed(api)
+    url = f"/api/analyze/{first['id']}"
+    x, y = _point(api, first, 1)
+    before = api.post(f"{url}/motif", json={"x": x, "y": y}).json()
+    other = _analyzed(api)
+    assert other["id"] == first["id"] and other["motifs"] == []
+    after = api.post(f"{url}/motif", json={"x": x, "y": y}).json()
+    assert after["id"] != before["id"]
+    switched = api.post(f"{url}/choose", json={"index": 1}).json()
+    assert switched["id"] != first["id"]
+    assert (
+        api.get(f"/files/work/{switched['id']}.png").content
+        == api.get(f"/files/work/{first['id']}.png").content
+    )
+    repeated = api.post(f"{url}/motif", json={"x": x, "y": y}).json()
+    assert repeated["bbox"] == before["bbox"]
+    assert _analyzed(api)["id"] == first["id"]
+    sx, sy = _point(api, switched, 1)
+    alt = f"/api/analyze/{switched['id']}"
+    assert api.post(f"{alt}/motif", json={"x": sx, "y": sy}).status_code == 200
+    assert api.post(f"{alt}/choose", json={"index": 0}).json()["id"] == first["id"]
+
+
+def test_replay_and_choose_recover_broken_records(api):
+    first = _analyzed(api)
+    url = f"/api/analyze/{first['id']}/choose"
+    alt = api.post(url, json={"index": 1}).json()
+    records = api.app.state.settings.var_dir / "analyses"
+    (records / f"{first['id']}.json").write_text("{", encoding="utf-8")
+    (records / f"{alt['id']}.json").write_text("{}", encoding="utf-8")
+    assert _analyzed(api)["id"] == first["id"]
+    recovered = api.post(url, json={"index": 1})
+    assert recovered.status_code == 200
+    assert recovered.json()["cell"] == alt["cell"]
+    x, y = _point(api, alt, 1)
+    picked = api.post(f"/api/analyze/{alt['id']}/motif", json={"x": x, "y": y})
+    assert picked.status_code == 200
+
+
+def test_raster_cover_keeps_alpha_and_paints_only_ground(api, monkeypatch):
+    monkeypatch.setattr(M, "MAX_POINTS", 0)
+    body = _analyzed(api)
+    x, y = _point(api, body, 1)
+    picked = api.post(f"/api/analyze/{body['id']}/motif", json={"x": x, "y": y}).json()
+    assert picked["svg"] is None
+    assert picked["mask"].endswith("-mask.png")
+
+    def rgba(url):
+        res = api.get(url)
+        assert res.status_code == 200
+        return cv2.imdecode(np.frombuffer(res.content, np.uint8), cv2.IMREAD_UNCHANGED)
+
+    pixels = rgba(picked["mask"])
+    cover = rgba(picked["mask"].replace("-mask.png", "-cover.png"))
+    np.testing.assert_array_equal(cover[..., 3], pixels[..., 3])
+    assert (cover[cover[..., 3] != 0, :3] == _bgr(body["palette"][0]["hex"])).all()

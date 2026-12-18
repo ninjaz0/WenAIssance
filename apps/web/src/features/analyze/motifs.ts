@@ -3,7 +3,7 @@
 // 草稿默认把整个循环单元当作位图母题 cell。每抠出一个母题，就在它上面加两层：
 // - motif-cover：母题剪影，填底色，盖住位图里原来的母题；
 // - motifs：母题本身，矢量化成功时是 path 母题，失败时用服务给的透明底位图。
-// 不动母题时画面和原图一致；在工作台里换色、移动、缩放母题时，原位不会留下重影。
+// 位图剪影只遮挡抠出的像素，不能还原原图底纹的明暗。
 
 import type { Analysis, Op, Wenpu } from "@wenaissance/contracts";
 import { applyOps } from "../../../../../packages/wenpu/src/index";
@@ -128,6 +128,20 @@ export function withMotifs(
         motif: key,
         def: { kind: "raster", href: motif.mask, px: [w, h], ...source },
       });
+      // 新版服务成对保存原色位图和底色剪影。旧版没有配套文件，不能引用不存在的图片。
+      if (motif.mask.endsWith("-mask.png")) {
+        const cover = `${key}_cover`;
+        ops.push({
+          op: "replace_motif",
+          motif: cover,
+          def: {
+            kind: "raster",
+            href: motif.mask.replace(/-mask\.png$/, "-cover.png"),
+            px: [w, h],
+          },
+        });
+        covers.push({ motif: cover, ...place });
+      }
     }
     items.push({ motif: key, ...place });
   }

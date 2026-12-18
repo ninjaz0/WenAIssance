@@ -6,7 +6,11 @@ import {
 } from "@wenaissance/contracts";
 import { expect, it } from "vitest";
 import fixture from "../../../../../contracts/fixtures/analysis/met-69767.json";
-import { check, renderTile } from "../../../../../packages/wenpu/src/index";
+import {
+  applyOps,
+  check,
+  renderTile,
+} from "../../../../../packages/wenpu/src/index";
 import { type Motif, parseSvg, withMotifs } from "./motifs";
 
 if (!validateAnalysis(fixture)) throw new Error("示例解纹结果不合契约");
@@ -28,7 +32,7 @@ const vector: Motif = {
 const raster: Motif = {
   id: "m2",
   bbox: [10, 20, 50, 60],
-  mask: "/files/motifs/an_x/m2.png",
+  mask: "/files/motifs/an_x/m2-mask.png",
   svg: null,
 };
 
@@ -81,11 +85,12 @@ it("矢量母题换成 path 母题，按色卡编号填色，并加一层底色�
   // 剪影与母题同位，宽出 3 像素（0.75 毫米）
   expect(cover.items).toEqual([
     { motif: "motif_m1_cover", at: [0, 0.975], size: 10.75 },
+    { motif: "motif_m2_cover", at: [35 / 280, 50 / 200], size: 12.5 },
   ]);
   // 矢量化失败的母题保留透明底位图
   expect(wenpu.motifs.motif_m2).toEqual({
     kind: "raster",
-    href: "/files/motifs/an_x/m2.png",
+    href: raster.mask,
     px: [50, 60],
     source: "met:69767",
   });
@@ -108,12 +113,38 @@ it("矢量母题换成 path 母题，按色卡编号填色，并加一层底色�
     "replace_motif",
     "replace_motif",
     "replace_motif",
+    "replace_motif",
     "add_layer",
     "add_layer",
   ]);
   const { svg } = renderTile(wenpu);
   expect(svg).toContain("M0 15Q0 0 20 0");
-  expect(svg).toContain("/files/motifs/an_x/m2.png");
+  expect(svg).toContain(raster.mask);
+  expect(svg).toContain("/files/motifs/an_x/m2-cover.png");
+});
+
+it("只选位图时移动母题，剪影仍留在原位", () => {
+  const { wenpu } = withMotifs(draft, [raster]);
+  const moved = applyOps(
+    wenpu,
+    [{ op: "transform_item", layer: "motifs", index: 0, at: [0.6, 0.7] }],
+    { actor: "human", note: "移动母题", at: "2026-12-18T00:00:00.000Z" },
+  );
+  expect(moved.motifs.motif_m2_cover).toMatchObject({
+    kind: "raster",
+    href: "/files/motifs/an_x/m2-cover.png",
+    px: [50, 60],
+  });
+  expect(moved.layers[1]).toMatchObject({
+    id: "motif-cover",
+    items: [{ at: [35 / 280, 50 / 200] }],
+  });
+  expect(moved.layers[2]).toMatchObject({
+    id: "motifs",
+    items: [{ at: [0.6, 0.7] }],
+  });
+  expect(validateWenpu(moved)).toBe(true);
+  expect(check(moved).filter((d) => d.level === "error")).toEqual([]);
 });
 
 it("色卡里没有的颜色退回位图，没有母题时草稿原样返回", () => {
