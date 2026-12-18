@@ -21,23 +21,32 @@ from app.vision import embed, recognition  # noqa: E402
 from app.vision.imageio import decode, to_work  # noqa: E402
 
 
-def prepare(images, records, storage):
-    """只分发清单里的五张 CC0 原图。浏览器用相同字节和坐标即可命中预热缓存。"""
+def catalog_for(images, records):
+    """目录仅从仓库的精选清单生成，不信任外部分发包提供的出处或选区。"""
     catalog = []
     for item in images:
         rec = records[item["id"]]
         if rec["license"] != "CC0":
             raise ValueError("精选图须使用 CC0 馆藏")
-        raw = (ROOT / rec["image_file"]).read_bytes()
         source = {
             k: rec[k]
             for k in ("id", "title", "period", "holder", "license", "url")
             if rec.get(k)
         }
         check_output("source", source)
-        to_work(decode(raw), item["roi"])
-        path = storage.save(f"curated/{len(catalog) + 1}.jpg", raw)
+        path = f"/files/curated/{len(catalog) + 1}.jpg"
         catalog.append({"image": path, "source": source, "roi": item["roi"]})
+    return catalog
+
+
+def prepare(images, records, storage):
+    """只分发清单里的五张 CC0 原图。浏览器用相同字节和坐标即可命中预热缓存。"""
+    catalog = catalog_for(images, records)
+    for entry in catalog:
+        rec = records[entry["source"]["id"]]
+        raw = (ROOT / rec["image_file"]).read_bytes()
+        to_work(decode(raw), entry["roi"])
+        storage.save(entry["image"].removeprefix("/files/"), raw)
     storage.save("curated/index.json", json.dumps(catalog, ensure_ascii=False).encode())
     return catalog
 
