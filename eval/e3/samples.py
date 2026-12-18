@@ -172,7 +172,23 @@ def check_images(rows, references, download):
     print(f"候选图摘要、解码和尺寸均通过，共 {len(rows)} 张")
 
 
-def review_files(rows, labels, folder):
+def priority_order(rows):
+    """先按候选类别轮流取图，再在两批内各自打散。分批不使用任何模型评测结果。"""
+
+    def digest(row):
+        return hashlib.sha256(row["id"].encode()).digest()
+
+    seen = Counter()
+    rounds = []
+    for row in sorted(rows, key=digest):
+        key = row["suggested_label"]
+        rounds.append((seen[key], digest(row), row))
+        seen[key] += 1
+    order = [row for _, _, row in sorted(rounds)]
+    return sorted(order[:150], key=digest) + sorted(order[150:], key=digest)
+
+
+def review_files(rows, labels, folder, *, priority=False):
     """按编号打散同类图。复核页和两张空表都不预填 AI 建议。"""
     folder.mkdir(parents=True, exist_ok=True)
     order = sorted(rows, key=lambda r: r["id"])
@@ -190,7 +206,7 @@ def review_files(rows, labels, folder):
             writer.writerow(REVIEW_FIELDS)
             writer.writerows([r["id"], "", "", "", "", ""] for r in order)
     cards = []
-    for index, row in enumerate(order, 1):
+    for index, row in enumerate(priority_order(rows) if priority else order, 1):
         image = "images/" + Path(row["image_file"]).name
         excerpt = (
             f"<p>馆方说明摘录「{escape(row['excerpt'])}」</p>"
@@ -251,8 +267,9 @@ main.reviewing {{display:block}} .reviewing img {{height:clamp(260px,49vh,600px)
 结论填 keep、unsure 或 reject。保留时填写类别编号、可见位置和馆方依据，存疑或排除时写明理由。</p>{names}</details>
 </div>
 <section>
-<main id="cards" data-batch="{batch}">{"".join(cards)}</main>
+<main id="cards" data-batch="{batch}" data-first="{150 if priority else 0}">{"".join(cards)}</main>
 <aside id="editor" hidden>
+<p id="batch-note" hidden>两人先独立完成前 150 张并各自导出。若一致保留不足 150 张或缺类，再按相同顺序复核备用图。</p>
 <nav><button id="prev">上一张</button><button id="next">下一张</button><button id="pending">下一张未完成</button></nav>
 <label for="position">跳转到藏品</label><select id="position"></select>
 <label for="decision">复核结论</label>
@@ -270,7 +287,9 @@ main.reviewing {{display:block}} .reviewing img {{height:clamp(260px,49vh,600px)
 <footer>复核说明由 AI 生成。图片与题名来自各馆公开数据，页面未列出 AI 建议标签。</footer>
 <script>{script}</script></html>
 """
-    (folder / "review.html").write_text(page, encoding="utf-8", newline="\n")
+    target = folder / ("priority.html" if priority else "review.html")
+    target.write_text(page, encoding="utf-8", newline="\n")
+    return target
 
 
 def main():
@@ -278,6 +297,9 @@ def main():
     parser.add_argument("--download", action="store_true", help="从馆方下载缺失的原图")
     parser.add_argument(
         "--review", action="store_true", help="生成离线复核页和两份空表"
+    )
+    parser.add_argument(
+        "--priority", action="store_true", help="生成先复核 150 张的分批页面"
     )
     args = parser.parse_args()
     rows = read_lines(HERE / "candidates.jsonl")
@@ -291,8 +313,9 @@ def main():
     print("  ".join(f"{labels[k]['name']} {counts[k]}" for k in sorted(counts)))
     check_images(rows, references, args.download)
     if args.review:
-        review_files(rows, labels, OUTPUT)
-        print(OUTPUT / "review.html")
+        print(review_files(rows, labels, OUTPUT))
+    if args.priority:
+        print(review_files(rows, labels, OUTPUT, priority=True))
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ const $ = (id) => document.getElementById(id);
 const cards = Array.from(document.querySelectorAll("article"));
 const fields = ["label_id", "region", "evidence", "decision"];
 const ids = cards.map((card) => card.dataset.id);
+const first = Number($("cards").dataset.first);
 const keyPrefix = `e3-review-v1:${$("cards").dataset.batch}:`;
 let author, key, rows, index;
 
@@ -20,6 +21,14 @@ function progress() {
   $("pending").disabled = count === cards.length;
   $("download").textContent =
     count === cards.length ? "导出复核表" : "导出进度 CSV";
+  if (first) {
+    const done = ids.slice(0, first).filter((id) => complete(rows[id])).length;
+    $("batch-note").hidden = false;
+    $("count").textContent =
+      `首批 ${done}/${first} · 备用 ${count - done}/${cards.length - first}`;
+    if (done === first && count < cards.length)
+      $("download").textContent = "首批已完成，导出当前 CSV";
+  }
 }
 
 function show(i) {
@@ -81,7 +90,8 @@ $("start").onsubmit = (event) => {
   $("cards").classList.add("reviewing");
   cards.forEach((card, i) => {
     card.hidden = true;
-    $("position").add(new Option(`${i + 1} · ${ids[i]}`, String(i)));
+    const group = first ? (i < first ? "首批" : "备用") : "";
+    $("position").add(new Option(`${group}${i + 1} · ${ids[i]}`, String(i)));
   });
   index = 0;
   show(

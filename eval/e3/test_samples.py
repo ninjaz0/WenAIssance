@@ -25,6 +25,27 @@ def test_independent_candidates_cover_taxonomy(catalog):
     assert not any("label" in r for r in catalog)
 
 
+def test_priority_review_is_reproducible_and_blind(tmp_path, catalog):
+    order = samples.priority_order(catalog)
+    assert order == samples.priority_order(reversed(catalog))
+    assert len({r["id"] for r in order}) == len(catalog)
+    assert len({r["suggested_label"] for r in order[:150]}) == 24
+    original = samples.review_files(catalog, {}, tmp_path)
+    old = original.read_bytes()
+    path = samples.review_files(catalog, {}, tmp_path, priority=True)
+    assert path != original and original.read_bytes() == old
+    page = path.read_text(encoding="utf-8")
+    assert 'data-first="150"' in page and "suggested_label" not in page
+    assert page.index(f'data-id="{order[0]["id"]}"') < page.index(
+        f'data-id="{order[150]["id"]}"'
+    )
+    for i in (1, 2):
+        with (tmp_path / f"review-{i}.csv").open(encoding="utf-8") as stream:
+            assert all(
+                not r["label_id"] and not r["decision"] for r in csv.DictReader(stream)
+            )
+
+
 def test_rejects_overlap(catalog):
     row = catalog[0]
     for refs, ids in [
