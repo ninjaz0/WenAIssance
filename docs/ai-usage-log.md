@@ -49,10 +49,11 @@
 | 2026-12-16 | B | Claude Code（Claude Opus 5.5）调度 + Antigravity（Gemini 4 Carbon）实现 | PR #16 评审意见与工作台配图校验逻辑 | 修复 PR #16 内嵌和附件配图未解码校验，补充解码中、失败和成功状态的回归测试，未调用真实模型 | 待 @ninjaz0 复核 |
 | 2026-12-16 | A | Claude Code（Claude Opus 5.5） | A 任务书 12/16 验收项、PLAN 8.1 与附录 A、E2 精选图和合成开发集（Met CC0 与程序生成） | 实现晶格候选按解释力重排、团花检验补漏、`cell.quad` 契约提案与实现、参考图向量模块（DINOv2）和下载断网重试；按附录 A 重建破坏测试；复跑 E1、E2 并写笔记，E2 第二轮“AI 初判”一列为 AI 生成，人工判断待填 | 待 @llzchff 复核 |
 | 2026-12-17 | A | Codex（gpt-6.3-astra） | PR #30 评审意见、合成遮挡用例与 Met CC0 精选图 | 修复晶格搜索两次缩放的掩膜处理，补充按行、列分组的交叉验证和回归测试，复跑破坏实验与 E2 精选图 | 待 @llzchff 复核 |
+| 2026-12-17 | A | Claude Code（Claude Opus 5.5） | A 与 Codex 的分工清单、PLAN 10 节 E2、A 任务书 F2 验收项、克利夫兰与芝加哥艺术博物馆开放接口、参考图库和 #44 的 E3 候选清单、故宫博物院藏品页面 | 按固定顺序目检挑选 E2 正式测试集 50 张（CC0）和 F2 补充 10 张，提出框选，编写下载与去重检查、离线标注网页和晶格计分脚本及测试；跑 F2 与 E2 预演，在 `eval/e2/notes.md` 写“AI 初判”；复看 E1 的 5 张 X 光图；对照来源页面审阅 A 的 8 条知识库引文；起草作品说明两节。选图、框选、AI 初判和审阅意见均为 AI 生成，未生成图片，未调用付费接口，未修改知识条目 | 待 @llzchff 复核 |
+| 2026-12-17 | A | Claude Code（Claude Opus 5.5）、Codex（gpt-6.3-astra） | PR #45 的计分与署名复现用例、两套选图记录及 CC0 原图 | 接续修复正式计分、标注署名和筛选记录，补充回归测试，在 Windows 校验 50 张 E2 原图并复跑 E2、F2 预演。未代填人工标注 | 待 @llzchff 复核 |
+| 2026-12-18 | C | Codex | #45 评测与标注工具 | 复核样本隔离、计分条件和署名保护，整理日志冲突 | 未代替人工标注或确认正式准确率 |
 | 2026-12-16 | B | Claude Code（Claude Opus 5.5）调度 + Antigravity（Gemini 4 Carbon）起草 | 作品说明草稿、主分支代码、待合并分支与 E4 评测报告 | 起草作品说明 B 部分（技术架构、创新点、E4 结果与局限、完成度声明） | 待 @ninjaz0 复核 |
 | 2026-12-16 | B | Claude Code（Claude Opus 5.5）调度 + Antigravity（Gemini 4 Carbon）实现 | B 任务书 F13、纹谱命令行与解纹接口代码、腾讯云 WorkBuddy 官方技能文档 | 实现 `skill/` 下的 WorkBuddy Skill（`SKILL.md`、`wenpu.mjs`、`analyze.mjs`、检查规则速查表、安装与验收说明及自动化测试），未调用生成式图像接口 | 待 @ninjaz0 复核 |
 | 2026-12-16 | B | Claude Code（Claude Opus 5.5）调度 + Antigravity（Gemini 4 Carbon）实现 | PR #28 评审意见、契约校验器与导出 AI 标识规范 | 修复 PR #28 评审意见（解纹防覆盖原图、拒绝 3xx 跨源跳转、复用 `validateAnalysis` 校验响应、导出自动创建父目录、含 `provenance.ai` 的 SVG/PNG 自动加可见「AI 生成」角标与元数据并支持保留无缝花回、更正 `rules.md` 示例说明及补充回归测试），未调用生成式模型 | 待 @ninjaz0 复核 |
-| 2026-12-17 | A | Claude Code（Claude Opus 5.5） | A 与 Codex 的分工清单、PLAN 10 节 E2、A 任务书 F2 验收项、克利夫兰与芝加哥艺术博物馆开放接口、参考图库和 #44 的 E3 候选清单、故宫博物院藏品页面 | 按固定顺序目检挑选 E2 正式测试集 50 张（CC0）和 F2 补充 10 张，提出框选，编写下载与去重检查、离线标注网页和晶格计分脚本及测试；跑 F2 与 E2 预演，在 `eval/e2/notes.md` 写“AI 初判”；复看 E1 的 5 张 X 光图；对照来源页面审阅 A 的 8 条知识库引文；起草作品说明两节。选图、框选、AI 初判和审阅意见均为 AI 生成，未生成图片，未调用付费接口，未修改知识条目 | 待 @llzchff 复核 |
-| 2026-12-17 | A | Claude Code（Claude Opus 5.5）、Codex（gpt-6.3-astra） | PR #45 的计分与署名复现用例、两套选图记录及 CC0 原图 | 接续修复正式计分、标注署名和筛选记录，补充回归测试，在 Windows 校验 50 张 E2 原图并复跑 E2、F2 预演。未代填人工标注 | 待 @llzchff 复核 |
 
 请 A、B 另行补录各自的实际使用情况。不得在日志粘贴私密图片、访问令牌或个人访谈身份信息。
