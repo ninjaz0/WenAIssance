@@ -1,4 +1,4 @@
-// 解纹页：上传或拍照 → 框选 → 解纹 → 切换候选 → 生成纹谱进工作台。
+// 解纹页：上传或拍照 → 框选 → 解纹 → 切换候选 → 点选母题 → 生成纹谱进工作台。
 
 import type { Analysis, Source } from "@wenaissance/contracts";
 import { Button, Panel } from "@wenaissance/ui";
@@ -19,12 +19,16 @@ import {
   getSampleImage,
   type Identification,
   isAbort,
+  type PickedMotif,
+  pickMotif,
   prepare,
   recognize,
 } from "./api";
 import { Frame, type FrameMode, initialRoi } from "./frame";
 import { type Roi, roiProblem, type Size } from "./geometry";
 import { Knowledge } from "./knowledge";
+import { withMotifs } from "./motifs";
+import { MotifPicker } from "./picker";
 import { Result } from "./result";
 import { Samples } from "./samples";
 import { Xray } from "./xray";
@@ -38,9 +42,14 @@ const MODES: [FrameMode, string][] = [
 type Job =
   | { kind: "analyze" }
   | { kind: "recognize" }
-  | { kind: "choose"; index: number; id: string };
+  | { kind: "choose"; index: number; id: string }
+  | { kind: "motif"; id: string; x: number; y: number };
 type Selection = { mode: FrameMode; roi: Roi | null };
-type Outcome = { analysis: Analysis; selection: Selection };
+type Outcome = {
+  analysis: Analysis;
+  selection: Selection;
+  motifs: PickedMotif[];
+};
 
 const message = (err: unknown) =>
   err instanceof Error ? err.message : String(err);
@@ -169,10 +178,14 @@ export default function AnalyzePage() {
       if (problem) return setError(problem);
     }
     if (
-      job.kind === "choose" &&
+      (job.kind === "choose" || job.kind === "motif") &&
       (!result || stale || !job.id || result.analysis.id !== job.id)
     )
-      return setError("解纹结果已过期，请重新解纹后再切换候选");
+      return setError(
+        job.kind === "choose"
+          ? "解纹结果已过期，请重新解纹后再切换候选"
+          : "解纹结果已过期，请重新解纹后再点选母题",
+      );
     const request = new AbortController();
     controller.current = request;
     setActive(job.kind);
@@ -191,6 +204,22 @@ export default function AnalyzePage() {
         if (!request.signal.aborted) setIdentification(next);
         return;
       }
+      if (job.kind === "motif") {
+        const motif = await pickMotif(
+          job.id,
+          job.x,
+          job.y,
+          accessCode,
+          request.signal,
+        );
+        if (!request.signal.aborted)
+          setResult((prev) =>
+            prev && prev.analysis.id === job.id
+              ? { ...prev, motifs: [...prev.motifs, motif] }
+              : prev,
+          );
+        return;
+      }
       const next =
         job.kind === "analyze"
           ? await analyze(
@@ -201,7 +230,8 @@ export default function AnalyzePage() {
               image.source,
             )
           : await choose(job.id, job.index, accessCode, request.signal);
-      if (!request.signal.aborted) setResult({ analysis: next, selection });
+      if (!request.signal.aborted)
+        setResult({ analysis: next, selection, motifs: [] });
     } catch (err) {
       if (request.signal.aborted || isAbort(err)) return;
       if (
@@ -237,12 +267,21 @@ export default function AnalyzePage() {
 
   function generate() {
     if (!result || stale || controller.current) return;
-    const { analysis } = result;
+    const { analysis, motifs } = result;
     try {
-      const main = analysis.wenpu_draft;
+      let main = analysis.wenpu_draft;
+      try {
+        main = withMotifs(main, motifs).wenpu;
+      } catch {
+        // 母题放不进草稿时保留整块位图的草稿，流程不中断
+      }
       const design = createDesign({
         main,
-        source: { image: null, analysis, refs: main.sources },
+        source: {
+          image: null,
+          analysis: { ...analysis, motifs },
+          refs: main.sources,
+        },
       });
       if (identification)
         setRecognition(design.id, {
@@ -373,7 +412,9 @@ export default function AnalyzePage() {
             ? "正在读取图片…"
             : active === "recognize"
               ? "正在识纹，请稍候…"
-              : "正在解纹，请稍候…"}
+              : active === "motif"
+                ? "正在抠取母题…"
+                : "正在解纹，请稍候…"}
         </p>
       )}
       {error && (
@@ -410,6 +451,26 @@ export default function AnalyzePage() {
               void run({ kind: "choose", index, id: analysis.id })
             }
           />
+          {!stale && result && (
+            <MotifPicker
+              analysis={analysis}
+              motifs={result.motifs}
+              busy={busy}
+              onPick={(x, y) =>
+                void run({ kind: "motif", id: analysis.id, x, y })
+              }
+              onRemove={(id) =>
+                setResult((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        motifs: prev.motifs.filter((m) => m.id !== id),
+                      }
+                    : prev,
+                )
+              }
+            />
+          )}
           <div className="az-actions">
             <Button
               variant="primary"
@@ -421,7 +482,9 @@ export default function AnalyzePage() {
             <span>
               {stale
                 ? "框选已改动，当前显示的是上一次框选的结果。请重新解纹后再切换候选或生成纹谱。"
-                : "用当前候选生成纹谱草稿，进入创纹工作台继续修改。"}
+                : result?.motifs.length
+                  ? `用当前候选生成纹谱草稿，已点选的 ${result.motifs.length} 个母题单独成层，进入创纹工作台继续修改。`
+                  : "用当前候选生成纹谱草稿，进入创纹工作台继续修改。"}
             </span>
           </div>
         </>

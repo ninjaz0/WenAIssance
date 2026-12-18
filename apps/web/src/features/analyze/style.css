@@ -58,3 +58,11 @@
 .az-samples .az-sample{display:grid;gap:6px;width:100%;height:auto;padding:6px 6px 8px;grid-template-columns:minmax(0,1fr);font-size:13px}
 .az-samples img{width:100%;aspect-ratio:5/4;object-fit:cover;border-radius:var(--radius)}
 @media(max-width:640px){.az-samples{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.az-motif-stage{display:flex;justify-content:center}
+.az-motif-surface{position:relative;display:block;padding:0;border:1px solid var(--line);background:var(--wash);line-height:0;cursor:crosshair}
+.az-motif-surface:disabled{cursor:progress}
+.az-motif-surface img{display:block;width:min(360px,100%);image-rendering:pixelated;user-select:none;-webkit-user-select:none}
+.az-motif-surface rect{fill:none;stroke:var(--vermilion);stroke-width:2;vector-effect:non-scaling-stroke}
+.az-motif-list{display:flex;flex-wrap:wrap;gap:12px;list-style:none;margin:12px 0 0;padding:0}
+.az-motif-list li{display:flex;flex-direction:column;align-items:center;gap:6px;width:120px;font-size:.85em;text-align:center}
+.az-motif-list img{width:96px;height:96px;object-fit:contain;border:1px solid var(--line);background:var(--wash)}

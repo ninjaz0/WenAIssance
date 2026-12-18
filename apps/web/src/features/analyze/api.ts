@@ -243,6 +243,48 @@ export function choose(
   );
 }
 
+export type PickedMotif = Analysis["motifs"][number];
+
+function validMotif(value: unknown): value is PickedMotif {
+  if (!value || typeof value !== "object") return false;
+  const { id, bbox, mask, svg } = value as Partial<PickedMotif>;
+  return (
+    typeof id === "string" &&
+    /^m\d+$/.test(id) &&
+    Array.isArray(bbox) &&
+    bbox.length === 4 &&
+    bbox.every(Number.isFinite) &&
+    bbox[2] > 0 &&
+    bbox[3] > 0 &&
+    typeof mask === "string" &&
+    mask.startsWith("/files/") &&
+    (svg === null || typeof svg === "string")
+  );
+}
+
+/** 在循环单元图（没有循环单元时是工作图）上点选母题，坐标是该图的像素。 */
+export async function pickMotif(
+  id: string,
+  x: number,
+  y: number,
+  code = "",
+  signal?: AbortSignal,
+): Promise<PickedMotif> {
+  const body = await request(
+    `/api/analyze/${encodeURIComponent(id)}/motif`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ x, y }),
+    },
+    code,
+    signal,
+  );
+  if (!validMotif(body))
+    throw new ApiError(502, "contract", "母题结果不符合契约");
+  return body;
+}
+
 /** 服务按约定把工作图存在 /files/work/<解纹编号>.png。 */
 export const workImage = (analysis: Analysis) =>
   serviceUrl(`/files/work/${analysis.id}.png`);
