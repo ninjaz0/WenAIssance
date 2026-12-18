@@ -111,6 +111,18 @@ def test_mask_boundary_is_not_a_second_stripe_direction():
     assert not search(gray, valid)[0]
 
 
+@pytest.mark.parametrize("angle", [0, 15])
+def test_one_row_of_dots_does_not_make_a_stripe_lattice(angle):
+    y, x = np.indices((192, 256))
+    t = np.deg2rad(angle)
+    v = y * np.cos(t) - x * np.sin(t)
+    gray = (125 + 90 * np.sign(np.sin(v * 2 * np.pi / 20))).astype(np.uint8)
+    for u in range(18, 255, 48):
+        cv2.circle(gray, (u, 70), 4, 110, -1)
+    lats, info = search(gray, np.ones_like(gray))
+    assert not lats and info["gradient_directions"] == 1
+
+
 def test_oblique_grid_keeps_weak_second_period():
     y, x = np.indices((192, 256))
     theta = np.deg2rad(15)
