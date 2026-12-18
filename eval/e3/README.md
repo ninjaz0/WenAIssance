@@ -1,4 +1,36 @@
-# 精选图识纹验收
+# E3 识纹评测
+
+## 独立测试图候选
+
+12 月 17 日收集了 190 张 CC0 馆藏图。清单 [candidates.jsonl](candidates.jsonl) 的 `suggested_label` 和 `note` 是 AI 辅助初筛建议，全部为 `draft`。尚未经过两人独立复核，不能据此计算 Top-1 或 Top-3。下方的五张 M2 精选图只用于联调。
+
+在仓库根目录运行。首次加 `--download` 下载缺图，已有图片只读校验。单独运行脚本可以离线检查。图片和复核材料放在 `var/eval/e3/`，不进 Git。
+
+```console
+uv run --project services/vision python eval/e3/samples.py --download --review
+uv run --project services/vision python eval/e3/samples.py
+uv run --project services/vision python -m pytest -q eval/e3
+```
+
+每张记录保留馆藏编号、题名、馆方文化归属、年代、材质、来源链接、图片地址、许可、下载时间、尺寸和 SHA-256。题名保留原文。首次采集与补下载均限制在每秒 5 次请求以内。若馆方更换图片导致校验失败，先核对原件及许可再更新清单。
+
+| 馆方 | 张数 | 取图和核对依据 |
+| --- | ---: | --- |
+| [大都会艺术博物馆](https://www.metmuseum.org/hubs/open-access) | 119 | [公开目录](https://github.com/metmuseum/openaccess)的多语种题名，逐件核对接口的藏品号、登录号和 `isPublicDomain`，使用 `primaryImageSmall` |
+| [克利夫兰艺术博物馆](https://openaccess-api.clevelandart.org/) | 56 | `share_license_status` 为 `CC0`，使用 `images.web.url`，必要时摘录说明关键词 |
+| [芝加哥艺术博物馆](https://api.artic.edu/docs/) | 15 | `is_public_domain` 为真且藏品页标明 CC0，使用馆方 IIIF 图片和题名 |
+
+清单按编号、图片地址和摘要查重，按编号排除检索库和 E2 精选图。E1 开发图为合成图。脚本会打印实际参与字节比对的检索原图数。本次本机核对了全部 1,082 张检索原图和 10 个 E2 编号，未发现交集。不能仅靠文件摘要排除同一物件的不同角度或同套织品，复核时仍需检查。
+
+### 双人复核
+
+打开 `var/eval/e3/review.html`。两人分别另存并填写 `review-1.csv` 和 `review-2.csv`，按编号记录复核人、母题编号、图中位置、馆方依据及结论。页面和空表均不预填建议标签。重复生成不会覆盖已有表格。
+
+- 154 张以馆藏题名为线索，6 张以说明为线索，30 张还需要判断图形对应关系。原始文化归属含日本作品 13 张、韩国作品 5 张，须单独核对是否符合评测范围。龟背纹的 4 张候选都来自这两组。
+- 方胜纹 3 张、球路纹 6 张、海水江崖 5 张均需要重点复核。例如[钱纹鼻烟壶](https://www.artic.edu/artworks/17979)和七宝繋图案只能作为连圈结构线索。不能直接把它们归为球路纹。云雷纹、联珠纹、冰裂纹各只有 2 张，若剔除后缺类须补采。
+- 两人都填 `keep` 且类别一致后才可纳入。分歧、`unsure`、看不清主体或资料不支持的样本先搁置。最终再检查 150 至 200 张、覆盖全部 24 类和数据集隔离，固定标签后再运行模型。模型输入不得包含馆藏信息或建议标签。
+
+## 精选图识纹验收
 
 这里做 12 月 17 日 M2 的五图连通性、来源及缓存检查。E3 母题准确率另需人工真值。
 
