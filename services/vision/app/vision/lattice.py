@@ -400,16 +400,27 @@ def _verified_score(acf, frac, a, b) -> float:
     return float(np.mean(ring)) if score == -1.0 else score
 
 
-def _has_two_directions(gray, mask) -> bool:
+def _gradient_directions(gray, mask) -> int:
     """平行条纹的自相关是连续的脊，脊上的数值起伏不代表第二个周期。"""
-    # 只统计邻域完整的梯度，避免把破损边缘当成第二个方向。
-    valid = cv2.erode((mask > 0).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    # 斜条纹栅格化后的阶梯边缘会产生横向梯度。先在搜索图上平滑，
+    # 只统计高斯核（半径 6）和 Sobel 核（半径 1）都未碰到破损或边框的像素。
+    inside = (mask > 0).astype(np.uint8)
+    valid = cv2.erode(inside, np.ones((15, 15), np.uint8), borderValue=0) > 0
     gray = gray.astype(np.float32, copy=False)
-    dx = cv2.Sobel(gray, cv2.CV_32F, 1, 0)[1:-1, 1:-1]
-    dy = cv2.Sobel(gray, cv2.CV_32F, 0, 1)[1:-1, 1:-1]
-    gradients = np.stack((dx, dy))[:, valid[1:-1, 1:-1]].astype(float)
+    if np.count_nonzero(valid) >= 64:
+        gray = cv2.GaussianBlur(gray, (13, 13), 2)
+        min_ratio = 0.005  # 次方向的梯度能量须超过主方向的 0.5%
+    else:
+        # 窄图或大量破损时完整邻域不足，保留原来的小邻域判定。
+        valid = cv2.erode(inside, np.ones((3, 3), np.uint8), borderValue=0) > 0
+        min_ratio = 1e-4
+    dx = cv2.Sobel(gray, cv2.CV_32F, 1, 0)
+    dy = cv2.Sobel(gray, cv2.CV_32F, 0, 1)
+    gradients = np.stack((dx[valid], dy[valid])).astype(float)
     low, high = np.linalg.eigvalsh(gradients @ gradients.T)
-    return low > 1e-4 * high
+    if high == 0:
+        return 0
+    return 2 if low > min_ratio * high else 1
 
 
 def _weak_axis(lat, acf, frac) -> bool:
@@ -484,8 +495,9 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
         (mask > 0).astype(np.float32),
         (max(1, round(w * f)), max(1, round(h * f))),
     )
-    if not _has_two_directions(small, small_mask):
-        return [], {"peaks": 0}
+    directions = _gradient_directions(small, small_mask)
+    if directions < 2:
+        return [], {"peaks": 0, "gradient_directions": directions}
     # 取整后两轴的实际缩放比例可能不同，换回全分辨率时按轴分别除
     fxy = np.array([small.shape[1] / w, small.shape[0] / h])
     raw, frac = autocorr(prepare(small, small_mask, 1.0), small_mask, DIAGONAL_OVERLAP)

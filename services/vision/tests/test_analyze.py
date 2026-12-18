@@ -335,6 +335,23 @@ def test_api_drops_unusable_candidates(api, images, monkeypatch):
     assert contract_errors("analysis", body) == []
 
 
+@pytest.mark.parametrize("angle", [5, 15])
+def test_oblique_stripes_use_the_work_image_without_a_false_rosette(api, angle):
+    y, x = np.indices((192, 256))
+    theta = np.deg2rad(angle)
+    coord = x * np.cos(theta) + y * np.sin(theta)
+    img = (120 + 70 * np.sin(2 * np.pi * coord / 36)).astype(np.uint8)
+    resp = api.post("/api/analyze", files={"file": ("x.png", _png(img), "image/png")})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["composition"] == "unknown" and body["symmetry"] is None
+    assert not body["lattices"] and body["cell"] is None and body["chosen"] is None
+    assert (
+        body["wenpu_draft"]["motifs"]["cell"]["href"] == f"/files/work/{body['id']}.png"
+    )
+    assert contract_errors("analysis", body) == []
+
+
 def test_api_all_candidates_unusable_means_no_lattice(api, images, monkeypatch):
     from app.vision import analyze as engine
 

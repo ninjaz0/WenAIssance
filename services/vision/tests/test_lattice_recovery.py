@@ -89,6 +89,43 @@ def test_parallel_stripes_do_not_define_a_second_period():
         assert not search(gray, np.ones_like(gray))[0]
 
 
+@pytest.mark.parametrize("angle", [5, 15, 87, 115])
+def test_rasterized_stripes_do_not_create_a_lattice(angle):
+    y, x = np.indices((192, 256))
+    theta = np.deg2rad(angle)
+    phase = (x * np.cos(theta) + y * np.sin(theta)) * 2 * np.pi / 36
+    wave = np.sin(phase)
+    noise = np.random.default_rng(3).normal(0, 2, wave.shape)
+    for signal in (70 * wave, 70 * np.sign(wave), 70 * wave + noise):
+        gray = (120 + signal).astype(np.uint8)
+        assert not search(gray, np.ones_like(gray))[0]
+
+
+def test_mask_boundary_is_not_a_second_stripe_direction():
+    y, x = np.indices((192, 256))
+    theta = np.deg2rad(15)
+    phase = (x * np.cos(theta) + y * np.sin(theta)) * 2 * np.pi / 36
+    gray = (120 + 70 * np.sin(phase)).astype(np.uint8)
+    valid = np.hypot(x - 62, y - 84) > 37
+    gray[~valid] = 255
+    assert not search(gray, valid)[0]
+
+
+def test_oblique_grid_keeps_weak_second_period():
+    y, x = np.indices((192, 256))
+    theta = np.deg2rad(15)
+    u, v = (
+        np.array([np.cos(theta), np.sin(theta)]),
+        np.array([-np.sin(theta), np.cos(theta)]),
+    )
+    wave = np.sin((x * u[0] + y * u[1]) * 2 * np.pi / 36)
+    cross = np.sin((x * v[0] + y * v[1]) * 2 * np.pi / 31)
+    gray = (120 + 70 * wave + 5 * cross).astype(np.uint8)
+    lats, info = search(gray, np.ones_like(gray))
+    assert lats, info
+    assert same_lattice(u * 36, v * 31, lats[0].a, lats[0].b, tol=0.05)
+
+
 def test_repeated_random_strip_has_only_one_period():
     strip = np.random.default_rng(5).integers(0, 256, (192, 36)).astype(np.uint8)
     gray = np.tile(strip, (1, 8))[:, :256]

@@ -180,8 +180,11 @@ def run(
     gray = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY)
     mask = np.ones((h, w), np.uint8)
     ros = None
+    allow_rosette = True
     if lattices is None:
-        lattices, _ = search(gray, mask)
+        lattices, info = search(gray, mask)
+        # 平行条纹也可能绕中心转 180° 后重合。全图等灰度时仍可按颜色检测团花。
+        allow_rosette = info.get("gradient_directions") != 1
         # 切不出合理花回的候选（过窄、超出工作图）直接去掉，不交给用户切换
         lattices = [lat for lat in lattices if _fits((h, w), lat)]
         # 默认候选必须有足够的重复块可验证。手动切换直接使用记录，不走这里。
@@ -197,7 +200,7 @@ def run(
             lattices = []
         # 晶格很弱时看是不是一朵团花：单朵团花的花瓣也会在自相关里出峰，
         # 平移后还能和别处的花瓣部分重合，所以解释力不高时也要检验
-        if not lattices or min(lattices[0].score, lattices[0].explain) < ROSETTE_CHECK:
+        if lattices and min(lattices[0].score, lattices[0].explain) < ROSETTE_CHECK:
             ros = sym.rosette(work)
             if ros is not None and ros.score >= STRONG_ROSETTE:
                 lattices = []
@@ -257,7 +260,8 @@ def run(
         swatches = palette_mod.extract(work)
         draft = _draft(an_id, work_url, (w, h), swatches, source, ppm)
         chosen = None
-        ros = ros if ros is not None else sym.rosette(work)
+        if ros is None and allow_rosette:
+            ros = sym.rosette(work)
         if ros is not None:
             composition = "rosette"
             symmetry = {
