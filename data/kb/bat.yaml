@@ -4,14 +4,20 @@ name: 蝙蝠纹
 aliases: []
 category: 动物
 definition: 以蝙蝠为题材的纹样，可与寿字、花卉、“卍”字等组合。
-meaning: 与“卍”字组合时寓意“万福”。
+meaning: 蝙蝠纹可寄托福愿。故宫藏桃蝠纹花盆上的蝙蝠和“卍”字合起来表示“万福”。
 combos: [寿字纹, 卍字纹]
 periods: []
 carriers: [丝织物, 粉彩瓷]
 structures: []
 usage_hint: null
 citations:
+  # 蝙蝠与寿字团纹，见大都会艺术博物馆藏丝织物。
   - https://www.metmuseum.org/art/collection/search/65751
+  # 家具罩的馆方说明写到卷枝花卉间的小蝙蝠及其祈福含义。
+  - https://www.metmuseum.org/art/collection/search/69903
+  # 蝙蝠与团花同织，馆藏号 1973.333.1。
+  - https://www.metmuseum.org/art/collection/search/70547
+  # 故宫博物院《淡黄地粉彩海水江崖桃蝠纹花口花盆》腹部的蝙蝠与“卍”字。
   - https://www.dpm.org.cn/collection/ceramic/227786.html
 examples: ["met:65751", "met:69903", "met:70547"]
 verified: { by: null, date: null, status: draft }

@@ -4,14 +4,20 @@ name: 鱼纹
 aliases: []
 category: 动物
 definition: 以鱼为题材的纹样，可与水藻、莲荷组成鱼藻纹。
-meaning: “鱼”与“余”同音，鱼藻纹有“富贵有余”“连年有余”的含义。
+meaning: “鱼”与“余”谐音，寄托富足有余的愿望。鱼与莲相配时，可借“莲”与“连”的谐音表达“连年有余”。
 combos: []
 periods: []
 carriers: [五彩瓷, 青花瓷]
 structures: []
 usage_hint: null
 citations:
+  # 中国国家博物馆《青花荷塘鱼藻纹罐》正文说明鱼与余的谐音，并提到荷花、水藻。
+  - https://www.chnmuseum.cn/zp/zpml/201812/t20181218_23776.shtml
+  # 中国国家博物馆《玉莲鱼》正文解释莲与鱼如何组成“连年有余”。
+  - https://www.chnmuseum.cn/zp/zpml/201812/t20181218_24627.shtml
+  # 故宫博物院《五彩鱼藻纹盖罐》正文写鲤鱼、莲荷与水草，谐音见“鱼藻纹”词条。
   - https://www.dpm.org.cn/collection/ceramic/227384.html
+  # 故宫博物院《青花鱼藻纹蒜头瓶》为青花瓷实例。
   - https://www.dpm.org.cn/collection/ceramic/226916.html
 examples: []
 verified: { by: null, date: null, status: draft }

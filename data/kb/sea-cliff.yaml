@@ -4,15 +4,18 @@ name: 海水江崖
 aliases: [海水江崖纹]
 category: 天象与器物
 definition: 描绘海水与江崖的纹样，见于清代朝袍和明清瓷器。
-meaning: 寓意江山永固。
+meaning: 故宫藏青花海水纹香炉和粉彩桃蝠纹花盆上的海水江崖，均寓意“江山永固”。
 combos: [龙纹, 蝙蝠纹]
 periods: []
 carriers: [缂丝, 青花瓷, 粉彩瓷]
 structures: []
 usage_hint: null
 citations:
+  # 故宫博物院《蓝色缂丝云龙纹单朝袍》说明海水江崖与金龙同织。
   - https://www.dpm.org.cn/collection/embroider/230263.html
+  # 明代《青花海水纹香炉》外壁的海水江崖及寓意。
   - https://www.dpm.org.cn/collection/ceramic/227371.html
+  # 清代《淡黄地粉彩海水江崖桃蝠纹花口花盆》分别解释海水江崖和蝠纹组合的含义。
   - https://www.dpm.org.cn/collection/ceramic/227786.html
 examples: []
 verified: { by: null, date: null, status: draft }
