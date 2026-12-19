@@ -1,6 +1,6 @@
 # 设计卡与只读分享页
 
-路由 `/card/:designId` 和 `/s/:shareId`。`demo` 是固定示例，其余编号从 `/api/designs/{id}` 读取，按契约字段回读。排布不了或未通过纹谱检查的设计会说明原因，后者不能下载。
+路由 `/card/:designId` 和 `/s/:shareId`。`demo` 是固定示例，本机设计卡优先读取公共设计存储中的已保存试样。只读分享与其他编号从 `/api/designs/{id}` 读取，按契约字段回读。排布不了或未通过纹谱检查的设计会说明原因，后者不能下载。
 
 1. 在仓库根目录执行 `pnpm setup`，再执行 `pnpm dev`。
 2. 另开终端运行 `uv run scripts/e2e-preview.py --serve`，提供本机设计接口。

@@ -1,32 +1,34 @@
-import { useEffect, useMemo, useRef, useState, useEffectEvent } from "react";
-import { useParams } from "react-router";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import type { Collection } from "../../../../../packages/garment/src/collection";
+import { type Slot, slots } from "../../../../../packages/garment/src/derive";
+import { checkBands } from "../../../../../packages/garment/src/fit";
 import {
-  checkSkirt,
-  dimensions,
-  silk,
-  skirt,
-  strips,
-  type Skirt,
-} from "../../../../../packages/garment/src/pleat";
-import type { FeatureRoute } from "../../app/shell";
-import { Share } from "../card/share";
-import { DesignCard } from "../card/design-card";
-import { exportSheet } from "./export";
-import { slots, type Slot } from "../../../../../packages/garment/src/derive";
+  type Attachments,
+  readFiles,
+} from "../../../../../packages/garment/src/images";
 import {
   aligned,
   bands,
   matching,
 } from "../../../../../packages/garment/src/layout";
-import { checkBands } from "../../../../../packages/garment/src/fit";
-import type { Sample } from "../../../../../packages/garment/src/sample";
-import { useFabric, palettes, samples } from "./fabric";
-import { examples, loadedEngine, makeCollection } from "./engine";
 import {
-  readFiles,
-  type Attachments,
-} from "../../../../../packages/garment/src/images";
-import type { Collection } from "../../../../../packages/garment/src/collection";
+  checkSkirt,
+  dimensions,
+  type Skirt,
+  silk,
+  skirt,
+  strips,
+} from "../../../../../packages/garment/src/pleat";
+import type { Sample } from "../../../../../packages/garment/src/sample";
+import { useDesign } from "../../app/design-store";
+import type { FeatureRoute } from "../../app/shell";
+import { DesignCard } from "../card/design-card";
+import { Share } from "../card/share";
+import { readSample, saveSample, startSample } from "./design";
+import { examples, loadedEngine, makeCollection } from "./engine";
+import { exportSheet } from "./export";
+import { palettes, samples, useFabric } from "./fabric";
 import { preview } from "./preview";
 import "./style.css";
 
@@ -114,11 +116,79 @@ const initial = {
   map: matching,
   placement: aligned,
 };
-function Studio() {
-  const { designId } = useParams();
+function Entry() {
+  const { designId = "demo" } = useParams();
+  const [query] = useSearchParams();
+  const design = useDesign(designId);
+  const slot = query.get("slot") || "main";
+  const fresh = query.get("from") === "workbench";
+  const [result, set] = useState<{ key: string; value: Sample | string }>();
+  const key = JSON.stringify([designId, slot, fresh]);
+  useEffect(() => {
+    if (!design || designId === "demo") return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      if (!design) throw Error("找不到设计");
+      if (fresh || !design.outfit) return startSample(design, slot, signal);
+      const saved = await readSample(design);
+      if (!saved.ok) throw Error(saved.reason);
+      return saved.sample;
+    }
+    load().then(
+      (value) => {
+        if (!signal.aborted) set({ key, value });
+      },
+      (error) => {
+        if (!signal.aborted)
+          set({
+            key,
+            value: error instanceof Error ? error.message : "无法读取设计",
+          });
+      },
+    );
+    return () => controller.abort();
+  }, [design, designId, slot, key, fresh]);
+  if (designId === "demo") return <Studio key="demo" designId={designId} />;
+  if (!design)
+    return (
+      <section>
+        <h1>着纹</h1>
+        <p role="alert">
+          未找到本机设计 <code>{designId}</code>，请在保存作品的浏览器中打开。
+        </p>
+        <Link to="/garment/demo">查看示例</Link>
+        <details>
+          <summary>开发信息</summary>docs/tasks/C-garment-card.md
+        </details>
+      </section>
+    );
+  if (result?.key !== key) return <p role="status">正在载入工作台设计…</p>;
+  if (typeof result.value === "string")
+    return (
+      <p role="alert">
+        {result.value} <Link to={`/workbench/${designId}`}>返回工作台</Link>
+      </p>
+    );
+  return <Studio key={key} designId={designId} saved={result.value} />;
+}
+function Studio({ designId, saved }: { designId: string; saved?: Sample }) {
+  const navigate = useNavigate();
+  const seed = saved
+    ? {
+        ...initial,
+        collection: saved.collection,
+        params: saved.params,
+        color: saved.color,
+        scarf: saved.scarf,
+        repeat: saved.repeat,
+        map: saved.mapping ?? matching,
+        placement: saved.placement ?? aligned,
+      }
+    : initial;
   const dialog = useRef<HTMLDialogElement>(null);
   const [card, setCard] = useState<Sample>();
-  const [history, setHistory] = useState([initial]);
+  const [history, setHistory] = useState([seed]);
   const current = history[history.length - 1];
   const { params, scarf, color, repeat, map, placement, collection } = current;
   const [failure, setFailure] = useState("");
@@ -197,7 +267,7 @@ function Studio() {
 
   const [flat, setFlat] = useState(false);
   const [guides, setGuides] = useState(true);
-  const [open, setOpen] = useState(74);
+  const [open, setOpen] = useState(saved?.open ?? 74);
   const [play, setPlay] = useState<number | false>(false);
   const [angle, setAngle] = useState(-0.48);
   const [zoom, setZoom] = useState(100);
@@ -334,7 +404,7 @@ function Studio() {
     request.current++;
     setBusy(false);
     setFailure("");
-    edit({ ...initial, scarf });
+    edit({ ...seed, scarf });
     setSwing(false);
     setPlay(false);
     setOpen(74);
@@ -372,7 +442,7 @@ function Studio() {
           disabled={busy || !cloth || issues.length > 0}
           onClick={() => {
             setPlay(false);
-            setCard({
+            const sample = {
               params,
               scarf,
               open,
@@ -381,7 +451,17 @@ function Studio() {
               placement,
               collection,
               mapping: map,
-            });
+            };
+            if (saved) {
+              try {
+                saveSample(designId, sample);
+                navigate(`/card/${designId}`, { replace: true });
+              } catch (e) {
+                setFailure(e instanceof Error ? e.message : "保存失败");
+              }
+              return;
+            }
+            setCard(sample);
             dialog.current?.showModal();
           }}
         >
@@ -402,7 +482,10 @@ function Studio() {
         {card && <Share sample={card} />}
       </dialog>
       {designId !== "demo" && (
-        <p role="status">设计存储尚未接入，当前仅展示独立示例。</p>
+        <p role="status">
+          生成设计卡时将保存当前试样。
+          <Link to={`/workbench/${designId}`}>返回工作台</Link>
+        </p>
       )}
       <div
         className="g-work"
@@ -926,7 +1009,7 @@ function Studio() {
 export default [
   {
     path: "/garment/:designId",
-    Component: Studio,
+    Component: Entry,
     nav: { label: "着纹", order: 40, href: "/garment/demo" },
   },
 ] satisfies FeatureRoute[];
