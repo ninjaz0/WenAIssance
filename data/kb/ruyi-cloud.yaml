@@ -1,18 +1,27 @@
 version: "0.1"
 id: ruyi-cloud
 name: 如意云纹
-aliases: [如意云, 四合如意云]
+aliases: [如意云, 如意式云头纹, 灵芝云纹]
 category: 天象与器物
 definition: 云头呈如意头形的云纹，可对称排列，也有四合如意云的形式。
-meaning: ""
-combos: [龙纹]
+meaning: 如意云纹与平水杂宝、海水江崖组合，可寓“寿山福海”。
+combos: [龙纹, 海水江崖]
 periods: []
 carriers: [剔犀漆器, 缎, 缂丝]
 structures: []
 usage_hint: null
 citations:
+  # 故宫博物院“如意式云头纹”词条说明如意云纹与灵芝云纹的称谓。
+  - https://www.dpm.org.cn/lemmas/244511.html
+  # “如意纹”词条说明如意头形的云朵称为如意云。
+  - https://www.dpm.org.cn/lemmas/242112.html
+  # “吉祥图案”词条列出“寿山福海”的完整组合。
+  - https://www.dpm.org.cn/lemmas/241317.html
+  # 《剔犀如意云纹方盒》盖面云纹成对排列。
   - https://www.dpm.org.cn/collection/lacquerware/234528.html
+  # 《金黄团寿云龙纹织金缎棉袍》中的四合如意云是具体形式。
   - https://www.dpm.org.cn/collection/embroider/230622.html
+  # 《缂丝万年如意图轴》中的云朵呈如意头形。
   - https://www.dpm.org.cn/collection/embroider/230103.html
 examples: []
 verified: { by: null, date: null, status: draft }

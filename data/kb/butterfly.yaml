@@ -4,14 +4,20 @@ name: 蝴蝶纹
 aliases: []
 category: 动物
 definition: 以蝴蝶为题材的纹样，可与牡丹等花卉组合。
-meaning: 与瓜纹组合时寓意“瓜瓞绵绵”。
+meaning: 故宫藏桃蝠纹花盆的折沿绘有缠枝瓜和蝴蝶，合起来寓意“瓜瓞绵绵”。
 combos: [牡丹纹]
 periods: []
 carriers: [刺绣, 丝织物, 粉彩瓷]
 structures: []
 usage_hint: null
 citations:
+  # 大都会艺术博物馆藏牡丹蝴蝶纹绣片。
   - https://www.metmuseum.org/art/collection/search/39735
+  # 蝴蝶、牡丹等同见于丝绒织物，馆藏号 96.14.216。
+  - https://www.metmuseum.org/art/collection/search/65941
+  # 双蝶形衣领的用料为丝缎和丝绣。
+  - https://www.metmuseum.org/art/collection/search/62895
+  # 故宫博物院《淡黄地粉彩海水江崖桃蝠纹花口花盆》说明折沿缠枝瓜与蝴蝶的组合寓意。
   - https://www.dpm.org.cn/collection/ceramic/227786.html
 examples: ["met:39735", "met:65941", "met:62895"]
 verified: { by: null, date: null, status: draft }

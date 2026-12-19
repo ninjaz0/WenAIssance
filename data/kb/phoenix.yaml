@@ -4,14 +4,22 @@ name: 凤纹
 aliases: []
 category: 动物
 definition: 以凤为题材的纹样，织物上可见凤纹团窠，也可与龙纹同织。
-meaning: ""
+meaning: 中国国家博物馆藏青花龙凤纹三足炉上，龙凤配以祥云，寄托对吉祥幸福的祝愿。
 combos: [龙纹]
 periods: []
-carriers: [丝织物]
+carriers: [丝织物, 广绣, 青花瓷]
 structures: []
 usage_hint: null
 citations:
+  # 大都会艺术博物馆的凤纹团窠织物残片。
   - https://www.metmuseum.org/art/collection/search/69766
+  # 龙凤织物，馆藏号 2012.399。说明中分别描述下排的龙纹与上排的凤纹。
+  - https://www.metmuseum.org/art/collection/search/77154
+  # 龙凤纹衣领残片，馆藏号 56.91.3。
   - https://www.metmuseum.org/art/collection/search/70203
+  # 故宫博物院《雪青缎地广绣百鸟朝凤纹紧身料》记述了凤凰与群鸟的布局。
+  - https://www.dpm.org.cn/collection/embroider/228903.html
+  # 中国国家博物馆《青花龙凤纹三足炉》说明龙凤与祥云的组合寓意。
+  - https://www.chnmuseum.cn/zp/zpml/csp/201812/t20181218_27724.shtml
 examples: ["met:69766", "met:70203", "met:77154"]
 verified: { by: null, date: null, status: draft }

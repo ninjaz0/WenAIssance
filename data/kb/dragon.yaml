@@ -4,16 +4,23 @@ name: 龙纹
 aliases: []
 category: 动物
 definition: 以龙为题材的纹样，织物上可见龙纹团窠，也可与云纹、海水江崖同织。
-meaning: ""
+meaning: 明初宫廷礼制中的龙纹象征皇帝的威仪。
 combos: [如意云纹, 海水江崖]
 periods: []
 carriers: [丝织物, 缂丝]
 structures: []
 usage_hint: null
 citations:
+  # 阙碧芬《明代宫廷丝绸设计与风格演变》第 125 页，限明初宫廷礼制语境。
+  - https://www.dpm.org.cn/Uploads/File/2020/02/13/u5e45222ea9f7b.pdf#page=3
+  # 大都会艺术博物馆的两件龙纹团窠织物残片。
   - https://www.metmuseum.org/art/collection/search/69767
+  - https://www.metmuseum.org/art/collection/search/67953
+  # 云间团龙织物，馆藏号 60.104.4。
   - https://www.metmuseum.org/art/collection/search/70273
+  # 《蓝色缂丝云龙纹单朝袍》同织金龙与海水江崖。
   - https://www.dpm.org.cn/collection/embroider/230263.html
+  # 《金黄团寿云龙纹织金缎棉袍》以暗团龙和四合如意云纹缎为地。
   - https://www.dpm.org.cn/collection/embroider/230622.html
 examples: ["met:69767", "met:70273", "met:67953"]
 verified: { by: null, date: null, status: draft }

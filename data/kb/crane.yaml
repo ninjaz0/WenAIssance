@@ -4,14 +4,20 @@ name: 鹤纹
 aliases: []
 category: 动物
 definition: 以鹤为题材的纹样，清代补子和刺绣上可见。
-meaning: ""
+meaning: 在明清官服制度中，仙鹤是文官一品补子的标志。
 combos: []
 periods: []
 carriers: [补子, 刺绣]
 structures: []
 usage_hint: null
 citations:
+  # 大都会艺术博物馆藏清晚期一品文官仙鹤补，馆藏号 30.75.980。
+  - https://www.metmuseum.org/art/collection/search/60388
+  # 清代鹤纹补子，馆藏号 30.75.936。
   - https://www.metmuseum.org/art/collection/search/68909
+  # 清乾隆刺绣海屋添筹屏，馆藏号 1977.264.5。
   - https://www.metmuseum.org/art/collection/search/70610
+  # 高丹丹、王亚蓉《贵妃的华服》PDF 第 16 页说明明清一品文官补服用鹤纹。
+  - https://www.dpm.org.cn/Uploads/File/2019/11/30/u5de24f6cb95eb.pdf#page=16
 examples: ["met:68909", "met:60388", "met:70610"]
 verified: { by: null, date: null, status: draft }
