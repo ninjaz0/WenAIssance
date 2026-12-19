@@ -442,6 +442,65 @@ it("取消传至在途请求，重试绑定新信号，放弃候选后原稿不�
   expect(stored()).toEqual(original);
 });
 
+it.each(["空操作", "重复设置"])(
+  "%s 时保留诊断，不允许只采用溯源变化",
+  async (mode) => {
+    const original = await openChat();
+    const color = original.wenpus.main.palette[0];
+    const { chat } = service(() =>
+      response(
+        "local",
+        mode === "空操作"
+          ? []
+          : [{ op: "set_color", color: color.id, hex: color.hex }],
+      ),
+    );
+    await send();
+    expect(conversation().getByText(/纹谱没有变化/)).toBeTruthy();
+    expect(conversation().getByText("第 1 轮")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+    expect(stored()).toEqual(original);
+    expect(chat).toHaveBeenCalledTimes(1);
+    chat.mockImplementationOnce(() => response("local", [recolor]));
+    await send();
+    expect(adopt().disabled).toBe(false);
+  },
+);
+
+it("将未设置的带心和等分改成默认值不产生候选", async () => {
+  const main = structuredClone(exportDesign("demo").wenpus.main);
+  const layer = main.layers.find((l) => l.id === "main");
+  if (!layer || layer.type === "fill") throw Error("示例缺少主纹");
+  delete layer.centered;
+  delete layer.div;
+  service(() =>
+    response("local", [
+      { op: "set_centered", layer: layer.id, centered: false },
+      { op: "set_div", layer: layer.id, div: [1, 1] },
+    ]),
+  );
+  const original = await openChat("main", main);
+  await send();
+  expect(conversation().getByText(/纹谱没有变化/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+  expect(stored()).toEqual(original);
+});
+
+it("网关限流后保留原稿，提示稍后重试", async () => {
+  service(() =>
+    Response.json(
+      { error: { code: "rate_limited", message: "test" } },
+      { status: 429 },
+    ),
+  );
+  const original = await openChat();
+  await send();
+  expect(conversation().getByRole("alert").textContent).toContain(
+    "请求过于频繁",
+  );
+  expect(stored()).toEqual(original);
+});
+
 it.each([401, 403, 429, 503])(
   "服务返回 %i 时提示原因，修正访问码后可重试",
   async (status) => {
@@ -710,7 +769,7 @@ it("首轮 S001、次轮单花回超限，在展开前停止并保留两轮操�
 });
 
 it("示例另存时只复制仍在当前纹谱里的 AI 步骤，保留指令摘要、模型和采用时间", async () => {
-  service(() => response("copy", [recolor]));
+  const { chat } = service(() => response("copy", [recolor]));
   await open("demo");
   await act(() => {
     fireEvent.click(screen.getByRole("tab", { name: "AI 对话" }));
@@ -718,8 +777,11 @@ it("示例另存时只复制仍在当前纹谱里的 AI 步骤，保留指令摘
   await send();
   await click("采用");
   const adopted = exportDesign("demo");
+  // 第二轮需有实际变化，重复同一颜色不会生成可采用的候选。
+  chat.mockImplementationOnce(() => response("second", [centered]));
   await send();
   await click("采用");
+  expect(exportDesign("demo").steps.at(-1)?.model).toBe("second");
   await click("撤销");
   await click("存为新设计");
   expect(stored().wenpus.main).toEqual(adopted.wenpus.main);

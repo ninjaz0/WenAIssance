@@ -38,7 +38,10 @@ type Reply = Message &
         changes: ReturnType<typeof diff>;
         original: boolean;
       }
-    | { phase: "rolled_back" | "adopted" | "discarded"; log: AgentLog }
+    | {
+        phase: "rolled_back" | "adopted" | "discarded" | "unchanged";
+        log: AgentLog;
+      }
   );
 
 async function knowledge(
@@ -68,6 +71,8 @@ function failure(error: unknown) {
   if (error instanceof LlmHttpError) {
     if (error.status === 401 || error.status === 403)
       return { message: "请填写或检查访问码后重试。", needsCode: true };
+    if (error.status === 429 && error.code === "rate_limited")
+      return { message: "请求过于频繁，请稍后重试。", needsCode: false };
     if (error.status === 429)
       return { message: "今日额度已用完，请稍后再试。", needsCode: false };
     if (error.code === "INVALID_RESPONSE")
@@ -90,6 +95,17 @@ export function matchesBase(base: Base, design: Design, slot: string) {
     base.wenpu === current ||
     JSON.stringify(base.wenpu) === JSON.stringify(current)
   );
+}
+
+// 省略的图层参数和显式默认值在工作台上呈现相同。比较时补齐，原谱和实际操作保持原样。
+function withLayerDefaults(w: Wenpu): Wenpu {
+  type Layer = Wenpu["layers"][number];
+  const normalize = (layer: Layer): Layer =>
+    layer.type === "fill"
+      ? { opacity: 1, ...layer }
+      : { opacity: 1, centered: false, div: [1, 1], ...layer };
+  const [first, ...rest] = w.layers;
+  return { ...w, layers: [normalize(first), ...rest.map(normalize)] };
 }
 
 export function useChat(design: Design, slot: string) {
@@ -184,6 +200,15 @@ export function useChat(design: Design, slot: string) {
       if (log.status === "rolled_back") {
         setReply({ ...message, phase: "rolled_back", log });
       } else {
+        const changes = diff(
+          withLayerDefaults(w),
+          withLayerDefaults(result.wenpu),
+        ).filter((c) => !c.path.startsWith("/provenance/"));
+        // 模型可能返回空操作，或把属性设为现有值。保留逐轮记录，不为此写入设计。
+        if (!changes.length) {
+          setReply({ ...message, phase: "unchanged", log });
+          return;
+        }
         setReply({
           ...message,
           phase: "candidate",
@@ -191,9 +216,7 @@ export function useChat(design: Design, slot: string) {
           next: result.wenpu,
           log,
           original: false,
-          changes: diff(w, result.wenpu).filter(
-            (c) => !c.path.startsWith("/provenance/"),
-          ),
+          changes,
         });
       }
     } catch (error) {

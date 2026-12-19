@@ -327,6 +327,22 @@ it("开发演示也拒绝草稿，用获准的首条候选完成两轮而不请�
   );
 });
 
+it("生成新设计遇到网关限流时提示稍后重试", async () => {
+  await openWish();
+  request
+    .mockResolvedValueOnce(Response.json([longevity]))
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: { code: "rate_limited", message: "test" } },
+        { status: 429 },
+      ),
+    );
+  await click(wish);
+  await click("生成新设计");
+  expect(screen.getByRole("alert").textContent).toContain("请求过于频繁");
+  expect(localStorage.length).toBe(0);
+});
+
 it("伪造引文连续四轮均被拒绝，界面不展示伪造内容", async () => {
   await openWish();
   request.mockResolvedValueOnce(Response.json([longevity]));
