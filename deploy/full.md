@@ -39,7 +39,8 @@ uv run --offline --project services/vision python deploy/check-full.py --gateway
 - `runtime` 卷挂载到 `/app/var`。设计库 `designs.sqlite3`、UTC 额度库 `llm-budget.sqlite3` 和调用日志始终在该卷根目录下。图片、参考索引及缓存默认也在此处，启用五图后改用 `demo/<DEMO_NAME>/` 子目录。导入不会覆盖同名目录。换镜像后验证全部推荐选区，若需重建，请用新名称导入，核对既有分享引用的衍生图后再切换。切换前保留旧目录。
 - 访问码通过 `X-Access-Code` 保护写请求。持有地址即可读取分享、工作图和衍生图。原始上传目录继续由视觉服务拦截。不要将私密原件或未获授权的内容用作演示，按[合规清单](../docs/compliance.md)约定留存及删除。不要开放 Docker API、模型端口、后台端口或让其他服务接入该内部网络。
 - 仅使用一个 API 实例和一个进程。Caddy 覆盖 `X-Wen-Peer`，使用直连客户端的 IP。应用按最近 60 秒限制全部写请求，每个 IP 60 次，全站 240 次，错误访问码也计数。进程重启清空短期限流，持久化每日预算继续生效。如需多副本或再加一层代理，应在可信入口统一限流。网关请求体上限 26 MiB，识纹和解纹文件上限 25 MiB，保存设计上限 2 MiB。网关在收到超限的请求头时即可拒绝，使用 `Expect: 100-continue` 预检可见 413。直接发送过大请求体的客户端也可能先收到连接中断。
-- `DAILY_BUDGET` 默认 0，禁用新增上游调用。设为正整数后，文本和独立识纹按 UTC 自然日共用次数额度，缓存命中不消耗。次数并非金额上限。付费前另设供应商费用上限。文本按需填写 `LLM_BASE_URL`、`LLM_TEXT_MODEL`、`LLM_API_KEY`、`LLM_TIMEOUT`。
+- 可选的 F12 图像编辑默认关闭。仅在获得授权后由服务端设置 `IMAGE_API_PROVIDER=openai`、`IMAGE_API_KEY` 和可用的 `IMAGE_API_MODEL`，勿复用访问码。用户确认后会向图像服务发送当前花回，可能产生单独费用。离线联排清空这些变量。
+- `DAILY_BUDGET` 默认 0，禁用新增上游调用。设为正整数后，文本、独立识纹和图像编辑按 UTC 自然日共用次数额度，缓存命中不消耗。次数并非金额上限。付费前另设供应商费用上限。文本按需填写 `LLM_BASE_URL`、`LLM_TEXT_MODEL`、`LLM_API_KEY`、`LLM_TIMEOUT`。
 - 镜像不带本地推理权重。按[独立识纹说明](../eval/e3/demo.md)设置 `RECOGNIZE_UPSTREAM`、`RECOGNIZE_TOKEN`、`RECOGNIZE_REVISION`、`RECOGNIZE_TIMEOUT`。使用从容器可达的 HTTPS 基址，容器回环仅指向容器自身。访问码和算力令牌分开管理。开启前确认允许向对应服务发送工作图或文本。未配算力时，只有命中已导入快照的推荐选区支持离线识纹，普通识纹返回 503，解纹仍可使用。
 
 ## 正式入口与回退

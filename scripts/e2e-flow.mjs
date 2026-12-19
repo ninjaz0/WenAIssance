@@ -139,16 +139,7 @@ async function staleCard(page, id) {
   console.log("改稿后拦截旧卡并重新着纹通过");
 }
 
-async function run(round, [met, x, y]) {
-  let started = Date.now();
-  const result = {
-    round,
-    met,
-    browser: browser.version(),
-    mode: "离线缓存",
-    step: "识纹",
-    accessPrompts: 0,
-  };
+function browserSession() {
   const events = [];
   let shares = 0;
   async function open(width, height) {
@@ -175,6 +166,156 @@ async function run(round, [met, x, y]) {
     });
     return tab;
   }
+  return {
+    open,
+    events,
+    get shares() {
+      return shares;
+    },
+  };
+}
+
+async function downloadCard(page, name) {
+  const output = join(dir, name);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    button(page, "下载设计卡 PNG").click(),
+  ]);
+  await download.saveAs(output);
+  const png = await readFile(output);
+  assert.equal(png.readUInt32BE(16), 1920);
+  assert.equal(png.readUInt32BE(20), 1350);
+  assert(!png.includes(code));
+  return { output, png };
+}
+
+async function saveCard(page) {
+  const [res] = await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" &&
+        new URL(r.url()).pathname === "/api/designs",
+    ),
+    button(page, "保存并生成只读链接").click(),
+  ]);
+  assert.equal(res.status(), 200);
+  return res.json();
+}
+
+async function readOnly(viewer, record, url) {
+  const [saved] = await Promise.all([
+    viewer.waitForResponse(
+      (r) =>
+        r.request().method() === "GET" &&
+        new URL(r.url()).pathname === `/api/designs/${record.id}`,
+    ),
+    openShare(viewer, url),
+  ]);
+  assert.equal(saved.status(), 200, "独立会话读取设计失败");
+  const shared = await saved.json();
+  assert(shared.id === record.id, "独立会话读到的不是刚保存的设计");
+  assert(!JSON.stringify(shared).includes(code));
+  assert(!JSON.stringify(shared).includes("/files/"), "分享残留解纹内部地址");
+  await viewer.locator(".dc-hero canvas").waitFor();
+  assert.equal(await viewer.evaluate(() => localStorage.length), 0);
+  assert.equal(await link(viewer, "继续着纹").count(), 0);
+  assert.equal(await button(viewer, "保存并生成只读链接").count(), 0);
+  return shared;
+}
+
+// 用独立的镜像与滑移拼出 p2mg，不从解纹响应倒推期望群。
+async function bandImage(page) {
+  const url = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 96 * 6;
+    canvas.height = 72;
+    const ctx = canvas.getContext("2d");
+    let seed = 912;
+    for (let y = 0; y < 36; y += 3) {
+      for (let x = 0; x < 48; x += 3) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        ctx.fillStyle = `#${(seed >>> 8).toString(16).padStart(6, "0")}`;
+        for (const pos of [x, 93 - x]) {
+          for (let start = 0; start < canvas.width; start += 96) {
+            ctx.fillRect(start + pos, y, 3, 3);
+            ctx.fillRect(start + ((pos + 48) % 96), 69 - y, 3, 3);
+          }
+        }
+      }
+    }
+    return canvas.toDataURL();
+  });
+  return {
+    name: "band.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(url.split(",")[1], "base64"),
+  };
+}
+
+async function verifyBand() {
+  const session = browserSession();
+  const page = await session.open(1360, 900);
+  const click = (name) => button(page, name).click();
+  const band = (w) => w.layers.find((l) => l.type === "frieze");
+  let viewer;
+  try {
+    await page.goto(new URL("/analyze", base).href);
+    await page
+      .getByLabel("选择图片", { exact: true })
+      .setInputFiles(await bandImage(page));
+    await page.getByAltText("待解纹的图片").evaluate((img) => img.decode());
+    await click("开始解纹");
+    try {
+      await page.getByLabel("访问码", { exact: true }).fill(code);
+    } catch {
+      throw Error("访问码输入框不可用");
+    }
+    await click("继续");
+    await page.getByLabel("带饰转正后连续三个周期").waitFor();
+    await click("生成纹谱");
+    await page.waitForURL(/\/workbench\/ds_/);
+    const id = new URL(page.url()).pathname.split("/").at(-1);
+    const draft = await current(page, id);
+    assert.equal(draft.source.analysis.composition, "frieze");
+    assert.equal(band(draft.wenpus.main).group, "p2mg");
+    await page.reload();
+    await click("去着纹");
+    await page.waitForURL((url) => url.pathname === `/garment/${id}`);
+    await button(page, "按建议调整带高").waitFor();
+    assert(await button(page, "生成设计卡").isDisabled());
+    await click("按建议调整带高");
+    await click("生成设计卡");
+    await page.waitForURL((url) => url.pathname === `/card/${id}`);
+    await button(page, "下载设计卡 PNG").waitFor();
+    await page.reload();
+    await downloadCard(page, "band.png");
+    assert.equal(session.shares, 0);
+    const record = await saveCard(page);
+    const url = await verifyShareQr(page, base, record);
+    viewer = await session.open(390, 844);
+    const shared = await readOnly(viewer, record, url);
+    assert.equal(band(shared.wenpus.original).group, "p2mg");
+    assert.equal(session.shares, 1);
+    assert.deepEqual(session.events, []);
+    console.log("p2mg 带饰、按建议调整带高、制卡导出和跨会话扫码回读通过");
+  } finally {
+    await viewer?.close();
+    await page.close();
+  }
+}
+
+async function run(round, [met, x, y]) {
+  let started = Date.now();
+  const result = {
+    round,
+    met,
+    browser: browser.version(),
+    mode: "离线缓存",
+    step: "识纹",
+    accessPrompts: 0,
+  };
+  const session = browserSession();
+  const { open, events } = session;
   const page = await open(1360, 900);
   const click = (name) => button(page, name).click();
   let viewer;
@@ -319,54 +460,26 @@ async function run(round, [met, x, y]) {
     await page.reload();
     const summary = `识纹 · AI 生成 · ${draft.recognition.model.name}`;
     await page.getByText(summary, { exact: false }).first().waitFor();
-    const output = join(dir, `${round}-${met}.png`);
-    const download = page.waitForEvent("download");
-    await click("下载设计卡 PNG");
-    await (await download).saveAs(output);
-    const png = await readFile(output);
-    assert.equal(png.readUInt32BE(16), 1920);
-    assert.equal(png.readUInt32BE(20), 1350);
-    assert(png.includes(summary) && !png.includes(code));
+    const { output, png } = await downloadCard(page, `${round}-${met}.png`);
+    assert(png.includes(summary));
     execFileSync(process.execPath, ["scripts/e2e-metadata.mjs", output]);
-    assert.equal(shares, 0);
-    const save = page.waitForResponse(
-      (res) => new URL(res.url()).pathname === "/api/designs",
-    );
-    await click("保存并生成只读链接");
-    const res = await save;
-    assert.equal(res.status(), 200);
+    assert.equal(session.shares, 0);
+    const record = await saveCard(page);
     result.step = "解码只读设计卡二维码";
-    const record = await res.json();
     const url = await verifyShareQr(page, base, record);
     result.qrMatches = true;
     assert(!JSON.stringify(await current(page, id)).includes(code));
     result.step = "跨会话只读分享";
     viewer = await open(390, 844);
-    const [saved] = await Promise.all([
-      viewer.waitForResponse(
-        (r) =>
-          r.request().method() === "GET" &&
-          new URL(r.url()).pathname === `/api/designs/${record.id}`,
-      ),
-      openShare(viewer, url),
-    ]);
-    assert.equal(saved.status(), 200, "独立会话读取设计失败");
-    const shared = await saved.json();
-    assert(shared.id === record.id, "独立会话读到的不是刚保存的设计");
+    const shared = await readOnly(viewer, record, url);
     assert.equal(shared.recognition.model.name, draft.recognition.model.name);
     assert.equal(
       shared.recognition.out_of_taxonomy,
       draft.recognition.out_of_taxonomy,
     );
-    assert(!JSON.stringify(shared).includes(code));
     assert(!shared.recognition.rationale);
-    assert(!JSON.stringify(shared).includes("/files/"), "分享残留解纹内部地址");
     await viewer.getByText(summary, { exact: false }).first().waitFor();
-    await viewer.locator(".dc-hero canvas").waitFor();
-    assert.equal(await viewer.evaluate(() => localStorage.length), 0);
-    assert.equal(await link(viewer, "继续着纹").count(), 0);
-    assert.equal(await button(viewer, "保存并生成只读链接").count(), 0);
-    assert.equal(shares, 1);
+    assert.equal(session.shares, 1);
     result.elapsedMs = Date.now() - started;
     if (met === 69767) {
       result.step = "连续制卡复验";
@@ -395,6 +508,7 @@ async function run(round, [met, x, y]) {
   }
 }
 try {
+  await verifyBand();
   for (let n = 1; n <= rounds; n++)
     for (const entry of points) await run(n, entry);
   console.log("连续通过", ids.size, "次五步联排");

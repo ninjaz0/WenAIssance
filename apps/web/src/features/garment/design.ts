@@ -36,6 +36,16 @@ export async function materialize(
   const allowed = new Set<string>();
   if (analysis) {
     allowed.add(analysis.cell?.image ?? `/files/work/${analysis.id}.png`);
+    // 首选带饰可能用基本区域生成纹谱。只接受本次解纹草稿实际引用的对应文件。
+    const unit = analysis.wenpu_draft.motifs.unit;
+    if (
+      analysis.composition === "frieze" &&
+      analysis.chosen === 0 &&
+      analysis.cell?.image === `/files/cells/${analysis.id}.png` &&
+      unit?.kind === "raster" &&
+      unit.href === `/files/cells/${analysis.id}-unit.png`
+    )
+      allowed.add(unit.href);
     for (const m of analysis.motifs ?? []) {
       allowed.add(m.mask);
       allowed.add(m.mask.replace(/-mask\.png$/, "-cover.png"));

@@ -16,6 +16,9 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_TEXT_MODEL: ${LLM_TEXT_MODEL:-}
       LLM_TIMEOUT: ${LLM_TIMEOUT:-60}
+      IMAGE_API_PROVIDER: ${IMAGE_API_PROVIDER:-}
+      IMAGE_API_KEY: ${IMAGE_API_KEY:-}
+      IMAGE_API_MODEL: ${IMAGE_API_MODEL:-}
     volumes:
       - runtime:/app/var
     read_only: true
