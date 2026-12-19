@@ -3,11 +3,11 @@ id: fish
 name: 鱼纹
 aliases: []
 category: 动物
-definition: 以鱼为题材的纹样，可与水藻、莲荷组成鱼藻纹。
-meaning: “鱼”与“余”谐音，寄托富足有余的愿望。鱼与莲相配时，可借“莲”与“连”的谐音表达“连年有余”。
+definition: 以鱼或鱼形为主要题材的装饰纹样。鱼与水藻、莲荷等水生植物组合而成的鱼藻纹，是鱼纹中常见的一类。
+meaning: “鱼”与“余”谐音，寄托富足有余的愿望。“莲”与“连”谐音，莲花与鱼组合可寓意“连年有余”。在云南广南的壮绣中，鱼纹也可寓意多子多福。“鱼跃龙门”图案则寄托学业有成或地位高升的愿望。
 combos: []
 periods: []
-carriers: [五彩瓷, 青花瓷]
+carriers: [彩陶, 青花瓷, 五彩瓷, 织绣, 剪纸]
 structures: []
 usage_hint: null
 citations:
@@ -19,5 +19,15 @@ citations:
   - https://www.dpm.org.cn/collection/ceramic/227384.html
   # 故宫博物院《青花鱼藻纹蒜头瓶》为青花瓷实例。
   - https://www.dpm.org.cn/collection/ceramic/226916.html
+  # 中国国家博物馆《鱼纹彩陶盆》外壁绘鱼纹。
+  - https://www.chnmuseum.cn/zp/zpml/kgfjp/202107/t20210719_250710.shtml
+  # 大都会艺术博物馆藏明代丝缎经套，织有鱼、莲和卦象。
+  - https://www.metmuseum.org/art/collection/search/44099
+  # 《云南日报》采访广南壮绣传承人张凤仙，文首说明绣衣鱼纹寓意多子多福。
+  - https://www.ynxc.gov.cn/html/2024/whxdfocus_0614/3012840.html
+  # 中国非物质文化遗产网《剪纸（庄河剪纸）》以莲和鱼的组合说明“连年有余”。
+  - https://www.ihchina.cn/news_1_details/24769.html
+  # 北京市文物局《鱼跃龙门 必定如意》“鱼跃龙门”一节说明该图案的寓意。
+  - https://wwj.beijing.gov.cn/bjww/wwjzzcslm/1729028/1729037/1729027/543338511/index.html
 examples: []
 verified: { by: null, date: null, status: draft }

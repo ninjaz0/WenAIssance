@@ -1,13 +1,13 @@
 version: "0.1"
 id: crane
 name: 鹤纹
-aliases: []
-category: 动物
-definition: 以鹤为题材的纹样，清代补子和刺绣上可见。
-meaning: 在明清官服制度中，仙鹤是文官一品补子的标志。
-combos: []
-periods: []
-carriers: [补子, 刺绣]
+aliases: [仙鹤纹]
+category: 动物纹／瑞禽纹
+definition: 以鹤（习称仙鹤）为题材的传统吉祥纹样，汉代三鹤纹瓦当、北宋耀州窑双鹤纹碗上已有实例，明嘉靖官窑和清代瓷器上常见，也用于官服补子、织绣、漆器、家具和建筑装饰。
+meaning: 鹤纹常寓长寿、高洁与吉祥。鹤与松树组合可寓“松鹤延年”，与龟组合可寓“龟鹤延年”。明清一品文官补服以仙鹤为品级标志，仙鹤也有“官居一品”的引申寓意。仙鹤立于潮头山石的图案可寓“一品当朝”。
+combos: [松树, 竹, 梅花, 云纹, 鹿纹, 龟纹, 寿桃纹, 灵芝纹, 寿石, 祥云, 海水江崖, 湖石, 红日]
+periods: [明代, 清代]
+carriers: [官服补子（补服）, 织绣服饰, 刺绣, 缂丝, 青花瓷, 五彩瓷, 粉彩瓷, 漆器, 家具, 玉器, 建筑装饰]
 structures: []
 usage_hint: null
 citations:
@@ -19,5 +19,37 @@ citations:
   - https://www.metmuseum.org/art/collection/search/70610
   # 高丹丹、王亚蓉《贵妃的华服》PDF 第 16 页说明明清一品文官补服用鹤纹。
   - https://www.dpm.org.cn/Uploads/File/2019/11/30/u5de24f6cb95eb.pdf#page=16
+  # 《西安日报》朱文杰《出于泥土的瑰宝》。图注将三鹤纹瓦当标为汉代。
+  - https://www.chinawriter.com.cn/n1/2017/0508/c404008-29260929.html
+  # 冯青等《基于耀州瓷艺术装饰的现代产品设计研究》。第 563 页图 4 为北宋耀州窑青釉印双鹤纹碗。
+  - https://www.sciengine.com/doi/pdf/137881FCCFAA4271B8F65F19E75696E0#page=3
+  # 故宫博物院《青花芝桃仙鹤符箓纹盘》。明嘉靖官窑常见云鹤等题材，盘上同绘仙鹤、蟠桃和灵芝。
+  - https://www.dpm.org.cn/collection/ceramic/227400.html
+  # 故宫博物院《五彩云鹤纹罐》。明嘉靖五彩瓷以云鹤为主题纹饰的实例。
+  - https://www.dpm.org.cn/collection/ceramic/226800.html
+  # 故宫博物院《黄地绿彩海水白鹤纹碗》。仙鹤寓长寿，在清代瓷器上常见。
+  - https://www.dpm.org.cn/collection/ceramic/226735.html
+  # 辽金元民族融合博物馆云鹤纹团扇活动介绍。说明云鹤纹有吉祥长寿、清雅高洁之意。
+  - https://www.dt.gov.cn/dtszf/bumdtku/202605/8738ac83587647b2876c2724e8ce337d.shtml
+  # 故宫博物院《松鹤延年》。松与鹤并题可用于祝寿。
+  - https://www.dpm.org.cn/lemmas/244785.html
+  # 中国工艺美术学会《古典家具中的装饰纹样》。“鹤”一节说明龟鹤延年和仙鹤立于潮头山石的一品当朝图。
+  - https://www.cnacs.net.cn/19/202112/3663.html
+  # 《广州日报》关于仙鹤与一品鸟的介绍。说明仙鹤与一品文官补服的关系及“官居一品”的寓意。
+  - https://collection.sina.com.cn/zgsh/20120805/104978261.shtml?from=wap
+  # 故宫学刊《论明官服饰对清官服饰的影响》。第 181 页列出明清文官补子品级及红日、彩云、海水、江崖等辅纹。
+  - https://img.dpm.org.cn/Uploads/File/2020/02/19/u5e4cfeaddb3ec.pdf#page=17
+  # 故宫博物院《缂丝云鹤纹补子》。清乾隆缂丝补子，文物号新00013505。
+  - https://digicol.dpm.org.cn/cultural/detail?id=1a53035e3a5b4cb3997d14ad0ed18514
+  # 故宫博物院《红色缎缀平金地彩绣云鹤纹方补官衣》。这件清代戏衣的方补上，仙鹤立于湖石回首望日，周围有祥云、海水江崖。
+  - https://www.dpm.org.cn/collection/music/232790.html
+  # 故宫博物院《青玉镂雕鹿鹤纹带饰》。玉带饰上同见鹤、鹿、龟、松、竹和灵芝。
+  - https://www.dpm.org.cn/collection/jade/231993.html
+  # 故宫博物院《剔红松龄鹤寿图屏风》。PDF 第 6 页介绍剔红漆地屏风上的仙鹤、梅花、松树和祥云。
+  - https://www.dpm.org.cn/Uploads/File/2019/12/09/u5dee238dd3996.pdf#page=6
+  # 故宫博物院刊载的观复博物馆藏粉彩人物盆。第 81 页图 67 的说明提到仙鹤、寿石与古松。
+  - https://www.dpm.org.cn/Uploads/File/2020/04/23/u5ea1401591624.pdf#page=16
+  # 北京市文物局关于延禧宫灵沼轩装饰的介绍。灵沼轩的建筑装饰中可见仙鹤与松树。
+  - https://wwj.beijing.gov.cn/bjww/wwjzzcslm/1737418/1738090/wwgs/743697045/index.html
 examples: ["met:68909", "met:60388", "met:70610"]
 verified: { by: null, date: null, status: draft }
