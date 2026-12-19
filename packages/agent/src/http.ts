@@ -47,6 +47,7 @@ export function createHttpLlm({
     if (accessCode) headers["X-Access-Code"] = accessCode;
     const response = await fetch(url, {
       method: "POST",
+      ...(accessCode ? { redirect: "error" } : {}),
       headers,
       body: JSON.stringify(request),
       signal,

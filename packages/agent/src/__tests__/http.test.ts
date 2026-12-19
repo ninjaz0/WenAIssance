@@ -41,7 +41,7 @@ it("默认向同源代理 POST JSON，未设置访问码时省略请求头", asy
   });
 });
 
-it("保留服务路径前缀，用请求头传入访问码，支持 vision 模型位", async () => {
+it("保留服务路径前缀，带访问码的请求拒绝重定向，支持 vision 模型位", async () => {
   const fetch = mockFetch(Response.json(body));
   const llm = createHttpLlm({
     baseUrl: "https://example.test/prefix/",
@@ -52,6 +52,7 @@ it("保留服务路径前缀，用请求头传入访问码，支持 vision 模�
     "https://example.test/prefix/api/llm/chat",
     {
       method: "POST",
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
         "X-Access-Code": "example-code",

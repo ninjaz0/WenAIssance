@@ -8,18 +8,22 @@ import {
   type WishChoice,
   wishSuggestions,
 } from "../../../../../packages/agent/src/index";
-import { useAccessCode } from "../../app/access-code";
+import { accessCodeProblem, useAccessCode } from "../../app/access-code";
 import { createDesign } from "../../app/design-store";
 import { complexity } from "./complexity";
 import "./wish.css";
 
-const baseUrl = import.meta.env.VITE_API_BASE ?? "";
-const kbUrl = `${baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl}/api/kb`;
 const examples = ["祝外婆长寿安康", "新婚", "开业大吉"];
 const unavailable = "知识库暂不可用，无法以意生纹，请稍后重试。";
 
-async function readKnowledge(signal: AbortSignal): Promise<unknown> {
-  const response = await fetch(kbUrl, { signal, cache: "no-store" });
+async function readKnowledge(
+  baseUrl: string,
+  signal: AbortSignal,
+): Promise<unknown> {
+  const response = await fetch(`${baseUrl}/api/kb`, {
+    signal,
+    cache: "no-store",
+  });
   if (!response.ok) throw Error();
   return response.json();
 }
@@ -141,7 +145,7 @@ export function WishForm({
   const input = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController | null>(null);
   const [wish, setWish] = useState("");
-  const { code, setCode, rejectCode } = useAccessCode();
+  const { baseUrl, code, setCode, rejectCode } = useAccessCode();
   const [scripted, setScripted] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -155,7 +159,7 @@ export function WishForm({
     }
     const controller = new AbortController();
     const { signal } = controller;
-    readKnowledge(signal)
+    readKnowledge(baseUrl, signal)
       .then((kb) => {
         if (!signal.aborted) setSuggestions(wishSuggestions(kb, examples));
       })
@@ -163,11 +167,17 @@ export function WishForm({
         if (!signal.aborted) setSuggestions(unavailable);
       });
     return () => controller.abort();
-  }, [suggestions]);
+  }, [baseUrl, suggestions]);
   useEffect(() => () => active.current?.abort(), []);
 
   async function submit() {
     if (!wish.trim() || active.current) return;
+    const invalid = !scripted && accessCodeProblem(code.trim());
+    if (invalid) {
+      rejectCode(code.trim());
+      setError(invalid);
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
@@ -177,7 +187,7 @@ export function WishForm({
     setRounds([]);
     let phase: "kb" | "model" | "save" = "kb";
     try {
-      const kb = await readKnowledge(signal);
+      const kb = await readKnowledge(baseUrl, signal);
       signal.throwIfAborted();
       phase = "model";
       const model = createHttpLlm({ baseUrl, accessCode: code.trim(), signal });
@@ -215,7 +225,8 @@ export function WishForm({
       });
     } catch (e) {
       if (signal.aborted) return;
-      if (e instanceof LlmHttpError && [401, 403].includes(e.status)) rejectCode(code.trim());
+      if (e instanceof LlmHttpError && [401, 403].includes(e.status))
+        rejectCode(code.trim());
       setError(
         phase === "kb"
           ? unavailable

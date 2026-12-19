@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { useNavigate } from "react-router";
-import { useAccessCode } from "../../app/access-code";
+import { accessCodeProblem, useAccessCode } from "../../app/access-code";
 import { createDesign, setRecognition } from "../../app/design-store";
 import {
   ApiError,
@@ -184,6 +184,13 @@ export default function AnalyzePage() {
 
   async function run(job: Job, accessCode = code.trim()) {
     if (!image || controller.current) return;
+    const invalid = accessCodeProblem(accessCode);
+    if (invalid) {
+      rejectCode(accessCode);
+      setPending(job);
+      setError(invalid);
+      return;
+    }
     const box = mode === "full" ? null : roi;
     if (job.kind !== "choose" && box) {
       const problem = roiProblem(box);
@@ -283,6 +290,10 @@ export default function AnalyzePage() {
     const value = String(
       new FormData(event.currentTarget).get("code") ?? "",
     ).trim();
+    if (!value) {
+      setError("请输入访问码后继续");
+      return;
+    }
     setCode(value);
     setPending(null);
     void run(pending, value);
@@ -462,7 +473,8 @@ export default function AnalyzePage() {
         <form className="az-code" onSubmit={submitCode}>
           <fieldset disabled={busy}>
             <label>
-              访问码 <input name="code" type="password" autoComplete="off" />
+              访问码{" "}
+              <input name="code" type="password" autoComplete="off" required />
             </label>
             <Button type="submit" variant="primary">
               继续

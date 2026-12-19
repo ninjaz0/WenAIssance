@@ -248,12 +248,28 @@ it("服务要访问码时提示输入，带上访问码重试", async () => {
   expect(screen.getByRole("alert").textContent).toMatch(/访问码/);
   expect(headers(0).has("X-Access-Code")).toBe(false);
 
+  fireEvent.change(screen.getByLabelText("访问码"), {
+    target: { value: "  " },
+  });
+  await click("继续");
+  expect(screen.getByRole("alert").textContent).toContain("请输入访问码");
+  expect(calls).toHaveLength(1);
+
+  fireEvent.change(screen.getByLabelText("访问码"), {
+    target: { value: "不可编码的示例" },
+  });
+  await click("继续");
+  expect(screen.getByRole("alert").textContent).toContain("无法发送的字符");
+  expect(sessionStorage.length).toBe(0);
+  expect(calls).toHaveLength(1);
+
   replies.push({ status: 200, body: base });
   fireEvent.change(screen.getByLabelText("访问码"), {
     target: { value: "secret" },
   });
   await click("继续");
   expect(headers(1).get("X-Access-Code")).toBe("secret");
+  expect(calls[1]?.init.redirect).toBe("error");
   expect(screen.queryByLabelText("访问码")).toBeNull();
   expect(screen.getByRole("button", { name: "生成纹谱" })).toBeTruthy();
 });
@@ -280,6 +296,8 @@ it("生成纹谱把草稿和解纹结果存进设计，并跳到工作台", asyn
   replies.push({ status: 200, body: base });
   await click("开始解纹");
   await click("生成纹谱");
+  await act(() => vi.dynamicImportSettled());
+  expect(screen.getByRole("heading", { name: "无缝预览" })).toBeTruthy();
 
   const key = localStorage.key(0);
   const design: unknown = key && JSON.parse(localStorage.getItem(key) ?? "");
@@ -587,7 +605,9 @@ it("访问码提交后立即收起表单，不能重复提交；迟到的鉴权�
   });
   await click("继续");
   expect(headers(2).get("X-Access-Code")).toBe("right");
-  expect(sessionStorage.getItem("wenaissance:workbench:access-code")).toBe("right");
+  expect(sessionStorage.getItem("wenaissance:workbench:access-code")).toBe(
+    "right",
+  );
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByLabelText("访问码")).toBeNull();
 });
@@ -956,6 +976,7 @@ it("能停止等待识纹，保留选区继续解纹，迟到的识纹响应不�
 });
 
 it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随设计保存", async () => {
+  sessionStorage.setItem("wenaissance:workbench:access-code", "session-code");
   await open();
   await upload();
   const entry = {
@@ -1000,6 +1021,8 @@ it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随�
   );
   await click("开始识纹");
   expect(calls.map((c) => c.url)).toEqual(["/api/recognize", "/api/kb"]);
+  expect(headers(0).get("X-Access-Code")).toBe("session-code");
+  expect(headers(1).has("X-Access-Code")).toBe(false);
   expect(screen.getByText(/AI 生成 · example-vision-model/)).toBeTruthy();
   expect(screen.getByText(/本次直接使用缓存结果/)).toBeTruthy();
   expect(screen.getByText(/寓意（仅供参考）.*已核验测试含义/)).toBeTruthy();
@@ -1250,7 +1273,11 @@ it("X 光按工作图坐标绘制单元和对称，逐步查看后可重播，�
 });
 
 it("减少动态效果时手动前进，缺少单元和对称时仍能读到纹谱", async () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
   await open();
   await upload();
   replies.push({
@@ -1300,6 +1327,7 @@ function gallery() {
 }
 
 it("精选图保留原字节、四点选区和出处，换普通上传时清除出处", async () => {
+  sessionStorage.setItem("wenaissance:workbench:access-code", "session-code");
   await open();
   const samples = gallery();
   replies.push(
@@ -1321,9 +1349,12 @@ it("精选图保留原字节、四点选区和出处，换普通上传时清除�
   expect(api.prepare).not.toHaveBeenCalled();
   expect(button("四点").getAttribute("aria-pressed")).toBe("true");
   expect(calls[1]?.url).toBe("/files/curated/4.jpg");
+  expect(headers(0).has("X-Access-Code")).toBe(false);
+  expect(headers(1).has("X-Access-Code")).toBe(false);
   await click("开始识纹");
   await click("开始解纹");
   for (const index of [2, 3]) {
+    expect(headers(index).get("X-Access-Code")).toBe("session-code");
     expect(JSON.parse(String(sent(index).get("source")))).toEqual(
       samples[3]?.source,
     );

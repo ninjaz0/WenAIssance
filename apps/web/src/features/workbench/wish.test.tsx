@@ -218,6 +218,25 @@ it("无匹配项时保留输入，不发出模型请求也不落盘", async () =
   expect(path).toBe("/workbench/demo");
 });
 
+it("正式提交前撤回核验，停止生成，恢复条目后可用原祝愿重试", async () => {
+  await openWish();
+  await click(wish);
+  request.mockResolvedValueOnce(Response.json([draft]));
+  await post();
+  expect(screen.getByText(/暂无已核验/)).toBeTruthy();
+  expect(screen.queryByLabelText("祝愿或场合")).toBeNull();
+  expect(localStorage.length).toBe(0);
+  expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/kb"]);
+  request
+    .mockResolvedValueOnce(Response.json([longevity]))
+    .mockResolvedValueOnce(Response.json([longevity]))
+    .mockResolvedValueOnce(model([choice(longevity)]));
+  await click("重新读取知识库");
+  expect(field().value).toBe(wish);
+  await post();
+  expect(stored().name).toBe(`以意生纹 · ${wish}`);
+});
+
 it("工作台在展开前拦截超限配方，显示原因且不重试、不落盘", async () => {
   await openWish();
   const warning = "预计展开或裁切副本过多";
@@ -373,16 +392,41 @@ it("知识库不可用和代理拒绝访问时可重试，保留已完成的诊�
     .mockResolvedValueOnce(model([choice(longevity)], 150))
     .mockResolvedValueOnce(new Response("调试信息", { status: 401 }));
   await click(wish);
+  const access = screen.getByLabelText<HTMLInputElement>("访问码（选填）");
+  await act(() => {
+    fireEvent.change(access, { target: { value: "不可编码的示例" } });
+  });
+  await post();
+  expect(screen.getByRole("alert").textContent).toContain("无法发送的字符");
+  expect(request).not.toHaveBeenCalled();
+  expect(access.value).toBe("");
+  await act(() => {
+    fireEvent.change(access, { target: { value: "test-expired" } });
+  });
   await post();
   expect(screen.getByRole("alert").textContent).toContain("知识库暂不可用");
+  expect(access.value).toBe("test-expired");
   await post();
   expect(screen.getByRole("alert").textContent).toContain("访问码");
+  expect(access.value).toBe("");
+  expect(access.disabled).toBe(false);
   expect(screen.getByRole("list", { name: "生成诊断" }).textContent).toContain(
     "C002",
   );
   expect(document.body.textContent).not.toContain("调试信息");
   expect(request).toHaveBeenCalledTimes(4);
   expect(localStorage.length).toBe(0);
+  await act(() => {
+    fireEvent.change(access, { target: { value: "test-renewed" } });
+  });
+  request
+    .mockResolvedValueOnce(Response.json([longevity]))
+    .mockResolvedValueOnce(model([choice(longevity)]));
+  await post();
+  expect(
+    new Headers(request.mock.lastCall?.[1]?.headers).get("X-Access-Code"),
+  ).toBe("test-renewed");
+  expect(JSON.stringify(stored())).not.toContain("test-renewed");
 });
 
 it("本机保存失败时保留当前设计和输入", async () => {
