@@ -24,7 +24,18 @@ uv run --project services/vision python -m pytest -q eval/e3
 
 ### 双人复核
 
-打开 `var/eval/e3/review.html`。两人分别另存并填写 `review-1.csv` 和 `review-2.csv`，按编号记录复核人、母题编号、图中位置、馆方依据及结论。页面和空表均不预填建议标签。重复生成不会覆盖已有表格。
+两人各自解压离线包，在自己的浏览器打开 `review.html`。本机生成的页面在 `var/eval/e3/review.html`。输入姓名或团队账号后即可逐张复核。选择“保留”时填写类别、图中位置和馆方依据，选择“存疑”或“排除”时填写理由。页面和空表均不预填建议标签。
+
+进度按批次和署名在当前浏览器内保存。用同一文件、浏览器和署名继续时，会定位到第一张未完成的图片。若浏览器禁止本地存储，关闭页面前请先导出 CSV。换设备可用表格软件继续填写导出的 CSV，注意保留 UTF-8 编码、原表头和全部编号。也可手工填写 `review-1.csv` 和 `review-2.csv`，重新生成页面不会覆盖已有表格。请勿把个人复核表放入分发包。
+
+将收齐的两份表保存在 `var/eval/e3/`。下例假设文件名分别是 `e3-a.csv` 和 `e3-b.csv`。第一条命令列出未完成、分歧、双方保留的数量及缺失类别。第二条会额外核对图片摘要、尺寸和检索库重复情况，达标后新建计分文件，不会覆盖原文件。
+
+```console
+uv run --project services/vision python eval/e3/agree.py var/eval/e3/e3-a.csv var/eval/e3/e3-b.csv
+uv run --project services/vision python eval/e3/agree.py var/eval/e3/e3-a.csv var/eval/e3/e3-b.csv --out var/eval/e3/labels.jsonl
+```
+
+每份表由一位复核人填写。程序核对署名、编号和填写完整性，复核人身份及判断依据仍需人工确认。输出只含 `id` 和 `label_id`，仅供推理结束后计分。
 
 - 154 张以馆藏题名为线索，6 张以说明为线索，30 张还需要判断图形对应关系。原始文化归属含日本作品 13 张、韩国作品 5 张，须单独核对是否符合评测范围。龟背纹的 4 张候选都来自这两组。
 - 方胜纹 3 张、球路纹 6 张、海水江崖 5 张均需要重点复核。例如[钱纹鼻烟壶](https://www.artic.edu/artworks/17979)和七宝繋图案只能作为连圈结构线索。不能直接把它们归为球路纹。云雷纹、联珠纹、冰裂纹各只有 2 张，若剔除后缺类须补采。
