@@ -15,6 +15,6 @@ export default [
         <Workbench />
       </Suspense>
     ),
-    nav: { label: "创纹工作台", order: 30, href: "/workbench/demo" },
+    nav: { label: "创纹", order: 30, href: "/workbench/demo" },
   },
 ] satisfies FeatureRoute[];

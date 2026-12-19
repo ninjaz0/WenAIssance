@@ -20,9 +20,6 @@ export function Knowledge({ result, cards, kbUnavailable }: Identification) {
         <strong>不在 24 类母题内（以下为表内相近参考，AI 生成）</strong>
       )}
       <p>{result.rationale}</p>
-      {!!result.motifs.length && (
-        <small>百分比为模型自评的置信度，仅供参考。</small>
-      )}
       <ol className="az-motifs">
         {result.motifs.map((m) => {
           const card = cards.find((c) => c.id === m.kb);

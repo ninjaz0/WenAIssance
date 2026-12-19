@@ -51,6 +51,4 @@ function About() {
     </Panel>
   );
 }
-export default [
-  { path: "/about", Component: About, nav: { label: "关于与合规", order: 70 } },
-] satisfies FeatureRoute[];
+export default [{ path: "/about", Component: About }] satisfies FeatureRoute[];

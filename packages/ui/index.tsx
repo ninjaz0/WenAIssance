@@ -1,6 +1,18 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { useId, useState } from "react";
 
+/** 深色背景上的粒子色板，依次为紫、淡紫、蓝、青、金、朱红、品红、白。 */
+export const particlePalette = [
+  "#8052ff",
+  "#b19aff",
+  "#538bff",
+  "#23c9af",
+  "#ffb829",
+  "#ff804a",
+  "#ff52a2",
+  "#ffffff",
+] as const;
+
 export function Panel({
   children,
   className = "",

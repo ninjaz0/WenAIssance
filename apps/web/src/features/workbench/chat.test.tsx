@@ -557,7 +557,7 @@ it.each(["编辑 border", "切换槽位", "切换设计"])(
       await change("纹谱槽位", "main");
     } else {
       await act(() => {
-        fireEvent.click(screen.getByRole("link", { name: "创纹工作台" }));
+        fireEvent.click(screen.getByRole("link", { name: "创纹" }));
       });
     }
     const latest = stored();
@@ -578,7 +578,7 @@ it.each(["切换槽位", "切换设计"])(
     if (action === "切换槽位") await change("纹谱槽位", "main");
     else
       await act(() => {
-        fireEvent.click(screen.getByRole("link", { name: "创纹工作台" }));
+        fireEvent.click(screen.getByRole("link", { name: "创纹" }));
       });
     expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
     expect(stored()).toEqual(original);

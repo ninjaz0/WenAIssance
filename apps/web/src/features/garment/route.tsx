@@ -914,7 +914,7 @@ function Studio() {
         </aside>
       </div>
       <footer>
-        数字样衣 · {two ? "平面示意" : "拖动样衣旋转视角"} · 不代表实物打褶效果
+        数字样衣 · {two ? "平面示意" : "拖动样衣旋转视角"}
         <details>
           <summary>开发信息</summary>
           <code>{designId}</code> · C · @llllllgc · docs/tasks/C-garment-card.md

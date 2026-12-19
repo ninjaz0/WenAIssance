@@ -1,135 +1,345 @@
+/* 入口页：外壳的粒子画布固定在背后，文字一屏一段从上面滚过。
+   颜色和字体取自 packages/ui 的 .theme-void，顶栏样式在 app/stage.css。 */
+/* 页面 */
 .hm-page {
-  display: grid;
-  gap: 56px;
+  position: relative;
+  overflow-x: clip;
 }
-.hm-hero {
+.hm-page a:focus-visible {
+  outline: 2px solid var(--saffron);
+  outline-offset: 5px;
+  border-radius: 4px;
+}
+
+/* 一屏一段 */
+.hm-scene {
+  position: relative;
+  z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: clamp(24px, 5vw, 64px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
+  gap: 48px;
+  min-height: 100svh;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding: 120px clamp(20px, 4vw, 48px) 72px;
 }
-.hm-kicker {
-  color: var(--muted);
-  font-size: 14px;
-  letter-spacing: 0.2em;
+.hm-scene[data-side="left"] .hm-copy {
+  grid-column: 1;
 }
-.hm-hero h1 {
-  margin: 14px 0 18px;
-  font-size: clamp(30px, 4.4vw, 48px);
+.hm-scene[data-side="right"] .hm-copy {
+  grid-column: 2;
+  justify-self: end;
+}
+.hm-scene[data-side="center"] {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  text-align: center;
+}
+.hm-copy {
+  max-width: 34rem;
+  min-width: 0;
+  /* 粒子从文字背后穿过时，给字压一圈暗边。 */
+  text-shadow:
+    0 0 28px var(--void),
+    0 0 10px var(--void);
+}
+.hm-page h1,
+.hm-page h2 {
+  font-family: var(--display);
+  font-weight: 400;
+  letter-spacing: -0.04em;
+  /* 中文标题只在标点和换行处断开，不把一个词拆到两行。 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.hm-page h2 {
+  margin-bottom: 26px;
+  font-size: clamp(32px, 4.4vw, 60px);
+  line-height: 1.14;
+  text-wrap: balance;
+}
+.hm-label {
+  margin-bottom: 18px;
+  color: var(--saffron);
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.25;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
 }
-.hm-lead {
-  max-width: 34em;
-  font-size: 17px;
-  line-height: 1.9;
+.hm-body {
+  max-width: 25em;
+  color: var(--mist);
+  font-size: 18px;
+  font-weight: 200;
+  line-height: 1.8;
+  text-wrap: pretty;
 }
+.hm-body span {
+  white-space: nowrap;
+}
+
+/* 按钮：紫色胶囊只用于主操作，次要操作是不带框的文字链接。 */
 .hm-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin: 28px 0 14px;
+  align-items: center;
+  gap: 18px 32px;
+  margin-top: 44px;
 }
-.hm-actions .ui-button {
-  min-height: 44px;
-  padding-inline: 20px;
+.hm-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 28px;
+  border-radius: 999px;
+  background: var(--iris);
+  color: var(--bone);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
   text-decoration: none;
+  text-shadow: none;
+  transition:
+    filter 0.2s,
+    transform 0.2s;
 }
-.hm-actions .ui-button:focus-visible,
-.hm-steps a:focus-visible,
-.hm-foot a:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+.hm-pill:hover {
+  filter: brightness(1.15);
+  transform: translateY(-1px);
 }
-.hm-note,
-.hm-foot {
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.8;
-}
-.hm-figure {
-  margin: 0;
-}
-.hm-figure svg {
-  display: block;
-  width: 100%;
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--vermilion);
-  border-radius: var(--radius);
-}
-.hm-figure figcaption {
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.hm-xray {
-  fill: color-mix(in srgb, var(--ink) 10%, transparent);
-}
-.hm-lattice {
-  stroke: var(--vermilion);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 3;
-}
-.hm-cell {
-  fill: color-mix(in srgb, var(--vermilion) 12%, transparent);
-  stroke: var(--vermilion);
-  stroke-width: 3;
-}
-.hm-split {
-  stroke: var(--vermilion);
-  stroke-width: 2;
-}
-.hm-page h2 {
-  margin-bottom: 20px;
-  font: 600 24px var(--serif);
-}
-.hm-steps {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-}
-.hm-steps li {
-  display: flex;
-  flex-direction: column;
+.hm-ghost {
+  display: inline-flex;
+  align-items: center;
   gap: 10px;
-  padding: 18px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  counter-increment: step;
+  margin-top: 30px;
+  color: var(--ash);
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  transition: color 0.2s;
 }
-.hm-steps h3 {
-  font: 600 20px var(--serif);
+.hm-actions .hm-ghost {
+  margin-top: 0;
 }
-.hm-steps h3::before {
-  content: counter(step) "　";
-  color: var(--vermilion);
+.hm-ghost:hover {
+  color: var(--bone);
 }
-.hm-steps p {
-  flex: 1;
-  font-size: 14px;
-  line-height: 1.75;
+.hm-arrow {
+  transition: transform 0.25s;
 }
-.hm-steps a,
-.hm-foot a {
-  color: var(--vermilion);
-  text-decoration: underline;
-  text-underline-offset: 0.3em;
+.hm-ghost:hover .hm-arrow {
+  transform: translateX(4px);
 }
-@media (max-width: 960px) {
-  .hm-steps {
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+
+/* 各段 */
+.hm-hero .hm-copy {
+  max-width: 42rem;
+}
+.hm-hero h1 {
+  margin: 8px 0 32px;
+  font-size: clamp(38px, 6.3vw, 90px);
+  line-height: 1.06;
+}
+.hm-fragments .hm-copy {
+  max-width: 35em;
+  color: var(--bone);
+  font-size: clamp(18px, 2.1vw, 30px);
+  font-weight: 300;
+  line-height: 1.9;
+}
+.hm-fragments p + p {
+  margin-top: 1.4em;
+  color: var(--saffron);
+}
+.hm-tall {
+  display: block;
+  min-height: 210svh;
+  padding-block: 0;
+}
+.hm-mark {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 1px;
+}
+.hm-mark:first-child {
+  top: 28%;
+}
+.hm-mark:nth-child(2) {
+  top: 72%;
+}
+.hm-stick {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  min-height: 100svh;
+  padding-top: 48px;
+  max-width: calc(50% - 24px);
+}
+.hm-final {
+  align-items: start;
+  padding-top: 24svh;
+}
+.hm-final .hm-copy {
+  max-width: none;
+}
+.hm-final h2 {
+  margin-bottom: 40px;
+  font-size: clamp(36px, 6.4vw, 92px);
+  line-height: 1.06;
+}
+.hm-foot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding: 32px clamp(20px, 4vw, 48px) 48px;
+  color: var(--ash);
+  font-size: 13px;
+  letter-spacing: 0.18em;
+}
+
+/* 文字与粒子共用滚动进度。键盘跳到链接时须立即看得见。 */
+.hm-copy:has(:focus-visible) {
+  opacity: 1 !important;
+  transform: none !important;
+}
+.hm-copy a {
+  scroll-margin-block: 35svh;
+}
+
+/* 首屏文字依次浮现 */
+.hm-rise {
+  animation: hm-rise 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.hm-hero .hm-rise:nth-child(1) {
+  animation-delay: 0.12s;
+}
+.hm-hero .hm-rise:nth-child(2) {
+  animation-delay: 0.21s;
+}
+.hm-hero .hm-rise:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.hm-hero .hm-rise:nth-child(4) {
+  animation-delay: 0.39s;
+}
+@keyframes hm-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
   }
 }
-@media (max-width: 720px) {
-  .hm-hero {
+@media (prefers-reduced-motion: reduce) {
+  .hm-rise {
+    animation: none;
+  }
+}
+
+/* 单栏时，粒子场会读取这一个断点，并按各段文字的实际高度构图。 */
+@media (max-width: 700px), (max-aspect-ratio: 11/10) {
+  .hm-page {
+    --hm-stacked: 1;
+  }
+  .hm-scene {
     grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    padding-bottom: 8svh;
   }
-  .hm-figure {
-    max-width: 360px;
+  .hm-scene[data-side] .hm-copy {
+    grid-column: 1;
+    justify-self: center;
+    width: min(100%, 34rem);
+  }
+  .hm-fragments[data-side="center"] {
+    align-items: center;
+  }
+  .hm-hero h1 {
+    font-size: clamp(34px, 10.8vw, 70px);
+    margin-bottom: 20px;
+  }
+  .hm-page h2 {
+    font-size: clamp(26px, 9vw, 52px);
+    margin-bottom: 20px;
+  }
+  .hm-stick {
+    align-items: flex-end;
+    max-width: none;
+    padding-bottom: 8svh;
+    justify-content: center;
+  }
+  .hm-scene.hm-final {
+    align-items: start;
+    padding-top: 25svh;
+  }
+  .hm-final h2 {
+    margin-bottom: 32px;
+    font-size: clamp(30px, 10vw, 65px);
+  }
+}
+@media (max-width: 700px), (max-height: 540px) {
+  .hm-body {
+    font-size: 16px;
+    line-height: 1.65;
+  }
+  .hm-label {
+    margin-bottom: 12px;
+    font-size: 12px;
+  }
+  .hm-actions {
+    margin-top: 24px;
+    gap: 12px 20px;
+  }
+  .hm-pill {
+    min-height: 44px;
+    padding: 0 20px;
+    font-size: 14px;
+  }
+  .hm-ghost {
+    gap: 6px;
+    font-size: 14px;
+  }
+}
+@media (max-height: 540px) and (min-aspect-ratio: 6/5) {
+  .hm-page {
+    --hm-stacked: 0;
+  }
+  .hm-scene:not([data-side="center"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    align-items: center;
+    padding-block: 64px 24px;
+  }
+  .hm-scene[data-side="right"] .hm-copy {
+    grid-column: 2;
+  }
+  .hm-scene.hm-tall {
+    padding-block: 0;
+  }
+  .hm-stick {
+    max-width: 50%;
+    align-items: center;
+    padding-block: 64px 24px;
+  }
+  .hm-hero h1,
+  .hm-page h2 {
+    font-size: min(5.5vw, 10svh);
+    margin-bottom: 14px;
+  }
+  .hm-body {
+    font-size: 14px;
+  }
+  .hm-actions,
+  .hm-ghost {
+    margin-top: 14px;
+  }
+  .hm-scene.hm-final {
+    padding-top: 20svh;
   }
 }
