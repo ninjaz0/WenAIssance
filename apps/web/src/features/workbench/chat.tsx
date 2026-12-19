@@ -153,9 +153,11 @@ function Answer({ reply }: { reply: NonNullable<ChatSession["reply"]> }) {
                 ? "已回滚"
                 : reply.phase === "adopted"
                   ? "已采用"
-                  : reply.phase === "discarded"
-                    ? "已放弃"
-                    : "通过 · 等待采用"}
+                  : reply.phase === "unchanged"
+                    ? "纹谱没有变化，已保留原稿"
+                    : reply.phase === "discarded"
+                      ? "已放弃"
+                      : "通过 · 等待采用"}
             <span className="wb-muted">共 {rounds.length} 轮</span>
           </>
         )}
@@ -394,17 +396,13 @@ export function Candidate({
           {assets.error ?? "正在载入候选配图…"}
         </p>
       )}
-      {changes.length ? (
-        <ul>
-          {changes.map((change) => (
-            <li key={`${change.kind}-${change.path}`}>
-              {describeChange(change, candidate.next)}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>与原稿相比，只有溯源记录发生变化。</p>
-      )}
+      <ul>
+        {changes.map((change) => (
+          <li key={`${change.kind}-${change.path}`}>
+            {describeChange(change, candidate.next)}
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }
