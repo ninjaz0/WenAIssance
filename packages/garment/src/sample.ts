@@ -1,21 +1,21 @@
+import type { Source, Wenpu } from "../../../contracts/index.ts";
 import mamian from "../../../data/garments/mamian.json";
 import scarfTemplate from "../../../data/garments/scarf.json";
 import tiles from "../../../data/garments/tiles.json";
-import type { Source, Wenpu } from "../../../contracts/index.ts";
-import { colorChanges, tileProblem, type Collection } from "./collection";
-import { slots, type PatternEngine, type Slot } from "./derive";
+import { type Collection, colorChanges, tileProblem } from "./collection";
+import { type PatternEngine, type Slot, slots } from "./derive";
 import { checkBands } from "./fit";
-import { prepareImages, type Attachments } from "./images";
+import { type Attachments, prepareImages } from "./images";
 import {
   bandMin,
   bands,
-  matching,
   type Mapping,
+  matching,
   type Placement,
   type TileSet,
 } from "./layout";
 import { palettes } from "./palettes";
-import { checkSkirt, dimensions, silk, skirt, type Skirt } from "./pleat";
+import { checkSkirt, dimensions, type Skirt, silk, skirt } from "./pleat";
 
 export type Step = {
   at: string;
@@ -110,7 +110,7 @@ export function snapshot(sample: Sample, at: string, id: string) {
     source: {
       image: null,
       analysis: null,
-      refs: collection?.origin.sources ?? [],
+      refs: sample.refs ?? collection?.origin.sources ?? [],
     },
     recognition: null,
     wenpus: collection
@@ -131,7 +131,7 @@ export function snapshot(sample: Sample, at: string, id: string) {
       placement: null,
       diagnostics: [],
     },
-    steps: [
+    steps: sample.steps ?? [
       {
         at,
         actor: "human",

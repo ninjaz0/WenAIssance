@@ -1,6 +1,6 @@
-import { prepareImages, type Attachments } from "./images.ts";
 import type { Wenpu } from "../../../contracts/index.ts";
-import { slots, type Slot, type PatternEngine, type Colors } from "./derive.ts";
+import { type Colors, type PatternEngine, type Slot, slots } from "./derive.ts";
+import { type Attachments, prepareImages } from "./images.ts";
 import type { TileSet } from "./layout.ts";
 
 export type Collection = {
@@ -50,6 +50,7 @@ export async function coordinate(
   input: unknown,
   palette: Colors,
   files: Attachments = {},
+  preserve = false,
 ): Promise<Collection> {
   const origin = engine.parse(input);
   const { attachments, raster, load } = await prepareImages(origin, files);
@@ -78,11 +79,17 @@ export async function coordinate(
     }),
   ) as Record<Slot, { ground: string; inks: string[] }>;
   const fewest = Math.min(...slots.map((slot) => choices[slot].inks.length));
-  if (inks.length > fewest)
+  if (!preserve && inks.length > fewest)
     warnings.add(
       `原谱除底色外有 ${inks.length} 种颜色，配色只有 ${fewest} 种，部分图层会同色`,
     );
   for (const slot of slots) {
+    if (preserve && slot !== "main") {
+      records[slot] = origin;
+      tiles[slot] = tiles.main;
+      changes[slot] = [];
+      continue;
+    }
     const { ground, inks: candidates } = choices[slot];
     const ops = origin.palette.map((c) => ({
       op: "set_color" as const,
@@ -94,16 +101,18 @@ export async function coordinate(
       name: null,
       approx: false,
     }));
-    const next = engine.applyOps(
-      {
-        ...origin,
-        id: `${origin.id}_${slot}`,
-        name: `${origin.name} · ${palette.name}`,
-        provenance: { ...origin.provenance, parent: origin.id },
-      },
-      ops,
-      { actor: "human", note: `选择${palette.name}配色 · ${slot}` },
-    );
+    const next = preserve
+      ? origin
+      : engine.applyOps(
+          {
+            ...origin,
+            id: `${origin.id}_${slot}`,
+            name: `${origin.name} · ${palette.name}`,
+            provenance: { ...origin.provenance, parent: origin.id },
+          },
+          ops,
+          { actor: "human", note: `选择${palette.name}配色 · ${slot}` },
+        );
     for (const d of engine.check(next)) {
       if (d.level === "error") throw Error(`${d.rule} · ${d.message}`);
       if (d.level === "warning") warnings.add(`${d.rule} · ${d.message}`);
@@ -117,7 +126,7 @@ export async function coordinate(
   }
   return {
     origin,
-    derived: true,
+    derived: !preserve,
     attachments,
     raster,
     records,

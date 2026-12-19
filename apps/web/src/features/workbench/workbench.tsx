@@ -61,7 +61,9 @@ function Editor({
     () => (size.warning ? sampleLayer(w, layer) : undefined),
     [size.warning, w, layer],
   );
-  const slots = Object.keys(design.wenpus);
+  const slots = Object.keys(design.wenpus).filter(
+    (key) => !/^fit[AB]_/.test(key),
+  );
   const demo = design.id === "ds_demo";
   const preview = design.preview;
   const attachments =
@@ -199,6 +201,16 @@ function Editor({
           )}
         </div>
         <div className="wb-tools">
+          <Button
+            disabled={locked}
+            onClick={() =>
+              navigate(
+                `/garment/${design.id}?${new URLSearchParams({ from: "workbench", slot })}`,
+              )
+            }
+          >
+            去着纹
+          </Button>
           <Button
             disabled={locked || !history.past.length}
             title="撤销 (Ctrl / ⌘ Z)"

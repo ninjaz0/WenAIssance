@@ -1,7 +1,7 @@
 import diamond from "../../../../../contracts/fixtures/wenpu/diamond.png?inline";
-import type { Attachments } from "../../../../../packages/garment/src/images";
-import type { PatternEngine } from "../../../../../packages/garment/src/derive";
 import { coordinate } from "../../../../../packages/garment/src/collection";
+import type { PatternEngine } from "../../../../../packages/garment/src/derive";
+import type { Attachments } from "../../../../../packages/garment/src/images";
 import { palettes } from "../../../../../packages/garment/src/palettes";
 
 // 引擎按需加载，不进首屏包。satisfies 让 tsc 检查 PatternEngine 与引擎实现一致。
@@ -44,6 +44,13 @@ export async function makeCollection(
   input: unknown,
   color: number,
   files?: Attachments,
+  preserve = false,
 ) {
-  return coordinate(await loadEngine(), input, palettes[color], files);
+  return coordinate(
+    await loadEngine(),
+    input,
+    palettes[color],
+    files,
+    preserve,
+  );
 }

@@ -1,14 +1,17 @@
-import { useState, useEffect } from "react";
-import {
-  restore,
-  type Restored,
-} from "../../../../../packages/garment/src/sample";
-import { useParams, Link } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
 import { skirt } from "../../../../../packages/garment/src/pleat";
+import {
+  type Restored,
+  restore,
+} from "../../../../../packages/garment/src/sample";
+import { useDesign } from "../../app/design-store";
 import type { FeatureRoute } from "../../app/shell";
+import { readSample } from "../garment/design";
 import { loadEngine } from "../garment/engine";
 import { DesignCard, Steps } from "./design-card";
 import { credit } from "./poster";
+import { Share } from "./share";
 
 // 本页排布不了的设计仍列出原因、来源与许可和设计步骤。
 function Unsupported({
@@ -37,7 +40,8 @@ function Unsupported({
   );
 }
 
-function Saved({ id }: { id: string }) {
+function Saved({ id, viewer }: { id: string; viewer: boolean }) {
+  const local = useDesign(viewer ? "" : id);
   const [result, setResult] = useState<Restored | null>();
   useEffect(() => {
     if (!/^ds_[A-Za-z0-9_-]+$/.test(id)) {
@@ -45,18 +49,23 @@ function Saved({ id }: { id: string }) {
       return;
     }
     const controller = new AbortController();
-    fetch(`/api/designs/${id}`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw Error();
-        const data = await response.json();
-        const value = await restore(loadEngine, data);
+    const load = local
+      ? readSample(local)
+      : fetch(`/api/designs/${id}`, { signal: controller.signal }).then(
+          async (response) => {
+            if (!response.ok) throw Error();
+            return restore(loadEngine, await response.json());
+          },
+        );
+    load
+      .then((value) => {
         if (!controller.signal.aborted) setResult(value);
       })
       .catch(() => {
         if (!controller.signal.aborted) setResult(null);
       });
     return () => controller.abort();
-  }, [id]);
+  }, [id, local]);
   if (!result)
     return (
       <p role="status">
@@ -66,7 +75,17 @@ function Saved({ id }: { id: string }) {
       </p>
     );
   if (!result.ok) return <Unsupported {...result} />;
-  return <DesignCard {...result.sample} issues={result.issues} />;
+  return (
+    <>
+      <DesignCard {...result.sample} issues={result.issues} />
+      {local && (
+        <>
+          <Link to={`/garment/${id}`}>继续着纹</Link>
+          <Share sample={result.sample} />
+        </>
+      )}
+    </>
+  );
 }
 
 function CardRoute() {
@@ -102,7 +121,11 @@ function CardRoute() {
           </p>
         </>
       ) : (
-        <Saved key={id} id={id ?? ""} />
+        <Saved
+          viewer={!!shareId}
+          key={JSON.stringify([id, shareId])}
+          id={id ?? ""}
+        />
       )}
       <details className="text-xs mt-4">
         <summary>开发信息</summary>
