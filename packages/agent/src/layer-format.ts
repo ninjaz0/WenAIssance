@@ -1,4 +1,5 @@
 import type { Wenpu } from "@wenaissance/contracts";
+import { isCheckerMessage } from "./prompt.ts";
 
 // 只提示字段格式。图层和目标值仍由模型根据原谱与用户指令填写。
 const formats = [
@@ -16,18 +17,17 @@ const formats = [
   },
 ];
 
-export function layerFormat(
+function layerFormat(
   instruction: string,
   layers: Wenpu["layers"],
 ): string | undefined {
-  // 多步、否定、结构化或较长的指令沿用通用提示，避免只强调其中一步。
-  if (instruction.length > 160) return;
+  // 多步或否定指令沿用通用格式，避免只强调其中一步。
   const action = instruction
     .trim()
     .replace(/[。！？!?]+$/, "")
     .replace(/[，,]\s*(?:其余|其他|其它)(?:都)?(?:保持)?(?:不变|原样)$/, "");
   if (
-    /[\r\n{}[\]，,、。！？!?；;]/.test(action) ||
+    /[，,、。！？!?；;]/.test(action) ||
     /不要|不改|不变|别改|保持|禁止|无需|然后|同时|并|再把|顺便|以及|等分|错行/.test(
       action,
     )
@@ -51,4 +51,19 @@ export function layerFormat(
     }
   }
   return `改纹要求：${instruction}\n请执行改纹要求，只输出包含 ops 的 JSON，不要 note，不要解释，不要复述。按原谱的真实图层 id 和目标值填写。${hint}`;
+}
+
+export function editFormat(instruction: string, layers: Wenpu["layers"]) {
+  // 较长的说明、已有操作和多行输入保留原样，不复制到首轮末尾。
+  if (
+    !instruction.trim() ||
+    instruction.length > 160 ||
+    /[\r\n{}[\]]|```/.test(instruction) ||
+    isCheckerMessage({ role: "user", content: instruction })
+  )
+    return;
+  return (
+    layerFormat(instruction, layers) ??
+    `改纹要求：${instruction}\n请执行改纹要求，按原谱的真实 id 和目标值填写，只输出 JSON，不要 note，不要解释，不要复述。操作格式示意 {"ops":[{"op":"操作名","参数名":"参数值"}]}。若要求整份保持不变则返回空操作。`
+  );
 }

@@ -1,5 +1,5 @@
 import { applyOps, check, OpError, renderTile } from "@wenaissance/wenpu";
-import { layerFormat } from "./layer-format.ts";
+import { editFormat } from "./layer-format.ts";
 import { parseProposal } from "./output.ts";
 import { makeRequest, systemPrompt } from "./prompt.ts";
 import type { AgentInput, AgentResult, RoundLog } from "./types.ts";
@@ -18,7 +18,7 @@ export function runAgent(input: AgentInput): Promise<AgentResult> {
   return runProposalLoop(input, {
     prompt: systemPrompt,
     parse: parseProposal,
-    firstHint: layerFormat(input.instruction, input.wenpu.layers),
+    firstHint: editFormat(input.instruction, input.wenpu.layers),
   });
 }
 

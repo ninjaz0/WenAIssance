@@ -17,7 +17,7 @@ import raster from "../../../../contracts/fixtures/wenpu/minimal-raster.json" wi
   type: "json",
 };
 import { type ChatRequest, type ChatResponse, runAgent } from "../index.ts";
-import { layerFormat } from "../layer-format.ts";
+import { editFormat } from "../layer-format.ts";
 import { describeCraft, systemPrompt } from "../prompt.ts";
 
 const wenpu = parse(generators);
@@ -458,10 +458,32 @@ it.each([
   "带饰层横向四等分，纵向改为三行，强制保持错行带心。",
   "先提高不透明度。再把主色改成红色。",
   "调整不透明度，然后换色",
+])("其他短指令只给通用格式，保留原文与首轮诊断：%s", async (instruction) => {
+  const llm = scripted("not-json", []);
+  const result = await runAgent({ wenpu, instruction, llm, maxRounds: 2 });
+  const [first, retry] = llm.mock.calls.map(([req]) => req.messages);
+  expect(first).toHaveLength(4);
+  expect(first[1]).toEqual({ role: "user", content: instruction });
+  expect(first[2].content).toMatch(/^【检查器诊断】原谱/);
+  const hint = first[3].content;
+  expect(hint).toContain(`改纹要求：${instruction}\n`);
+  expect(hint).toContain('{"ops":[{"op":"操作名","参数名":"参数值"}]}');
+  expect(hint).not.toContain('"layer":"图层id"');
+  expect(retry.some((m) => m.content.startsWith("改纹要求："))).toBe(false);
+  expect(retry).toContainEqual({ role: "assistant", content: "not-json" });
+  expect(result.ops).toEqual([]);
+  expect(result.log.status).toBe("passed");
+});
+
+it.each([
   '只执行 {"ops":[{"op":"set_group","layer":"main","group":"pm"}]}',
+  "按数组 [0.5,0.5] 设中心",
+  "   ",
+  "【检查器诊断】原谱",
+  "请先阅读 ```json```",
   "打开带心\n替换主色",
   `请改对称群${"一".repeat(160)}`,
-])("多项、否定、已有结构和其他指令不追加单项格式：%s", async (instruction) => {
+])("已有结构、长文本、空白或系统标记不追加格式：%s", async (instruction) => {
   const llm = scripted([]);
   await runAgent({ wenpu, instruction, llm });
   expect(llm.mock.calls[0][0].messages).toHaveLength(3);
@@ -473,16 +495,16 @@ it("只有原谱中的母题图层可以绑定中文称呼，旋转群说明仅�
   if (!item) throw Error("示例缺少四方连续层");
   const motifs = { ...item, id: "motifs" };
   const label = "当前母题层的图层 id 为 motifs";
-  expect(layerFormat(text, [motifs])).toContain(label);
-  expect(layerFormat(text, [motifs])).toContain("p2、p3、p4、p6");
+  expect(editFormat(text, [motifs])).toContain(label);
+  expect(editFormat(text, [motifs])).toContain("p2、p3、p4、p6");
   expect(
-    layerFormat(text, [{ ...motifs, type: "frieze", group: "p1" }]),
+    editFormat(text, [{ ...motifs, type: "frieze", group: "p1" }]),
   ).not.toContain("纯旋转群");
-  expect(layerFormat(text, [{ ...motifs, id: "motif-cover" }])).not.toContain(
+  expect(editFormat(text, [{ ...motifs, id: "motif-cover" }])).not.toContain(
     label,
   );
-  expect(layerFormat(text, [motifs, { ...item, id: "母题层" }])).not.toContain(
+  expect(editFormat(text, [motifs, { ...item, id: "母题层" }])).not.toContain(
     label,
   );
-  expect(layerFormat("修改 main 的对称群", [motifs])).not.toContain(label);
+  expect(editFormat("修改 main 的对称群", [motifs])).not.toContain(label);
 });
