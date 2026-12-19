@@ -374,6 +374,9 @@ export default function AnalyzePage() {
           </label>
         </div>
 
+        <p className="az-hint">
+          识纹和解纹会上传整张处理后的图片。解纹会缓存工作图和提取的图案，知道文件地址的人可以查看。请先裁掉隐私信息。
+        </p>
         <Samples onSelect={chooseSample} />
         {image && (
           <>

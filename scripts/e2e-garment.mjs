@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createRequire } from "node:module";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const base = new URL(process.argv[2] ?? "http://127.0.0.1:5173");
@@ -75,7 +75,7 @@ try {
   const fixture = (name) =>
     resolve(import.meta.dirname, "../contracts/fixtures/wenpu", name);
   const diamond = await readFile(fixture("diamond.png"));
-  const dataUrl = "data:image/png;base64," + diamond.toString("base64");
+  const dataUrl = `data:image/png;base64,${diamond.toString("base64")}`;
   for (const test of ["马面裙", "方巾", ...(live ? ["方菱位图"] : [])]) {
     const raster = test === "方菱位图";
     const name = raster ? "方巾" : test;
@@ -186,7 +186,7 @@ try {
     if (raster) {
       const id = new URL(link).pathname.split("/").at(-1);
       const record = await (
-        await page.request.get(new URL("/api/designs/" + id, base).href)
+        await page.request.get(new URL(`/api/designs/${id}`, base).href)
       ).json();
       assert.deepEqual(record.preview.attachments, { "diamond.png": dataUrl });
       assert.equal(record.wenpus.original.motifs.diamond.href, "diamond.png");

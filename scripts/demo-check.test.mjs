@@ -67,3 +67,29 @@ it("前一项失败或进程未启动时停止，保留非零退出码", () => {
   expect(missing.status).toBe(1);
   expect(missing.calls).toHaveLength(1);
 });
+
+it("离线联排只接受本机演示目录名，先检查分段测试和临时库", () => {
+  for (const params of [
+    [],
+    ["../demo"],
+    ["--help"],
+    ["a", "extra"],
+    ["/tmp"],
+  ]) {
+    expect(check(["e2e", "--offline", ...params])).toEqual({
+      status: 2,
+      calls: [],
+    });
+  }
+  const flow = check(["e2e", "--offline", "exhibit"]);
+  expect(flow.calls).toHaveLength(3);
+  expect(flow.calls[2].argv).toEqual([
+    "run",
+    "--project",
+    vision,
+    "python",
+    join(root, "scripts", "e2e-offline.py"),
+    "exhibit",
+    "--garment",
+  ]);
+});
