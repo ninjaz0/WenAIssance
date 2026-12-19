@@ -28,6 +28,7 @@ import {
 import { Frame, type FrameMode, initialRoi } from "./frame";
 import { FriezeInfo } from "./frieze";
 import { type Roi, roiProblem, type Size } from "./geometry";
+import { ImageEdit } from "./image-edit";
 import { Knowledge } from "./knowledge";
 import { withMotifs } from "./motifs";
 import { MotifPicker } from "./picker";
@@ -559,6 +560,14 @@ export default function AnalyzePage() {
                   : "用当前候选生成纹谱草稿，进入创纹工作台继续修改。"}
             </span>
           </div>
+          {!stale && (
+            <ImageEdit
+              key={`edit-${analysis.id}-${analysis.chosen}`}
+              analysis={analysis}
+              code={code}
+              busy={busy}
+            />
+          )}
         </>
       )}
     </div>

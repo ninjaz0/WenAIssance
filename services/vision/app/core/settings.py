@@ -33,6 +33,9 @@ class Settings:
     recognize_token: str | None = field(default=None, repr=False)
     recognize_timeout: float = 15
     recognize_revision: str | None = None
+    image_api_provider: str | None = None
+    image_api_key: str | None = field(default=None, repr=False)
+    image_api_model: str = "gpt-image-2.6-flare"
 
     @property
     def files_dir(self) -> Path:
@@ -68,6 +71,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
         recognize_token=get("RECOGNIZE_TOKEN"),
         recognize_timeout=timeout("RECOGNIZE_TIMEOUT", Settings.recognize_timeout),
         recognize_revision=get("RECOGNIZE_REVISION"),
+        image_api_provider=get("IMAGE_API_PROVIDER"),
+        image_api_key=get("IMAGE_API_KEY"),
+        image_api_model=get("IMAGE_API_MODEL") or Settings.image_api_model,
         access_code=get("ACCESS_CODE"),
         daily_budget=int(budget) if budget else None,
         var_dir=Path(var_dir) if var_dir else ROOT / "var",

@@ -144,31 +144,31 @@ class LlmClient:
             ) as client:
                 resp = client.post(url, json={**body, "model": model}, headers=headers)
         except httpx.ConnectError as exc:
-            self._log(alias, model, elapsed(), None, None, "connect")
+            self.log_usage(alias, model, elapsed(), None, None, "connect")
             if self.budget is not None:
                 self.budget.refund(day)
             raise ApiError(502, "llm_unreachable", "模型接口连不上") from exc
         except httpx.TimeoutException as exc:
-            self._log(alias, model, elapsed(), None, None, "timeout")
+            self.log_usage(alias, model, elapsed(), None, None, "timeout")
             raise ApiError(502, "llm_timeout", "模型接口超时") from exc
         except httpx.HTTPError as exc:
-            self._log(alias, model, elapsed(), None, None, "network")
+            self.log_usage(alias, model, elapsed(), None, None, "network")
             raise ApiError(502, "llm_unreachable", "模型接口连不上") from exc
         ms = elapsed()
         if resp.status_code >= 400:
-            self._log(alias, model, ms, None, resp.status_code, "upstream_status")
+            self.log_usage(alias, model, ms, None, resp.status_code, "upstream_status")
             raise ApiError(502, "llm_error", f"模型接口返回 {resp.status_code}")
         try:
             data = resp.json()
         except ValueError:
             data = None
         if not isinstance(data, dict):
-            self._log(alias, model, ms, None, resp.status_code, "bad_response")
+            self.log_usage(alias, model, ms, None, resp.status_code, "bad_response")
             raise ApiError(502, "llm_bad_response", "模型接口返回的不是 JSON 对象")
-        self._log(alias, model, ms, data.get("usage"), resp.status_code, None)
+        self.log_usage(alias, model, ms, data.get("usage"), resp.status_code, None)
         return data
 
-    def _log(self, alias, model, elapsed_ms, usage, status, error) -> None:
+    def log_usage(self, alias, model, elapsed_ms, usage, status, error) -> None:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         record = {
             "at": datetime.now(UTC).isoformat(timespec="seconds"),
