@@ -12,6 +12,12 @@ uv run --project services/vision python eval/e1/run.py
 uv run --project services/vision python eval/e1/synth.py --name benchmark --seed 20261217 --per-group 60 --per-frieze 10 --per-rosette 10
 ```
 
+## 带饰草稿复核
+
+运行 `uv run --project services/vision python eval/e1/frieze-drafts.py`。复用正式集原图和同一退化方法，逐张向本机解纹接口提交 70 张带饰的两档输入。只给判成带饰的结果运行 TypeScript 契约、纹谱检查器和 PNG 渲染，包含群名判错或留空的结果。以接口返回的循环单元为参照，要求无错误级诊断、尺寸相同、像素完全不透明，且 1 减去 RGB 平均绝对差除以 255 不低于 0.95。未检出的样本单独记录，群名和构成仍按完整分母计分。
+
+逐图结果写入 `var/eval/e1/benchmark/frieze-drafts.json`。这项检查反映草稿能否还原提取出的单元，原图周期和群名是否正确须另查 E1 报告。
+
 ## 开发集筛选
 
 对已有的 12 月 16 日开发集运行 `uv run --project services/vision python eval/e1/dev.py --name dev --only p4g`，只评测编号以 `p4g` 开头的样本。筛选结果写入开发集目录的 `results-filtered.json`，全量结果保留在 `results.json`。空前缀或没有匹配项时返回退出码 2，两个文件都不会改写。

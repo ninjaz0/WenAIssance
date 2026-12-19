@@ -26,6 +26,7 @@ import {
   recognize,
 } from "./api";
 import { Frame, type FrameMode, initialRoi } from "./frame";
+import { FriezeInfo } from "./frieze";
 import { type Roi, roiProblem, type Size } from "./geometry";
 import { Knowledge } from "./knowledge";
 import { withMotifs } from "./motifs";
@@ -490,6 +491,7 @@ export default function AnalyzePage() {
       {identification && <Knowledge {...identification} />}
       {analysis && (
         <>
+          {!stale && <FriezeInfo analysis={analysis} />}
           {!stale && (
             <Xray
               key={`${analysis.id}-${analysis.chosen}`}

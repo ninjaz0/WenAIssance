@@ -145,14 +145,18 @@ export function withMotifs(
     }
     items.push({ motif: key, ...place });
   }
+  // 点选位置基于完整花回，母题和剪影只放一次，避免被主层的群操作再次展开。
+  const type = draft.layers.some((layer) => layer.type === "frieze")
+    ? "frieze"
+    : "wallpaper";
   if (covers.length)
     ops.push({
       op: "add_layer",
-      def: { id: "motif-cover", type: "wallpaper", group: "p1", items: covers },
+      def: { id: "motif-cover", type, group: "p1", items: covers },
     });
   ops.push({
     op: "add_layer",
-    def: { id: "motifs", type: "wallpaper", group: "p1", items },
+    def: { id: "motifs", type, group: "p1", items },
   });
   const wenpu = applyOps(draft, ops, { actor: "human", note: "点选母题", at });
   return { wenpu, vector, raster: motifs.length - vector };
