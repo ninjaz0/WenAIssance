@@ -235,6 +235,7 @@ def _run_choose(work, an_id, prev, storage, work_url, index, started) -> dict:
         chosen=index,
         lattices=engine.lattices_from(prev),
         started=started,
+        background=engine.used_background(prev),
     )
 
 

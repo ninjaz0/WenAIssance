@@ -7,12 +7,19 @@ import numpy as np
 
 from . import palette as palette_mod
 from . import symmetry as sym
+from .background import background_mask
 from .cell import cell_shear, fits, normalize, rotate, rotation_affine, stack_cell
 from .lattice import MIN_EXPLAIN, MIN_SCORE, Lattice, search
 
 ASSUMED_PX_PER_MM = 4.0
 ROSETTE_CHECK = 0.5  # 第一候选的自相关得分或解释力低于它时检验团花
 STRONG_ROSETTE = 0.8  # 团花旋转得分高于它时，不再当四方连续
+FULL_IMAGE = 0.995  # 选区占原图比例不低于它时算整图解纹
+BACKGROUND_PREFIX = "已排除贴着图边的纯色背景"
+BACKGROUND_WARNING = (
+    BACKGROUND_PREFIX + "（约占工作图 {share}%），只用织物部分找花回。"
+    "如果排除错了，请框选织物再解纹"
+)
 
 
 def _fits(shape: tuple[int, int], lat: Lattice) -> bool:
@@ -184,6 +191,11 @@ def single_direction_warning(
     return text
 
 
+def used_background(prev: dict) -> bool:
+    """首次解纹是否排除过背景，供切换候选沿用。"""
+    return any(text.startswith(BACKGROUND_PREFIX) for text in prev.get("warnings", []))
+
+
 def roi_share(roi: dict, image_size: tuple[int, int] | None) -> float | None:
     """选区面积占原图的比例。不知道原图尺寸时返回 None。"""
     if not image_size or image_size[0] <= 0 or image_size[1] <= 0:
@@ -209,6 +221,7 @@ def run(
     lattices: list[Lattice] | None = None,
     started: float | None = None,
     image_size: tuple[int, int] | None = None,
+    background: bool | None = None,
 ) -> dict:
     started = started or time.perf_counter()
     warnings: list[str] = []
@@ -216,6 +229,16 @@ def run(
     info = {}
     gray = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY)
     mask = np.ones((h, w), np.uint8)
+    # 用户框选了就以框选为准；整图解纹时才排除贴边的纯色背景。
+    # 切换候选时沿用首次解纹的决定，保证晶格和叠加用的是同一块织物。
+    if background is None:
+        share = roi_share(roi, image_size)
+        background = share is not None and share >= FULL_IMAGE
+    if background:
+        found = background_mask(work)
+        if found is not None:
+            mask, bg_share = found
+            warnings.append(BACKGROUND_WARNING.format(share=round(bg_share * 100)))
     ros = None
     allow_rosette = True
     if lattices is None:
