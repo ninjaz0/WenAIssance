@@ -25,7 +25,7 @@ BACKGROUND_WARNING = (
 def _fits(shape: tuple[int, int], lat: Lattice) -> bool:
     """单个候选切不出原胞或花回时只去掉它，不让整次解纹失败。"""
     try:
-        return fits(shape, normalize(lat.a, lat.b))
+        return fits(shape, normalize(lat.a, lat.b, shape))
     except ValueError:
         return False
 
@@ -279,7 +279,7 @@ def run(
                 "按局部织纹估计循环单元，可能遗漏较大的主纹，请对照原图确认"
             )
         chosen = min(max(chosen, 0), len(lattices) - 1)
-        rcs = [normalize(lat.a, lat.b) for lat in lattices]
+        rcs = [normalize(lat.a, lat.b, (h, w)) for lat in lattices]
         rc = rcs[chosen]
         rimg, rmask = rotate(work, mask, rc.angle_deg)
         res = stack_cell(rimg, rmask, rc)

@@ -52,8 +52,14 @@ def axis_basis(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return na, nb
 
 
-def normalize(a: np.ndarray, b: np.ndarray) -> RectCell:
-    """选更接近水平的基向量作 a，旋转到水平，再找 4 倍以内的矩形超单元。"""
+def normalize(
+    a: np.ndarray, b: np.ndarray, shape: tuple[int, int] | None = None
+) -> RectCell:
+    """选更接近水平的基向量作 a，旋转到水平，再找 4 倍以内的矩形超单元。
+
+    传入工作图 shape 后，若精确超单元高于旋转后的画布，就从能容纳的倍数中
+    选取整像素残差最小的斜格近似。残差相同时优先较短的周期。
+    """
     a, b = axis_basis(a, b)
     if a[0] < 0:
         a = -a
@@ -65,16 +71,23 @@ def normalize(a: np.ndarray, b: np.ndarray) -> RectCell:
     if rb[1] < 0:
         rb = -rb
     w = float(ra[0])
-    best = None
+    tol = max(1.5, 0.02 * w)
+    tried = []
     for k in range(1, 5):
-        m = round(k * rb[0] / w)
-        resid = k * rb[0] - m * w
-        if best is None or abs(resid) < abs(best[2]):
-            best = (k, m, resid)
-        if abs(resid) <= max(1.5, 0.02 * w):
+        resid = k * rb[0] - round(k * rb[0] / w) * w
+        tried.append((k, resid))
+        if abs(resid) <= tol:
             break
-    k, m, resid = best
-    exact = abs(resid) <= max(1.5, 0.02 * w)
+    k, resid = min(tried, key=lambda t: abs(t[1]))
+    if shape is not None and abs(resid) <= tol and k > 1:
+        limit = rotated_shape(shape, np.degrees(theta))[0]
+        if k * rb[1] > limit:
+            # 1/3 行错位时，一倍和两倍的残差等大反向。忽略亚像素差，
+            # 避免序列化晶格坐标前后因浮点微差而切出不同高度。
+            fit = [t for t in tried if 8 <= t[0] * rb[1] <= limit]
+            if fit:
+                k, resid = min(fit, key=lambda t: round(abs(t[1])))
+    exact = abs(resid) <= tol
     v = np.array([resid, k * rb[1]])
     if not exact:
         kind = "oblique"
