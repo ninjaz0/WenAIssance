@@ -1,13 +1,13 @@
 version: "0.1"
 id: phoenix
 name: 凤纹
-aliases: []
-category: 动物
-definition: 以凤为题材的纹样，织物上可见凤纹团窠，也可与龙纹同织。
-meaning: 中国国家博物馆藏青花龙凤纹三足炉上，龙凤配以祥云，寄托对吉祥幸福的祝愿。
-combos: [龙纹]
+aliases: [凤鸟纹, 凤凰纹]
+category: 神鸟纹／瑞禽纹（广义属动物纹）
+definition: 以凤凰（凤鸟）形象为题材的传统吉祥纹样。凤凰是传说中的瑞鸟，其形象融合了多种鸟类和其他动物的特征。新石器时代已有玉凤造型，商周青铜器上可见凤鸟纹。历代玉器、青铜器、陶瓷、织绣、漆器、金银器和建筑装饰中均有应用，常见团凤、双凤、翔凤等式样，也常与龙纹、云纹、牡丹等组合。
+meaning: 凤纹象征祥瑞，寄托对美好、幸福生活的祝愿。“凤凰于飞”“鸾凤和鸣”常用来祝愿夫妻和睦，婚嫁服饰上的“龙凤呈祥”也寄寓婚姻美满。“凤穿牡丹”象征荣华富贵，“丹凤朝阳”寓意光明吉祥。宫廷礼冠、服饰上的凤纹也可体现后妃的尊贵地位。
+combos: [龙纹, 云纹, 牡丹纹, 梧桐, 旭日, 百鸟, 花卉纹, 蝙蝠纹, 寿字纹]
 periods: []
-carriers: [丝织物, 广绣, 青花瓷]
+carriers: [玉器, 青铜器, 陶瓷, 青花瓷, 五彩瓷, 粉彩瓷, 织绣服饰, 丝织物, 缂丝, 刺绣, 广绣, 漆器, 金银器, 建筑装饰]
 structures: []
 usage_hint: null
 citations:
@@ -21,5 +21,47 @@ citations:
   - https://www.dpm.org.cn/collection/embroider/228903.html
   # 中国国家博物馆《青花龙凤纹三足炉》说明龙凤与祥云的组合寓意。
   - https://www.chnmuseum.cn/zp/zpml/csp/201812/t20181218_27724.shtml
+  # 仲富兰《凤凰与“凤凰涅槃”》。介绍凤鸟纹的别称及凤凰形象融合多种鸟类和其他动物特征的说法。
+  - https://m.minwang.com.cn/mzwhzyk/674771/682188/682194/751542/index.html
+  # 故宫博物院《明定陵出土丝织品纹样初探》。PDF 第 3 页举“缠枝四季花卉凤凰纹”为例，提及相对的凤凰及其间的花卉。
+  - https://img.dpm.org.cn/Uploads/File/2020/02/13/u5e452267046ae.pdf#page=3
+  # 武汉市政府关于石家河玉团凤的报道。石家河玉团凤被断代为新石器时代，是凤形玉器的实例。
+  - https://www.wuhan.gov.cn/sy/whyw/202404/t20240401_2382298.shtml
+  # 上海博物馆藏商晚期方罍。青铜罍口沿、腹上部及圈足饰凤鸟纹，肩部饰龙纹。
+  - https://www.shanghaimuseum.net/mu/frontend/pg/article/id/CI00000367
+  # 故宫博物院《凤鸟纹爵》。西周中期青铜酒器上的凤鸟纹。
+  - https://www.dpm.org.cn/collection/bronze/230570.html
+  # 《国语辞典简编本》“凤凰于飞”。由凤凰相伴飞翔比喻夫妇和睦。
+  - https://dict.concised.moe.edu.tw/dictView.jsp?ID=6279&la=0&powerMode=0
+  # 《重编国语辞典修订本》“鸾凤和鸣”。说明比喻夫妻感情和谐的用法。
+  - https://dict.revised.moe.edu.tw/dictView.jsp?ID=66811&la=0&powerMode=0
+  # 商务部老字号数字博物馆《名瑞》。龙凤褂裙上的“龙凤呈祥”寄托婚姻美满的愿望。
+  - https://lzhbwg.mofcom.gov.cn/edi_ecms_web_front/thb/detail/ad2600d1d179447aacee1967fb1edb85
+  # 故宫博物院《凤穿牡丹》。凤穿牡丹象征荣华富贵。
+  - https://www.dpm.org.cn/lemmas/242394.html
+  # 中国（海南）南海博物馆《聊聊瓷器上的凤凰》。“丹凤朝阳”一节以丹凤向红日鸣叫的图案说明光明、吉祥之意。
+  - https://www.nanhaimuseum.org/n1/2025/0908/c418250-40559439.html
+  # 中国国家博物馆关于孝端皇后凤冠的介绍。介绍凤作为祥瑞之鸟的形象及宋明后妃礼冠制度。
+  - https://www.chnmuseum.cn/zx/gbxw/202505/t20250516_271725.shtml
+  # 故宫博物院《石青缎彩绣团凤牡丹袷褂》。团凤牡丹间饰蝙蝠和折枝花卉，寄托祥瑞富贵与美好幸福。
+  - https://www.dpm.org.cn/collection/embroider/230543.html
+  # 故宫博物院《明黄缎绣八团双凤捧金寿字纹袷袍》。袍身绣双凤捧寿，领袖间饰云蝠。馆方推测此袍供皇后在典礼等场合穿用。
+  - https://www.dpm.org.cn/collection/embroider/228696.html
+  # 故宫博物院《香色地翔凤纹妆花缎袷袍》。翔凤分别衔牡丹、海棠、梅花等。
+  - https://www.dpm.org.cn/collection/embroider/228713.html
+  # 克利夫兰艺术博物馆藏缂丝靴 1993.158.1。缂丝靴面可见云间双凤逐火焰宝珠。
+  - https://www.clevelandart.org/art/1993.158.1
+  # 中国国家博物馆《康熙五彩龙凤纹碗》。五彩碗腹部绘双凤穿花和双龙赶珠。
+  - https://www.chnmuseum.cn/zp/zpml/201812/t20181218_26895.shtml
+  # 故宫博物院《粉彩龙凤穿牡丹纹双耳瓶》。粉彩瓷上龙、凤与牡丹的组合。
+  - https://www.dpm.org.cn/collection/ceramic/227280.html
+  # 故宫博物院《绿地剔红龙凤寿字纹八方盆》。漆盆外壁分饰龙纹、凤纹，间有流云。
+  - https://www.dpm.org.cn/collection/lacquerware/228678.html
+  # 故宫博物院《金立双凤盥盆》。金盆底部装饰双凤与宝相花。
+  - https://www.dpm.org.cn/collection/tinware/229540.html
+  # 故宫博物院《银龙凤纹多穆壶》。银壶下半部饰双凤纹，盖面有龙凤纹。
+  - https://intl.dpm.org.cn/GoldandSilver/29606.html
+  # 故宫博物院《交泰殿》。梁枋饰龙凤和玺彩画，隔扇门有龙凤装饰。
+  - https://www.dpm.org.cn/explore/building/236467.html
 examples: ["met:69766", "met:70203", "met:77154"]
 verified: { by: null, date: null, status: draft }

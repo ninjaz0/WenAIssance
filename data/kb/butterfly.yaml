@@ -1,13 +1,13 @@
 version: "0.1"
 id: butterfly
 name: 蝴蝶纹
-aliases: []
-category: 动物
-definition: 以蝴蝶为题材的纹样，可与牡丹等花卉组合。
-meaning: 故宫藏桃蝠纹花盆的折沿绘有缠枝瓜和蝴蝶，合起来寓意“瓜瓞绵绵”。
-combos: [牡丹纹]
-periods: []
-carriers: [刺绣, 丝织物, 粉彩瓷]
+aliases: [蝶纹]
+category: 动物纹／草虫纹
+definition: 以蝴蝶形象为题材的传统吉祥纹样，唐代已见于金银器、瓷器、铜镜和纺织品，明清尤为流行，常与花卉、瓜果、猫等组合，多蝶可组成百蝶纹。
+meaning: “蝶”与“耋”谐音，常象征长寿。双蝶和“蝶恋花”可喻爱情美满。牡丹配蝶可寓富贵吉祥。瓜配蝶借“蝶”与“瓞”的谐音，取“瓜瓞绵绵”之意，祝愿子孙昌盛。“猫蝶”谐音“耄耋”，寓意“耄耋长寿”。蝴蝶与双喜字并用寓意喜庆吉祥。双蝶相对可构成“喜相逢”，再配“囍”字，便有喜上加喜之意。
+combos: [牡丹纹, 菊花纹, 梅花纹, 海棠纹, 瓜果纹, 猫纹, 寿石, 双喜字纹, 双蝶纹, 蝶恋花, 百蝶纹]
+periods: [明代, 清代]
+carriers: [织绣服饰, 刺绣, 缂丝, 丝织物, 青花瓷, 五彩瓷, 粉彩瓷, 金银器, 铜镜, 漆器, 珐琅器, 玉器, 绘画, 剪纸]
 structures: []
 usage_hint: null
 citations:
@@ -19,5 +19,45 @@ citations:
   - https://www.metmuseum.org/art/collection/search/62895
   # 故宫博物院《淡黄地粉彩海水江崖桃蝠纹花口花盆》说明折沿缠枝瓜与蝴蝶的组合寓意。
   - https://www.dpm.org.cn/collection/ceramic/227786.html
+  # 《穿花蛱蝶深深见——历代蝴蝶纹探研》。唐代一节列出四类载体，明清两节介绍蝶纹在服饰与其他器物上的流行。
+  - https://www.thepaper.cn/newsDetail_forward_33174398
+  # 故宫博物院《“黑石号”沉船出水器物杂考》。PDF 第 12 页介绍以蝴蝶纹为主题的唐代丁卯桥菱形银盒。
+  - https://img.dpm.org.cn/Uploads/File/2018/05/31/u5b0fb777da068.pdf#page=12
+  # 新华网所刊湖南博物院藏飞蝶瓷枕图。对照图右侧为唐代青釉印花飞蝶瓷枕。
+  - https://app.xinhuanet.com/news/article.html?articleId=21254979e473e2c8203f52e1b7073d54
+  # 故宫博物院《嫦娥玉兔菱花镜》。唐代铜镜边缘饰有蝴蝶、花朵和云纹。
+  - https://www.dpm.org.cn/collection/bronze/233188.html
+  # 科学出版社《金缕瑞衣》。法门寺地宫出土唐代丝绸研究报告目录第 3.2.2 节列出团凤蝴蝶纹绣袱，见第 113 页。
+  - https://www.ecsponline.com/goods.php?id=218570
+  # 南京江南丝绸文化博物馆《牡丹蝴蝶纹绣花片》。清代绣片的说明列出富贵吉祥和“蝶”谐“耋”寓长寿。
+  - https://jnsilkculturemuseum.com/col.jsp?id=115
+  # 中国工艺美术学会《漫谈民间绣荷包》。双蝶象征爱情，订亲荷包上可见“蝶恋花”。
+  - https://www.cnacs.net.cn/14/202211/4278.html
+  # 青岛市博物馆展出的剪纸窗裙《连生贵子》。剪纸中有牡丹、菊花和蝴蝶，馆方以“蝶恋花”表达幸福与爱情。
+  - https://qingdaomuseum.cn/exhibition/detail/545
+  # 故宫博物院《白地瓜瓞绵绵碗平面图样》。瓜与蝶组合借“蝶”谐“瓞”，祝愿子孙昌盛。
+  - https://www.dpm.org.cn/ancient/special/180815.html
+  # 故宫博物院《乾隆款画珐琅猫蝶图烟壶》。猫蝶谐音“耄耋”，寄托祝寿之意。
+  - https://www.dpm.org.cn/collection/enamel/232753.html
+  # 故宫博物院《黄地粉彩蝴蝶八喜纹奓斗》。蝴蝶与双喜字并用，寓意喜庆吉祥。
+  - https://www.dpm.org.cn/collection/ceramic/227843.html
+  # 故宫博物院藏清光绪彩蝶“囍”字纹衣。相对双蝶组成“喜相逢”，与“囍”字相衬有喜上加喜之意。
+  - https://www.dpm.org.cn/collection/embroider/230247.html
+  # 江西服装学院服装博物馆藏石青缎地牡丹蝴蝶纹五彩三蓝绣片。清代绣片上同见牡丹、蝴蝶、菊花与梅花。
+  - https://museum.jift.edu.cn/info/1075/2167.htm
+  # 故宫博物院《蓝色缂丝金海棠蝶纹褶子》。清同治缂丝戏衣上的海棠与蝶纹。
+  - https://www.dpm.org.cn/collection/music/232803.html
+  # 东莞市可园博物馆藏居廉《牡丹蝶石图》。清代画作中可见牡丹、蝴蝶与寿石。
+  - https://dgkeyuan.org/article/1348.html
+  # 无锡博物院《明青花花蝶纹瓷碗》。明代青花瓷上的花蝶纹实例。
+  - https://www.wxmuseum.cn/Collection/Details/eec60e5d-6a15-4d7e-8446-a248b2f65f33
+  # 故宫博物院《黄地金八喜五彩百蝶纹奓斗》。器表以姿态各异的蝴蝶组成百蝶纹。
+  - https://www.dpm.org.cn/collection/ceramic/227829.html
+  # 故宫博物院《描油锦地花蝶纹长方委角盒》。清乾隆漆器上的花蝶纹，文物号故00108240。
+  - https://digicol.dpm.org.cn/cultural/detail?id=c1825fe818b241da872d2e597081f86e&source=6
+  # 台北故宫博物院《玉镂雕蝴蝶饰件》。以蝴蝶为题材的镂雕玉饰。
+  - https://digitalarchive.npm.gov.tw/Collection/Detail/57701?dep=U
+  # 故宫博物院《纱绣花蝶图面骨柄团扇》。馆方的图像主题关联了动物纹、草虫、蝴蝶与花卉。
+  - https://digicol.dpm.org.cn/cultural/detail?id=a59b2900ff2a4b87bd779a997d34ab34
 examples: ["met:39735", "met:65941", "met:62895"]
 verified: { by: null, date: null, status: draft }

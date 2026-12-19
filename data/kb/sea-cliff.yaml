@@ -1,21 +1,39 @@
 version: "0.1"
 id: sea-cliff
 name: 海水江崖
-aliases: [海水江崖纹]
-category: 天象与器物
-definition: 描绘海水与江崖的纹样，见于清代朝袍和明清瓷器。
-meaning: 故宫藏青花海水纹香炉和粉彩桃蝠纹花盆上的海水江崖，均寓意“江山永固”。
-combos: [龙纹, 蝙蝠纹]
-periods: []
-carriers: [缂丝, 青花瓷, 粉彩瓷]
+aliases: [海水江崖纹, 江崖海水纹, 海水江牙纹]
+category: 山水／自然景物类吉祥纹样
+definition: 由波浪、浪花等海水纹与山崖、山石纹组合而成的传统吉祥纹样。明代瓷器和漆器上已有实例，清代宫廷袍服上尤盛，朝袍、龙袍下摆常见平水、立水与山石相配。家具、玉器及建筑装饰中也有应用。
+meaning: 海水江崖可寓“江山永固”或“福山寿海”。故宫藏明永乐青花海水纹香炉取“江山永固”之意。明万历填彩漆双龙纹长方形委角盒上，海水江崖与双龙、祥云、宝瓶等共同表达“吉庆平安、寿山福海”的祝愿。
+combos: [龙纹, 云纹, 八宝纹, 杂宝纹, 蝙蝠纹, 寿桃纹]
+periods: [明代, 清代]
+carriers: [朝袍, 龙袍, 缂丝, 刺绣, 青花瓷, 粉彩瓷, 漆器, 家具, 玉器, 建筑装饰]
 structures: []
 usage_hint: null
 citations:
+  # 中国工艺美术学会《海水江崖纹：山水相依，守望相护》说明海水江牙的称谓、平水与立水及清代服饰上的盛行。
+  - https://www.cnacs.net.cn/14/202201/3701.html
+  # 香港故宫文化博物馆“江崖海水纹”条说明山崖、海水的组合和“福山寿海”之意。
+  - https://www.hkpm.org.hk/sc/the-ways-in-patterns-1
   # 故宫博物院《蓝色缂丝云龙纹单朝袍》说明海水江崖与金龙同织。
   - https://www.dpm.org.cn/collection/embroider/230263.html
+  # 故宫博物院《明黄色纱缀绣八团龙袍》下裳的团龙之间绣祥云和海水江崖。
+  - https://www.dpm.org.cn/collection/embroider/230594.html
+  # 故宫博物院《黄纱绣彩云金龙单袍》通身绣流云飞蝠，下摆饰海水江崖和八宝立水纹。
+  - https://www.dpm.org.cn/collection/embroider/230506.html
   # 明代《青花海水纹香炉》外壁的海水江崖及寓意。
   - https://www.dpm.org.cn/collection/ceramic/227371.html
+  # 故宫博物院《填彩漆双龙纹长方形委角盒》，万历四十一年。吉庆平安、寿山福海见盖面整组纹饰的解说。
+  - https://www.dpm.org.cn/collection/lacquerware/234627.html
   # 清代《淡黄地粉彩海水江崖桃蝠纹花口花盆》分别解释海水江崖和蝠纹组合的含义。
   - https://www.dpm.org.cn/collection/ceramic/227786.html
+  # 故宫博物院《青花飞蝠纹笔筒》上的江崖海水纹与寿桃、飞蝠和流云等合寓“寿山福海”。
+  - https://www.dpm.org.cn/collection/ceramic/226845.html
+  # 故宫博物院《红木雕云龙纹宝座》座围透雕海水江崖和云龙，侧沿与束腰另饰八宝、杂宝。
+  - https://www.dpm.org.cn/collection/gear/230911.html
+  # 故宫博物院“明代的礼仪用玉”一节，第 67 页，部分明代玉圭主面下部饰海水江崖。
+  - https://www.dpm.org.cn/Uploads/pdf/1509/T00067_00.pdf#page=1
+  # 《杨浦时报》记上海“绿瓦大楼”正门台阶丹陛石上的旭日东升海水江崖浮雕。
+  - https://yptimes.shyp.gov.cn/html/2026-01/06/content_9405_19192518.htm
 examples: []
 verified: { by: null, date: null, status: draft }

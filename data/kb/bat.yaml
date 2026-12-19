@@ -1,13 +1,13 @@
 version: "0.1"
 id: bat
 name: 蝙蝠纹
-aliases: []
-category: 动物
-definition: 以蝙蝠为题材的纹样，可与寿字、花卉、“卍”字等组合。
-meaning: 蝙蝠纹可寄托福愿。故宫藏桃蝠纹花盆上的蝙蝠和“卍”字合起来表示“万福”。
-combos: [寿字纹, 卍字纹]
+aliases: [蝠纹]
+category: 动物纹／吉祥动物纹
+definition: 以蝙蝠形象为题材的传统吉祥纹样。因“蝠”与“福”谐音而成为福的象征，常与其他吉祥纹样组合出现。
+meaning: 蝙蝠纹象征福气与幸福，寄托纳福迎祥的愿望。红蝠配祥云可寓“洪福齐天”。蝙蝠配桃可寓“多福多寿”，五只蝙蝠围绕寿字或寿桃的图案称为“五福捧寿”。蝙蝠与“卍”字组合寓意“万福”，如故宫藏清光绪淡黄地粉彩海水江崖桃蝠纹花口花盆上的蝠衔“卍”字图案。
+combos: [寿字纹, 寿桃纹, 云纹, 卍字纹, 铜钱纹, 如意纹, 八宝纹, 杂宝纹]
 periods: []
-carriers: [丝织物, 粉彩瓷]
+carriers: [织绣服饰, 丝织物, 青花瓷, 五彩瓷, 粉彩瓷, 家具, 漆器, 玉器, 建筑装饰, 剪纸, 年画]
 structures: []
 usage_hint: null
 citations:
@@ -19,5 +19,29 @@ citations:
   - https://www.metmuseum.org/art/collection/search/70547
   # 故宫博物院《淡黄地粉彩海水江崖桃蝠纹花口花盆》腹部的蝙蝠与“卍”字。
   - https://www.dpm.org.cn/collection/ceramic/227786.html
+  # 商洛学院《中国建筑纹样（五）——蝠纹》。说明蝠纹的名称、“蝠”与“福”的谐音及建筑装饰中的应用。
+  - https://jjc.slxy.edu.cn/info/1992/2112.htm
+  # 故宫博物院《青花矾红彩云蝠纹直颈瓶》。红蝠与祥云相配，寓意“洪福齐天”。
+  - https://www.dpm.org.cn/collection/ceramic/228070.html
+  # 故宫博物院《白玉五蝠捧寿带扣》。玉带扣上五蝠围绕寿字。
+  - https://www.dpm.org.cn/collection/jade/232335.html
+  # 苏州金鸡湖景区《新年为什么要看〈蝙蝠〉？这是“福气”！》。“新春听《蝙蝠》，有福气”一节列举五蝠围寿字或围桃的两种构图。
+  - https://jinjilake.sipac.gov.cn/zuixinzixun_article-342-1626.html
+  # 故宫博物院织绣资料第 82 页图三。桃和蝙蝠组合可寓多福多寿。
+  - https://www.dpm.org.cn/Uploads/pdf/1554/T00082_00.pdf#page=1
+  # 故宫博物院《缂金彩云蓝龙青白狐皮龙袍》。袍上可见蝙蝠、朵云和杂宝，下摆有八宝立水。
+  - https://www.dpm.org.cn/collection/embroider/230640.html
+  # 故宫博物院《青花飞蝠纹笔筒》。青花瓷上绘有飞蝠、流云与桃。
+  - https://www.dpm.org.cn/collection/ceramic/226845.html
+  # 中国国家博物馆《黄地五彩云蝠纹碗》。五彩瓷上的云蝠纹实例。
+  - https://www.chnmuseum.cn/zp/zpml/csp/202203/t20220311_254264.shtml
+  # 故宫博物院《黑漆描金海棠式山水图香几》。漆木家具上有蝙蝠、磬和如意纹。
+  - https://www.dpm.org.cn/collection/gear/229634.html
+  # 故宫讲坛第七十六讲。玉佩上蝙蝠与方孔铜钱相配。
+  - https://www.dpm.org.cn/gugongforum/detail/179301.html
+  # 中国非物质文化遗产网《剪纸（广东剪纸）》。潮州剪纸部分提到清雍正年间的《蝙蝠》。
+  - https://www.ihchina.cn/art/detail/id/20177.html
+  # 中国非物质文化遗产网《凤翔年画中的谷雨》。年画《镇宅神判》中，判官周围有五只蝙蝠。
+  - https://www.ihchina.cn/Article/Index/detail?id=24885
 examples: ["met:65751", "met:69903", "met:70547"]
 verified: { by: null, date: null, status: draft }
