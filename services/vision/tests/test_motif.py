@@ -10,6 +10,8 @@ import pytest
 from app import routers as real_routers
 from app.core.contracts import contract_errors
 from app.vision import motif as M
+from app.vision.palette import extract
+from tests.synth import low_contrast_cell
 
 GROUND, RED, BLUE = "#D8C8A0", "#B03020", "#203070"
 HEXES = [GROUND, RED, BLUE]
@@ -130,6 +132,28 @@ def test_poor_vector_falls_back_to_raster(monkeypatch):
     rgba = M.cutout(picked)
     assert rgba.shape == (*picked.mask.shape, 4)
     assert (rgba[..., 3] == 255).sum() == picked.mask.sum()
+
+
+def test_low_contrast_motif_is_picked_vectorized_or_kept_as_raster(monkeypatch):
+    """同色系低对比的花纹（Met 44121 一类）要能抠出来，矢量化失败时仍保留位图。"""
+    cell = low_contrast_cell()
+    hexes = [c["hex"] for c in extract(cell)]
+    assert len(hexes) == 2
+    with pytest.raises(M.MotifError) as err:
+        M.pick(cell, hexes, 100, 20, tile=True)
+    assert err.value.code == "ground"
+    picked = M.pick(cell, hexes, 40, 45, tile=True)
+    x, y, w, h = picked.bbox
+    assert 5 <= x <= 15 and 22 <= y <= 32 and 50 <= w <= 70 and 30 <= h <= 55
+    svg, agree = M.vectorize(picked, hexes)
+    assert svg is not None and agree >= M.MIN_AGREE
+    assert re.findall(r'fill="(#[0-9A-F]{6})"', svg)[0] == hexes[1]
+    # 跨右边界的一朵平铺后完整抠出
+    edge = M.pick(cell, hexes, 125, 118, tile=True)
+    assert edge.bbox[0] + edge.bbox[2] > cell.shape[1] and edge.bbox[2] < cell.shape[1]
+    monkeypatch.setattr(M, "MIN_AGREE", 1.01)
+    assert M.vectorize(picked, hexes)[0] is None
+    assert (M.cutout(picked)[..., 3] == 255).sum() == picked.mask.sum()
 
 
 def test_curve_agreement_detects_rounded_corners():

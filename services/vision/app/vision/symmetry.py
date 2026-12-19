@@ -84,15 +84,23 @@ def best_shift(p: np.ndarray, q: np.ndarray) -> tuple[float, np.ndarray]:
     return float(c), t
 
 
-def _warp(p: np.ndarray, linear: np.ndarray, origin: np.ndarray) -> np.ndarray:
-    """q(x) = p(g⁻¹x)，g(x) = linear (x − origin) + origin，周期边界。"""
-    m = np.hstack([linear, (origin - linear @ origin)[:, None]]).astype(np.float64)
+def _warp(
+    p: np.ndarray,
+    linear: np.ndarray,
+    origin: np.ndarray,
+    shift: np.ndarray | None = None,
+) -> np.ndarray:
+    """绕 origin 变换后平移 shift，周期边界。合成一次仿射，避免重复插值。"""
+    offset = origin - linear @ origin
+    if shift is not None:
+        offset += shift
+    m = np.column_stack((linear, offset)).astype(np.float64)
     h, w = p.shape[:2]
     return cv2.warpAffine(
         p.astype(np.float32),
         m,
         (w, h),
-        flags=cv2.INTER_LINEAR,
+        flags=cv2.INTER_LINEAR if shift is None else cv2.INTER_CUBIC,
         borderMode=cv2.BORDER_WRAP,
     ).astype(np.float64)
 
@@ -120,8 +128,13 @@ def _probe(z, scale, basis, origin) -> list[Found]:
     for kind, n, deg, lin in cands:
         if not compatible(lin, basis):
             continue
-        q = _warp(z, s @ lin @ s_inv, o_small)
+        g = s @ lin @ s_inv
+        q = _warp(z, g, o_small)
         score, t_small = best_shift(z, q)
+        # FFT 只给出整数峰值。把亚像素平移合进原变换，再按对齐后的方差归一化。
+        # 复核用双三次插值，减轻双线性平滑让不同细节看起来相似的问题。
+        aligned = _standardize(_warp(z, g, o_small, t_small))
+        score = min(1.0, max(score, float(np.mean(z * aligned))))
         f = Found(kind, n, deg, score, s_inv @ t_small)
         if kind == "ref":
             f.mirror, f.glide = _mirror_or_glide(f, basis)

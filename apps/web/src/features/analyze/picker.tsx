@@ -33,12 +33,19 @@ export function MotifPicker({
   const surface = pickSurface(analysis);
 
   function click(event: MouseEvent<HTMLButtonElement>) {
-    const box = event.currentTarget.getBoundingClientRect();
-    if (!box.width || !box.height) return;
-    const x = ((event.clientX - box.left) / box.width) * surface.width;
-    const y = ((event.clientY - box.top) / box.height) * surface.height;
+    // 按实际图片换算，按钮的边框不属于循环单元。与服务端一致，取落点所在像素。
+    const box = event.currentTarget
+      .querySelector("img")
+      ?.getBoundingClientRect();
+    if (!box?.width || !box.height) return;
+    const x = Math.floor(
+      ((event.clientX - box.left) * surface.width) / box.width,
+    );
+    const y = Math.floor(
+      ((event.clientY - box.top) * surface.height) / box.height,
+    );
     if (x < 0 || y < 0 || x >= surface.width || y >= surface.height) return;
-    onPick(Math.round(x * 10) / 10, Math.round(y * 10) / 10);
+    onPick(x, y);
   }
 
   return (
