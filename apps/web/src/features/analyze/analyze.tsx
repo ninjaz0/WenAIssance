@@ -30,6 +30,7 @@ import { type Roi, roiProblem, type Size } from "./geometry";
 import { Knowledge } from "./knowledge";
 import { withMotifs } from "./motifs";
 import { MotifPicker } from "./picker";
+import { Restore } from "./restore";
 import { Result } from "./result";
 import { Samples } from "./samples";
 import { recognitionStep } from "./steps";
@@ -529,6 +530,15 @@ export default function AnalyzePage() {
                     : prev,
                 )
               }
+            />
+          )}
+          {!stale && analysis.composition === "wallpaper" && analysis.cell && (
+            <Restore
+              key={`restore-${analysis.id}-${analysis.chosen}`}
+              analysis={analysis}
+              busy={busy}
+              code={code}
+              onCode={setCode}
             />
           )}
           <div className="az-actions">
