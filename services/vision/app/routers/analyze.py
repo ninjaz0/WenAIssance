@@ -101,6 +101,7 @@ def analyze(
     if src is not None:
         check_input("source", src)
     roi_obj = _parse_json(roi, "roi")
+    whole_image = roi_obj is None
     cache = ResultCache(
         request.app.state.settings.var_dir, "analyze", request.app.state.storage
     )
@@ -109,7 +110,7 @@ def analyze(
         return _from_cache(request, hit, started)
     try:
         img = decode(data)
-        if roi_obj is None:  # 只有不传、空串或 null 才算整张图；{} 之类按框选校验
+        if whole_image:  # 只有不传、空串或 null 才算整张图；{} 之类按框选校验
             roi_obj = full_roi(img)
         work, scale = to_work(img, roi_obj)
     except ImageError as exc:
@@ -137,6 +138,7 @@ def analyze(
         work_url=work_url,
         started=started,
         image_size=(int(img.shape[1]), int(img.shape[0])),
+        background=whole_image,
     )
     check_output("analysis", result)
     _save_record(request, result)
