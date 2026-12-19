@@ -71,12 +71,43 @@ def compare(first, second, ids, labels):
     return kept, pending, conflicts, excluded
 
 
+def review_batches(reviews, labels, supplement=None):
+    """原批和补采分别核对署名及全部编号，合在一起查重，不改写任一批次。"""
+    refs = samples.read_lines(samples.ROOT / "data/refs/manifest.jsonl")
+    dev = json.loads((samples.ROOT / "eval/e2/curated.json").read_bytes())["images"]
+    testset = samples.ROOT / "eval/e2/testset.jsonl"
+    e2 = samples.read_lines(testset) if testset.exists() else []
+    rows = samples.read_lines(samples.HERE / "candidates.jsonl")
+    extra = samples.read_lines(samples.HERE / "supplement.jsonl") if supplement else []
+    if supplement and not extra:
+        raise ValueError("补采清单为空")
+    if {r["sha256"] for r in rows + extra} & {r["sha256"] for r in e2}:
+        raise ValueError("E3 与 E2 测试图摘要重复")
+    samples.validate(rows + extra, refs + e2, {row["id"] for row in dev}, labels)
+    kept, pending, conflicts, excluded = compare(
+        *reviews, {row["id"] for row in rows}, labels
+    )
+    if supplement:
+        more, waiting, disagreements, dropped = compare(
+            *supplement, {row["id"] for row in extra}, labels
+        )
+        kept.update(more)
+        pending.extend(waiting)
+        conflicts.extend(disagreements)
+        excluded.extend(dropped)
+    return rows + extra, refs, kept, pending, conflicts, excluded
+
+
+def ready(kept, labels):
+    return (
+        len(labels) == 24
+        and 150 <= len(kept) <= 200
+        and set(kept.values()) == set(labels)
+    )
+
+
 def export(path, kept, labels):
-    if (
-        len(labels) != 24
-        or not 150 <= len(kept) <= 200
-        or set(kept.values()) != set(labels)
-    ):
+    if not ready(kept, labels):
         raise ValueError("未达到 150 至 200 张且覆盖全部 24 类的要求，未写出标签")
     # 模型运行时只使用图片。真值不含馆藏资料、AI 初筛建议和复核人信息。
     with path.open("x", encoding="utf-8", newline="\n") as stream:
@@ -88,16 +119,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("first", type=Path)
     parser.add_argument("second", type=Path)
+    parser.add_argument("--supplement", type=Path, nargs=2, help="另加两份补采 CSV")
     parser.add_argument("--out", type=Path, help="可选，新建独立的计分标签 JSONL")
     args = parser.parse_args()
-    rows = samples.read_lines(samples.HERE / "candidates.jsonl")
-    refs = samples.read_lines(samples.ROOT / "data/refs/manifest.jsonl")
-    dev = json.loads((samples.ROOT / "eval/e2/curated.json").read_bytes())["images"]
     labels = samples.taxonomy(samples.knowledge_base())
     try:
-        samples.validate(rows, refs, {row["id"] for row in dev}, labels)
-        kept, pending, conflicts, excluded = compare(
-            args.first, args.second, {row["id"] for row in rows}, labels
+        rows, refs, kept, pending, conflicts, excluded = review_batches(
+            (args.first, args.second), labels, args.supplement
         )
         counts = Counter(kept.values())
         print(

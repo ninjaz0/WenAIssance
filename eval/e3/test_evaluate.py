@@ -151,7 +151,20 @@ def test_two_reviewers_must_reach_both_thresholds(tmp_path, monkeypatch):
     assert all(s["total"] == 150 and s["top1"] == 7 for s in scores.values())
 
 
+def test_model_url_is_local_and_limited_to_evaluation_ports(monkeypatch):
+    monkeypatch.setenv("LLM_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.delenv("E3_LOCAL_PORT", raising=False)
+    assert ev.model_url() == "http://127.0.0.1:19381/v1"
+    monkeypatch.setenv("E3_LOCAL_PORT", "19383")
+    assert ev.model_url() == "http://127.0.0.1:19383/v1"
+    for port in ("8000", "19381@example.invalid", "19383/v1"):
+        monkeypatch.setenv("E3_LOCAL_PORT", port)
+        with pytest.raises(ValueError, match="E3_LOCAL_PORT"):
+            ev.model_url()
+
+
 def test_resume_only_missing_method_and_never_score_smoke(tmp_path, monkeypatch):
+    monkeypatch.delenv("E3_LOCAL_PORT", raising=False)
     monkeypatch.setattr(ev, "VAR", tmp_path)
     path = tmp_path / "example.png"
     path.write_bytes(cv2.imencode(".png", WORK)[1].tobytes())
