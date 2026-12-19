@@ -23,7 +23,8 @@ beforeEach(() => {
   // jsdom 没有 PointerEvent，拖框测试要带坐标。
   if (typeof PointerEvent === "undefined")
     vi.stubGlobal("PointerEvent", MouseEvent);
-  // 页面测试只替换 jsdom 缺失的浏览器解码和画布流程，另在 api.test.ts 测试。
+  // jsdom 没有 WebGL 和二维画布，外壳按设备不支持画布处理。上传重绘另在 api.test.ts 测试。
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   vi.spyOn(api, "prepare").mockImplementation(async (file) => file);
   replies = [];
   calls = [];
@@ -700,7 +701,7 @@ it("配置 VITE_API_BASE 后请求和 /files/ 资源都发往视觉服务", asyn
   );
 });
 
-it("结果区：只有当前候选写实际叠加块数，有对称群时带置信度，没有晶格时不提红线", async () => {
+it("结果区：只有当前候选写实际叠加块数，有对称群时带置信度，没有晶格时不提网格", async () => {
   await open();
   await upload();
   replies.push({ status: 200, body: base });
@@ -711,7 +712,7 @@ it("结果区：只有当前候选写实际叠加块数，有对称群时带置�
   expect(items[0]).toMatch(/20 块参与叠加/);
   expect(items[1]).toMatch(/预计约 40 块/);
   expect(screen.getByText(/推测对称群 p2（置信度 0\.70）/)).toBeTruthy();
-  expect(screen.getByText(/图上红线/)).toBeTruthy();
+  expect(screen.getByText(/工作图上的网格/)).toBeTruthy();
 
   replies.push({
     status: 200,
@@ -726,7 +727,47 @@ it("结果区：只有当前候选写实际叠加块数，有对称群时带置�
   await click("重新解纹");
   expect(screen.queryByRole("alert")?.textContent ?? "").toBe("");
   expect(screen.getByText(/没有找到重复的晶格/)).toBeTruthy();
-  expect(screen.queryByText(/图上红线/)).toBeNull();
+  expect(screen.queryByText(/工作图上的网格/)).toBeNull();
+});
+
+it("识纹前说明模型接收的范围，换框和单独解纹不会提交识纹请求", async () => {
+  await open();
+  await upload();
+  const notice = () => {
+    const id = button("开始识纹").getAttribute("aria-describedby");
+    return id && document.getElementById(id)?.textContent;
+  };
+  expect(notice()).toContain("整张图片发送给第三方模型");
+  await click("四点");
+  expect(notice()).toContain("框选区域发送给第三方模型");
+  expect(notice()).toContain("只做解纹不会调用模型");
+  expect(calls).toHaveLength(0);
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  expect(calls.map((c) => c.url)).toEqual(["/api/analyze"]);
+});
+
+it("能停止等待识纹，保留选区继续解纹，迟到的识纹响应不进入设计", async () => {
+  await open();
+  await upload();
+  await click("矩形");
+  const late = deferred();
+  replies.push(
+    { status: 200, body: sample, gate: late.gate },
+    { status: 200, body: base },
+  );
+  await click("开始识纹");
+  await click("停止等待");
+  expect(calls[0]?.init.signal?.aborted).toBe(true);
+  await click("开始解纹");
+  expect(sent(1).get("roi")).toEqual(sent(0).get("roi"));
+  await late.open();
+  expect(screen.queryByText("识纹结果")).toBeNull();
+  await click("生成纹谱");
+  const key = localStorage.key(0);
+  const design = key && JSON.parse(localStorage.getItem(key) ?? "");
+  expect(design.recognition).toBeNull();
+  expect(design.source.analysis.id).toBe(base.id);
 });
 
 it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随设计保存", async () => {
@@ -750,7 +791,14 @@ it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随�
     verified: { by: "测试", date: "2026-12-16", status: "verified" },
   };
   replies.push(
-    { status: 200, body: { ...sample, kb_cards: ["dragon", "ruyi-cloud"] } },
+    {
+      status: 200,
+      body: {
+        ...sample,
+        kb_cards: ["dragon", "ruyi-cloud"],
+        warnings: ["本次直接使用缓存结果"],
+      },
+    },
     {
       status: 200,
       body: [
@@ -768,6 +816,8 @@ it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随�
   await click("开始识纹");
   expect(calls.map((c) => c.url)).toEqual(["/api/recognize", "/api/kb"]);
   expect(screen.getByText(/AI 生成 · example-vision-model/)).toBeTruthy();
+  expect(screen.getByText(/本次直接使用缓存结果/)).toBeTruthy();
+  expect(screen.getByText(/寓意（仅供参考）.*已核验测试含义/)).toBeTruthy();
   expect(screen.getByText(/3 件开放馆藏的相似度，仅供参考/)).toBeTruthy();
   expect(screen.getByText("测试引文")).toBeTruthy();
   expect(screen.getByText("待核验")).toBeTruthy();
@@ -794,6 +844,7 @@ it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随�
 
 it.each([
   [503, "llm_not_configured", "服务端没有配置模型接口", "当前未启用实时识纹"],
+  [503, "upstream_unavailable", "识纹服务暂时不可用", "识纹服务暂时不可用"],
   [502, "llm_timeout", "模型接口超时", "模型接口超时"],
   [502, "llm_unreachable", "模型接口连不上", "模型接口连不上"],
 ] as const)(
@@ -812,6 +863,27 @@ it.each([
     expect(button("生成纹谱").disabled).toBe(false);
   },
 );
+
+it("网关超时且没有返回错误详情时仍能使用已有的解纹结果", async () => {
+  await open();
+  await upload();
+  replies.push({ status: 200, body: base }, { status: 504, body: null });
+  await click("开始解纹");
+  await click("开始识纹");
+  expect(screen.getByRole("alert").textContent).toMatch(/超时.*仍可直接解纹/);
+  expect(button("生成纹谱").disabled).toBe(false);
+});
+
+it("请求未连上服务时提示检查网络，恢复后可以直接解纹", async () => {
+  await open();
+  await upload();
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await click("开始识纹");
+  expect(screen.getByRole("alert").textContent).toContain("请检查网络");
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  expect(button("生成纹谱").disabled).toBe(false);
+});
 
 it("重新识纹失败后不显示旧结果，生成的纹谱也不沿用旧识纹", async () => {
   await open();

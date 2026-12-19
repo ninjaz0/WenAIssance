@@ -30,6 +30,7 @@ const MESSAGES: Record<number, string> = {
   409: "这张图没有晶格候选可切换",
   413: "图片太大，请换一张不超过 25 MB 的图",
   429: "请求太频繁，请稍后再试",
+  504: "服务响应超时",
 };
 
 /** 视觉服务的地址前缀。BASE 2.4：留空走同源，只有前端要连别处的服务时才填。 */
@@ -60,7 +61,7 @@ async function request(
     response = await fetch(serviceUrl(path), { ...init, headers, signal });
   } catch (err) {
     if (isAbort(err) || signal?.aborted) throw err;
-    throw new ApiError(0, "offline", "连不上视觉服务，请确认已运行 pnpm dev");
+    throw new ApiError(0, "offline", "连不上视觉服务，请检查网络后重试");
   }
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
@@ -73,7 +74,7 @@ async function request(
       typeof error?.code === "string" ? error.code : `http_${response.status}`,
       typeof error?.message === "string"
         ? error.message
-        : (MESSAGES[response.status] ?? `解纹失败（HTTP ${response.status}）`),
+        : (MESSAGES[response.status] ?? `请求失败（HTTP ${response.status}）`),
     );
   }
   return body;

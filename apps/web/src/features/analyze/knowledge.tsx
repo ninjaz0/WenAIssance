@@ -16,6 +16,9 @@ export function Knowledge({ result, cards, kbUnavailable }: Identification) {
       <p className="az-attribution">
         AI 生成 · {result.model.name} · {composition[result.composition]}
       </p>
+      {result.warnings?.map((warning) => (
+        <p key={warning}>{warning}</p>
+      ))}
       {result.out_of_taxonomy && (
         <strong>不在 24 类母题内（以下为表内相近参考，AI 生成）</strong>
       )}
@@ -32,7 +35,7 @@ export function Knowledge({ result, cards, kbUnavailable }: Identification) {
               {card && (
                 <>
                   <p>{card.definition}</p>
-                  {card.meaning && <p>寓意　{card.meaning}</p>}
+                  {card.meaning && <p>寓意（仅供参考）　{card.meaning}</p>}
                   {!!card.carriers.length && (
                     <p>常见载体　{card.carriers.join("、")}</p>
                   )}
@@ -87,9 +90,6 @@ export function Knowledge({ result, cards, kbUnavailable }: Identification) {
       ) : (
         <p>暂无相似馆藏。</p>
       )}
-      {result.warnings?.map((warning) => (
-        <small key={warning}>{warning}</small>
-      ))}
     </Panel>
   );
 }
