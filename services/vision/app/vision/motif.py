@@ -68,8 +68,16 @@ def _component(binary: np.ndarray, x: int, y: int):
     return comp == cid, tuple(int(v) for v in stats[cid][:4])
 
 
-def pick(img: np.ndarray, hexes: list[str], x: float, y: float, tile: bool) -> Picked:
-    """取点中的母题。tile 为 True 时把 img 当作可平铺的循环单元。"""
+def pick(
+    img: np.ndarray,
+    hexes: list[str],
+    x: float,
+    y: float,
+    tile: bool,
+    *,
+    band: bool = False,
+) -> Picked:
+    """取点中的母题。带饰只在左右相接，上下两条带边互不连通。"""
     if not hexes:
         raise MotifError("no_palette", "没有色卡，无法区分花纹和底色")
     h, w = img.shape[:2]
@@ -80,11 +88,12 @@ def pick(img: np.ndarray, hexes: list[str], x: float, y: float, tile: bool) -> P
     if labels[py, px] == 0:
         raise MotifError("ground", "点到了底色，请点在花纹上")
     if tile:
+        rows = 1 if band else 3
         labels_big, img_big, ox, oy = (
-            np.tile(labels, (3, 3)),
-            np.tile(img, (3, 3, 1)),
+            np.tile(labels, (rows, 3)),
+            np.tile(img, (rows, 3, 1)),
             w,
-            h,
+            0 if band else h,
         )
     else:
         labels_big, img_big, ox, oy = labels, img, 0, 0

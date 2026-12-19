@@ -36,6 +36,37 @@ const raster: Motif = {
   svg: null,
 };
 
+it("带饰母题和剪影按完整花回定位，只沿带向平移一次", () => {
+  const { wenpu } = withMotifs(
+    {
+      ...draft,
+      layers: [
+        { id: "ground", type: "fill", color: "c1" },
+        {
+          id: "main",
+          type: "frieze",
+          group: "p2mg",
+          items: [{ motif: "cell", at: [0.25, 0.25], size: 35 }],
+        },
+      ],
+    },
+    [raster],
+    "2026-12-20T00:00:00.000Z",
+  );
+  expect(validateWenpu(wenpu)).toBe(true);
+  expect(check(wenpu).filter((d) => d.level === "error")).toEqual([]);
+  expect(wenpu.layers).toMatchObject([
+    { type: "fill", color: "c1" },
+    { type: "frieze", group: "p2mg" },
+    ...["motif-cover", "motifs"].map((id) => ({
+      id,
+      type: "frieze",
+      group: "p1",
+      items: [{ at: [35 / 280, 50 / 200], size: 12.5 }],
+    })),
+  ]);
+});
+
 it("解析服务返回的 SVG，颜色统一成大写", () => {
   expect(parseSvg(SVG)).toEqual({
     viewBox: [0, 0, 40, 30],
