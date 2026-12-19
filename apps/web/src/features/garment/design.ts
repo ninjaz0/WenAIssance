@@ -7,18 +7,30 @@ import { slots } from "../../../../../packages/garment/src/derive";
 import { skirt } from "../../../../../packages/garment/src/pleat";
 import {
   restore,
+  type Restored,
   type Sample,
   snapshot,
 } from "../../../../../packages/garment/src/sample";
+import { canEditSlot } from "../../app/design-links";
 import { exportDesign, setOutfit, updateWenpu } from "../../app/design-store";
 import { loadEngine, makeCollection } from "./engine";
+import {
+  embeddedFiles,
+  matchesSource,
+  rasterRefs,
+  savedSource,
+  type WorkbenchSource,
+} from "./sample-source";
+
+export type LocalSample = Sample & { workbench?: WorkbenchSource };
 
 export async function materialize(
   design: Design,
   slot: string,
   signal: AbortSignal,
 ) {
-  if (!Object.hasOwn(design.wenpus, slot)) throw Error("该设计没有所选纹谱");
+  if (!canEditSlot(slot) || !Object.hasOwn(design.wenpus, slot))
+    throw Error("该设计没有所选纹谱");
   const input = structuredClone(design.wenpus[slot]);
   const analysis = design.source.analysis;
   const allowed = new Set<string>();
@@ -30,12 +42,22 @@ export async function materialize(
     }
   }
   const files: Record<string, string> = Object.create(null);
-  const preview = design.preview;
-  const embedded =
-    preview && typeof preview === "object" && "attachments" in preview
-      ? preview.attachments
-      : undefined;
+  const embedded = embeddedFiles(design.preview);
   const names = new Map<string, string>();
+  const reserved = new Set(
+    [...rasterRefs(input)].map((m) => m.href.replace(/^\.\//, "")),
+  );
+  let number = 0;
+  function localName(url: string) {
+    let name = names.get(url);
+    if (!name) {
+      do {
+        name = `analysis-${number++}.png`;
+      } while (reserved.has(name));
+      names.set(url, name);
+    }
+    return name;
+  }
   const placed = new Set(
     input.layers.flatMap((l) =>
       l.type === "fill" ? [] : l.items.map((i) => i.motif),
@@ -50,7 +72,6 @@ export async function materialize(
     const filename = url.replace(/^\.\//, "");
     if (
       embedded &&
-      typeof embedded === "object" &&
       Object.hasOwn(embedded, filename) &&
       /^[^/\\:]+\.png$/i.test(filename)
     ) {
@@ -67,8 +88,7 @@ export async function materialize(
       )
     )
       throw Error("配图不属于当前解纹结果");
-    let name = names.get(url);
-    if (!name) {
+    if (!names.has(url)) {
       if (names.size >= 8 || Math.max(...m.px) > 2048)
         throw Error(
           "最多支持 8 张配图，宽高不超过 2048 像素，请缩小选区重新解纹",
@@ -86,8 +106,7 @@ export async function materialize(
       const blob = await r.blob();
       remaining -= blob.size;
       if (remaining < 0) throw Error(limit);
-      name = `analysis-${names.size}.png`;
-      names.set(url, name);
+      const name = localName(url);
       files[name] = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
@@ -95,21 +114,27 @@ export async function materialize(
         reader.readAsDataURL(blob);
       });
     }
-    m.href = name;
   }
-  return { input, files };
+  // 只下载当前在用的图片。历史操作中的解纹地址也改成本机别名。
+  for (const motif of rasterRefs(input))
+    if (motif.href.startsWith("/files/")) motif.href = localName(motif.href);
+  const paths = Object.fromEntries(
+    [...names].map(([url, name]) => [name, url]),
+  );
+  return { input, files, workbench: { slot, paths } };
 }
 
 export async function startSample(
   design: Design,
   slot: string,
   signal: AbortSignal,
-): Promise<Sample> {
-  const { input, files } = await materialize(design, slot, signal);
+): Promise<LocalSample> {
+  const { input, files, workbench } = await materialize(design, slot, signal);
   signal.throwIfAborted();
   const collection = await makeCollection(input, 0, files, true);
   return {
     collection,
+    workbench,
     params: skirt,
     scarf: false,
     open: 74,
@@ -125,8 +150,19 @@ export async function startSample(
 }
 
 // 先写入未使用的一组槽位，最后一次 setOutfit 切换引用。中途存储不足时旧方案仍可读。
-export function saveSample(id: string, sample: Sample) {
+export function saveSample(id: string, sample: LocalSample) {
   const design = exportDesign(id);
+  const workbench = sample.collection && sample.workbench;
+  if (
+    workbench &&
+    !matchesSource(
+      design,
+      workbench,
+      sample.collection?.origin,
+      sample.collection?.attachments,
+    )
+  )
+    throw Error("工作台纹谱已更新，请重新着纹后再生成设计卡。");
   const at = new Date().toISOString();
   const next = snapshot(sample, at, id);
   const prefix = design.outfit?.patterns.main?.startsWith("fitA_")
@@ -145,6 +181,7 @@ export function saveSample(id: string, sample: Sample) {
       ...next.outfit.params,
       preview: next.preview,
       sampleKeys: Object.keys(next.wenpus),
+      workbench: workbench ?? null,
     },
   };
   if (!validateOutfit(outfit)) throw Error("当前方案不符合着纹契约");
@@ -159,7 +196,9 @@ export function saveSample(id: string, sample: Sample) {
   });
 }
 
-export function readSample(design: Design) {
+export async function readSample(
+  design: Design,
+): Promise<Restored & { sample?: LocalSample }> {
   const outfit = design.outfit;
   const prefix = outfit?.patterns.main?.match(/^fit[AB]_/)?.[0];
   if (!outfit || !prefix) return restore(loadEngine, design);
@@ -169,6 +208,20 @@ export function readSample(design: Design) {
     Array.isArray(keys) && keys.includes("original")
       ? [...slots, "original"]
       : slots;
+  if (
+    (keys !== undefined &&
+      (!Array.isArray(keys) || active.some((key) => !keys.includes(key)))) ||
+    active.some((key) => !Object.hasOwn(design.wenpus, prefix + key)) ||
+    Object.values(outfit.patterns).some((key) => !key.startsWith(prefix))
+  )
+    return {
+      ok: false,
+      reason: "已保存试样的纹谱不完整，请从工作台重新着纹。",
+      name: design.name,
+      refs: design.source.refs,
+      scope: "record",
+      steps: design.steps,
+    };
   const wenpus = Object.fromEntries(
     active.map((key) => [key, design.wenpus[prefix + key]]),
   );
@@ -178,7 +231,7 @@ export function readSample(design: Design) {
       key.slice(prefix.length),
     ]),
   );
-  return restore(
+  const result = await restore(
     loadEngine,
     {
       ...design,
@@ -188,4 +241,9 @@ export function readSample(design: Design) {
     },
     "editable",
   );
+  if (!result.ok) return result;
+  return {
+    ...result,
+    sample: { ...result.sample, workbench: savedSource(design) },
+  };
 }

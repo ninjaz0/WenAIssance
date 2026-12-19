@@ -21,11 +21,18 @@ import {
   strips,
 } from "../../../../../packages/garment/src/pleat";
 import type { Sample } from "../../../../../packages/garment/src/sample";
+import { canEditSlot, workbenchUrl } from "../../app/design-links";
 import { useDesign } from "../../app/design-store";
 import type { FeatureRoute } from "../../app/shell";
 import { DesignCard } from "../card/design-card";
 import { Share } from "../card/share";
-import { readSample, saveSample, startSample } from "./design";
+import {
+  type LocalSample,
+  readSample,
+  saveSample,
+  startSample,
+} from "./design";
+import { reapplyUrl } from "./sample-source";
 import { examples, loadedEngine, makeCollection } from "./engine";
 import { exportSheet } from "./export";
 import { palettes, samples, useFabric } from "./fabric";
@@ -109,6 +116,7 @@ function Sheet({
 }
 const initial = {
   collection: undefined as Collection | undefined,
+  workbench: undefined as LocalSample["workbench"],
   params: skirt,
   scarf: false,
   color: 0,
@@ -122,10 +130,14 @@ function Entry() {
   const design = useDesign(designId);
   const slot = query.get("slot") || "main";
   const fresh = query.get("from") === "workbench";
-  const [result, set] = useState<{ key: string; value: Sample | string }>();
+  const reapply = !fresh && design && reapplyUrl(design);
+  const [result, set] = useState<{
+    key: string;
+    value: LocalSample | string;
+  }>();
   const key = JSON.stringify([designId, slot, fresh]);
   useEffect(() => {
-    if (!design || designId === "demo") return;
+    if (!design || designId === "demo" || reapply) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
@@ -148,7 +160,7 @@ function Entry() {
       },
     );
     return () => controller.abort();
-  }, [design, designId, slot, key, fresh]);
+  }, [design, designId, slot, key, fresh, reapply]);
   if (designId === "demo") return <Studio key="demo" designId={designId} />;
   if (!design)
     return (
@@ -163,21 +175,45 @@ function Entry() {
         </details>
       </section>
     );
+  if (reapply)
+    return (
+      <p role="alert">
+        上次保存的试样与工作台原稿不一致。
+        <Link to={reapply}>用当前纹谱重新着纹</Link>
+      </p>
+    );
   if (result?.key !== key) return <p role="status">正在载入工作台设计…</p>;
   if (typeof result.value === "string")
     return (
       <p role="alert">
-        {result.value} <Link to={`/workbench/${designId}`}>返回工作台</Link>
+        {result.value}{" "}
+        <Link
+          to={workbenchUrl(
+            designId,
+            canEditSlot(slot) && Object.hasOwn(design.wenpus, slot)
+              ? slot
+              : "main",
+          )}
+        >
+          返回工作台
+        </Link>
       </p>
     );
   return <Studio key={key} designId={designId} saved={result.value} />;
 }
-function Studio({ designId, saved }: { designId: string; saved?: Sample }) {
+function Studio({
+  designId,
+  saved,
+}: {
+  designId: string;
+  saved?: LocalSample;
+}) {
   const navigate = useNavigate();
   const seed = saved
     ? {
         ...initial,
         collection: saved.collection,
+        workbench: saved.workbench,
         params: saved.params,
         color: saved.color,
         scarf: saved.scarf,
@@ -219,6 +255,7 @@ function Studio({ designId, saved }: { designId: string; saved?: Sample }) {
         ...(resetSize
           ? {
               map: matching,
+              workbench: undefined,
               repeat: Math.max(40, Math.min(120, Math.round(width / 5) * 5)),
               placement: aligned,
             }
@@ -443,6 +480,7 @@ function Studio({ designId, saved }: { designId: string; saved?: Sample }) {
           onClick={() => {
             setPlay(false);
             const sample = {
+              workbench: current.workbench,
               params,
               scarf,
               open,
@@ -484,7 +522,9 @@ function Studio({ designId, saved }: { designId: string; saved?: Sample }) {
       {designId !== "demo" && (
         <p role="status">
           生成设计卡时将保存当前试样。
-          <Link to={`/workbench/${designId}`}>返回工作台</Link>
+          <Link to={workbenchUrl(designId, saved?.workbench?.slot)}>
+            返回工作台
+          </Link>
         </p>
       )}
       <div

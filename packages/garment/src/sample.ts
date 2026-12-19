@@ -51,7 +51,7 @@ function recognitionSummary(input: unknown): Recognition | null {
   const { id, motifs, model, composition, out_of_taxonomy } = input;
   if (
     id.length > 80 ||
-    !/^[\p{L}\d._+:/-]{1,100}$/u.test(model.name) ||
+    !/^[\p{L}\d._+:/-][\p{L}\d._+:/ -]{0,99}$/u.test(model.name) ||
     motifs.some(
       ({ kb, name }) => kb.length > 48 || !/^\p{Script=Han}{1,16}$/u.test(name),
     )

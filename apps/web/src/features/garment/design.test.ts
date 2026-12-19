@@ -1,6 +1,9 @@
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { afterEach, it, expect, vi } from "vitest";
 import {
   type Design,
+  validateAnalysis,
   validateDesign,
   validateRecognition,
 } from "@wenaissance/contracts";
@@ -10,13 +13,17 @@ import near from "../../../../../contracts/fixtures/recognition/near-references.
 import recognized from "../../../../../contracts/fixtures/recognition/met-69767.json";
 import { matching } from "../../../../../packages/garment/src/layout";
 import { restore, snapshot } from "../../../../../packages/garment/src/sample";
+import { applyOps } from "../../../../../packages/wenpu/src/index";
 import {
   createDesign,
   exportDesign,
   setRecognition,
+  updateWenpu,
 } from "../../app/design-store";
+import { withMotifs } from "../analyze/motifs";
 import { materialize, startSample, readSample, saveSample } from "./design";
 import { loadEngine, makeCollection } from "./engine";
+import { reapplyUrl } from "./sample-source";
 afterEach(() => vi.unstubAllGlobals());
 
 function create() {
@@ -52,6 +59,176 @@ it("第三次制卡复用槽位，内置方案不带回首版原稿", async () =
     expect(validateDesign(shared)).toBe(true);
   }
   expect(exportDesign(d.id).wenpus.main).toEqual(d.wenpus.main);
+  updateWenpu(d.id, "main", { ...d.wenpus.main, name: "工作台另改" });
+  expect(reapplyUrl(exportDesign(d.id))).toBeUndefined();
+});
+
+it.each(["main", "border"])(
+  "检测工作台 %s 原稿变化，重新着纹后恢复，分享中不含绑定信息",
+  async (slot) => {
+    const d = create();
+    const original = d.wenpus.main;
+    if (slot === "border") updateWenpu(d.id, slot, original);
+    const edited = applyOps(
+      original,
+      [{ op: "set_color", color: "ink", hex: "#A33824" }],
+      { actor: "human" },
+    );
+    const sample = await startSample(
+      exportDesign(d.id),
+      slot,
+      new AbortController().signal,
+    );
+    saveSample(d.id, sample);
+    const again = await reopen(d.id);
+    saveSample(d.id, { ...again, open: 29 });
+    updateWenpu(d.id, slot === "main" ? "border" : "main", edited);
+    expect(reapplyUrl(exportDesign(d.id))).toBeUndefined();
+    updateWenpu(d.id, slot, edited);
+    expect(reapplyUrl(exportDesign(d.id))).toBe(
+      `/garment/${d.id}?from=workbench&slot=${slot}`,
+    );
+    expect(() => saveSample(d.id, again)).toThrow("重新着纹");
+    const fresh = await startSample(
+      exportDesign(d.id),
+      slot,
+      new AbortController().signal,
+    );
+    saveSample(d.id, fresh);
+    expect(reapplyUrl(exportDesign(d.id))).toBeUndefined();
+    const card = snapshot(await reopen(d.id), at, d.id);
+    expect(card.wenpus.original).toEqual(edited);
+    expect(card.outfit.params).not.toHaveProperty("workbench");
+    await expect(
+      startSample(
+        exportDesign(d.id),
+        "fitA_main",
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("没有所选纹谱");
+  },
+);
+
+it("兼容旧试样并拒绝残缺清单，防止混入轮换槽的旧纹谱", async () => {
+  const d = create();
+  saveSample(d.id, await startSample(d, "main", new AbortController().signal));
+  const old = exportDesign(d.id);
+  const params = old.outfit?.params;
+  if (!params) throw Error();
+  delete params.workbench;
+  expect(reapplyUrl(old)).toBeUndefined();
+  old.wenpus.main = { ...old.wenpus.main, name: "已改稿" };
+  expect(reapplyUrl(old)).toContain("slot=main");
+  params.sampleKeys = ["main", "ground", "border", "original"];
+  expect(await readSample(old)).toMatchObject({
+    ok: false,
+    reason: expect.stringContaining("不完整"),
+  });
+  delete params.sampleKeys;
+  expect((await readSample(old)).ok).toBe(true);
+  delete old.wenpus.fitA_inner;
+  expect((await readSample(old)).ok).toBe(false);
+});
+
+it.each([2, 6])(
+  "第二版第 %d 次写入失败时前一份设计仍能从持久存储恢复",
+  async (failAt) => {
+    const d = create();
+    const sample = await startSample(d, "main", new AbortController().signal);
+    saveSample(d.id, sample);
+    const first = exportDesign(d.id);
+    let saved = first;
+    let count = 0;
+    vi.stubGlobal("localStorage", {
+      setItem: (_: string, json: string) => {
+        const next = JSON.parse(json);
+        if (++count === failAt) throw Error("没有空间");
+        saved = next;
+      },
+    });
+    expect(() => saveSample(d.id, { ...sample, open: 25 })).toThrow(
+      "无法保存设计",
+    );
+    expect(count).toBe(failAt);
+    expect(saved.outfit).toEqual(first.outfit);
+    expect(saved.steps).toEqual(first.steps);
+    expect(saved.wenpus.fitB_main).toBeDefined();
+    expect(exportDesign(d.id)).toEqual(saved);
+    const restored = await readSample(saved);
+    expect(restored.ok && restored.sample.open).toBe(74);
+    saveSample(d.id, { ...sample, open: 25 });
+    expect(saved.outfit?.patterns.main).toBe("fitB_main");
+    expect((await reopen(d.id)).open).toBe(25);
+  },
+);
+
+it("内嵌花回和透明 PNG 后能核对工作台原稿，分享无解纹路径", async () => {
+  const a = structuredClone(analysis);
+  if (!validateAnalysis(a) || !a.cell || !a.motifs?.length) throw Error();
+  const cell = a.wenpu_draft.motifs.cell;
+  if (cell.kind !== "raster") throw Error();
+  cell.href = a.cell.image = "/files/cells/an_met69767.png";
+  const mask = "/files/motifs/an_met69767/m1-mask.png";
+  a.motifs[0].mask = mask;
+  a.motifs[0].bbox = [30, 10, 1, 1];
+  vi.stubGlobal("localStorage", { setItem: vi.fn() });
+  const d = createDesign({
+    main: withMotifs(a.wenpu_draft, a.motifs).wenpu,
+    source: { image: null, analysis: a, refs: [] },
+  });
+  const bytes = await readFile(
+    resolve(
+      import.meta.dirname,
+      "../../../../../contracts/fixtures/analysis/met-69767-cell.png",
+    ),
+  );
+  const transparent = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const fetch = vi.fn(
+    async (url: string) =>
+      new Response(new Uint8Array(url === cell.href ? bytes : transparent), {
+        headers: { "Content-Type": "image/png" },
+      }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("createImageBitmap", async () => ({ close: vi.fn() }));
+  vi.stubGlobal(
+    "FileReader",
+    class {
+      result = "";
+      onload?: () => void;
+      async readAsDataURL(blob: Blob) {
+        this.result =
+          "data:image/png;base64," +
+          Buffer.from(await blob.arrayBuffer()).toString("base64");
+        this.onload?.();
+      }
+    },
+  );
+  const sample = await startSample(d, "main", new AbortController().signal);
+  saveSample(d.id, sample);
+  saveSample(d.id, await reopen(d.id));
+  expect(reapplyUrl(exportDesign(d.id))).toBeUndefined();
+  const shared = snapshot(await reopen(d.id), at, d.id);
+  expect(JSON.stringify(shared).includes("/files/")).toBe(false);
+  expect((await restore(loadEngine, shared)).ok).toBe(true);
+  expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual(
+    [cell.href, mask, mask.replace("-mask.png", "-cover.png")].sort(),
+  );
+  // 工作台本来已内嵌配图的情况，文件名相同也要核对内容。
+  const embedded = exportDesign(d.id);
+  const params = embedded.outfit?.params;
+  if (!params) throw Error();
+  params.workbench = { slot: "main", paths: {} };
+  embedded.wenpus.main = embedded.wenpus.fitA_original;
+  embedded.preview = structuredClone(params.preview);
+  expect(reapplyUrl(embedded)).toBeUndefined();
+  embedded.preview = { attachments: { "analysis-0.png": "另一张图" } };
+  expect(reapplyUrl(embedded)).toContain("slot=main");
+  updateWenpu(d.id, "main", { ...d.wenpus.main, name: "编辑位图" });
+  expect(reapplyUrl(exportDesign(d.id))).toContain("slot=main");
 });
 
 it("继续编辑未指派的里纹，再一键配套仍使用原颜色和原图案", async () => {

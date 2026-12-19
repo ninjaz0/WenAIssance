@@ -5,8 +5,10 @@ import {
   type Restored,
   restore,
 } from "../../../../../packages/garment/src/sample";
+import { tryOnPath } from "../../app/design-links";
 import { useDesign } from "../../app/design-store";
 import { readSample } from "../garment/design";
+import { reapplyUrl } from "../garment/sample-source";
 import { loadEngine } from "../garment/engine";
 import { DesignCard, Steps } from "./design-card";
 import { credit } from "./poster";
@@ -41,8 +43,16 @@ function Unsupported({
 
 function Saved({ id, viewer }: { id: string; viewer: boolean }) {
   const local = useDesign(viewer ? "" : id);
-  const [result, setResult] = useState<Restored | null>();
+  const reapply = local && reapplyUrl(local);
+  const [loaded, setLoaded] = useState<{
+    design: typeof local;
+    result: Restored | null;
+  }>();
   useEffect(() => {
+    if (reapply) return;
+    function setResult(result: Restored | null) {
+      setLoaded({ design: local, result });
+    }
     if (!/^ds_[A-Za-z0-9_-]+$/.test(id)) {
       setResult(null);
       return;
@@ -64,7 +74,15 @@ function Saved({ id, viewer }: { id: string; viewer: boolean }) {
         if (!controller.signal.aborted) setResult(null);
       });
     return () => controller.abort();
-  }, [id, local]);
+  }, [id, local, reapply]);
+  if (reapply)
+    return (
+      <p role="alert">
+        上次保存的试样与工作台原稿不一致。请重新着纹后再生成设计卡。
+        <Link to={reapply}>用当前纹谱重新着纹</Link>
+      </p>
+    );
+  const result = loaded && loaded.design === local ? loaded.result : undefined;
   if (!result)
     return (
       <p role="status">
@@ -73,12 +91,13 @@ function Saved({ id, viewer }: { id: string; viewer: boolean }) {
           : "正在加载设计…"}
       </p>
     );
-  if (!result.ok) return (
-    <>
-      <Unsupported {...result} />
-      {local && <Link to={`/garment/${id}`}>去着纹</Link>}
-    </>
-  );
+  if (!result.ok)
+    return (
+      <>
+        <Unsupported {...result} />
+        {local && <Link to={tryOnPath(id, "main")}>去着纹</Link>}
+      </>
+    );
   return (
     <>
       <DesignCard {...result.sample} issues={result.issues} />
