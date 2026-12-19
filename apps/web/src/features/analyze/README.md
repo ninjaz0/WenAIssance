@@ -61,3 +61,19 @@ AI 辅助复测，Windows，`a/motif-vector` 分支。用精选图的推荐选�
 - `result.tsx` 解纹结果
 - `api.ts` 接口调用和上传前处理
 - `geometry.ts` 纯几何计算
+
+## P1 可选功能 F12 · AI 清稿与面料质感
+
+1. 服务端根目录 `.env` 设置 `IMAGE_API_PROVIDER=openai` 和 `IMAGE_API_KEY`。可用 `IMAGE_API_MODEL` 指定支持 [OpenAI Images Edits](https://developers.openai.com/api/reference/resources/images/methods/edit/) 的 GPT Image 模型，默认 `gpt-image-2.6-flare`。沿用 `ACCESS_CODE`、`DAILY_BUDGET` 和 `LLM_TIMEOUT`（默认 60 秒）。未配置时解纹与生成纹谱照常可用。
+2. 运行 `pnpm dev`，在 `/analyze` 解纹，展开“可选功能 · AI 清稿与面料质感”。展开只向本服务核对配置与对称群，选择模式不调用模型。
+3. 核对预览中的原花回、第三方模型和费用提示。仅在点击“同意发送并生成…”后才会调用模型一次。请避开人脸与隐私信息。服务端用 OpenCV 在本地筛查明显正脸，可能误检或漏检。停止等待、离开页面或更换候选会丢弃迟到的回复，已发出的调用仍可能计费。
+4. 比较原花回和两种效果，下载带角标的 SVG。结果仅在当前页面保留，不覆盖原花回，不写入纹谱或设计记录。
+5. 离线验证用 `uv run --directory services/vision pytest tests/test_image_edit.py` 和 `pnpm exec vitest run apps/web/src/features/analyze/image-edit.test.tsx`。测试使用本机 HTTP 替身和页面模拟响应，无需密钥。
+
+### 接口与边界
+
+- `GET /api/image/options/{analysis_id}` 返回可用模型和群名。`POST /api/image/edit` 只接收 `analysis_id`、`mode`（`cleanup` 或 `fabric`）、`consent: true` 和刚确认的 `model`。服务端核对模型、解纹契约和候选专属路径，只重编码该循环单元的 PNG 像素。拒绝任意文件、网址、提示词和模型替换。
+- 配额与识纹、对话共用，按 UTC 日期预占，只有连接未建立时退回。限制响应体 16 MiB、PNG 12 MiB、单边 2048 像素，仅解码 8 位 PNG。日志只记调用类型、模型、时间、状态和数值用量。
+- 结果先缩放回花回像素尺寸。用 `cell.quad` 把工作图上的中心、轴映回单元，仿射平移取最近整数像素。在周期边界上组合检测操作、去重、核对群结构，再对完整的等价位置取平均。严格对称仅针对取整后能置换像素的群操作。细节和接缝需人工复核。
+- 矩形格支持 p1、p2、pm、pg、pmm、pmg、pgg。p1 只有周期平移，不额外生成镜像。p4、p4m、p4g 需要正方形，cm、cmm 需要宽高均为偶数的带心矩形。滑移要求整数半周期。六角格、斜格、未判群、缺定位或操作不相容时，在调用模型前提示限制。
+- SVG 的 `cell` 图层内嵌对称处理后的 PNG，`ai-label` 图层在花回外的底边显示“AI 辅助设计”。元数据含模式、时间、群名、模型和参照 [GB 45438—2025 附录](https://www.tc260.org.cn/upload/2025-03-15/1742009439794081593.pdf#page=17) 的 AIGC 字段。提供者使用项目名，未做合规认证。
