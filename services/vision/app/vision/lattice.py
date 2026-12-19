@@ -27,6 +27,7 @@ POOL = 8  # 参与解释力排序的自相关候选数
 MIN_EXPLAIN = 0.05  # 留出块上解释的方差比例低于它，就不算找到了晶格
 EXPLAIN_DROP = 0.1  # 解释力比最好值低不超过 max(0.02, 10%) 都算"没有明显下降"
 MIN_PERIODS = 1.5  # 常规搜索在两个方向上要求的最少周期数
+STRIPE_MIN_SCORE = 0.5  # 条纹底散花须在细节和原图上都有强自相关
 
 
 @dataclass
@@ -117,7 +118,7 @@ def _subpixel(acf: np.ndarray, x: int, y: int) -> np.ndarray:
 
 
 def find_peaks(
-    acf: np.ndarray, min_dist: float, limit: int = 30
+    acf: np.ndarray, min_dist: float, limit: int | None = 30
 ) -> list[tuple[np.ndarray, float]]:
     """返回半平面内的峰：(位移向量, 值)，按值降序。"""
     dil = cv2.dilate(acf, np.ones((5, 5), np.uint8))
@@ -416,16 +417,69 @@ def _verified_score(acf, frac, a, b) -> float:
     return float(np.mean(ring)) if score == -1.0 else score
 
 
-def _has_two_directions(gray, mask) -> bool:
-    """平行条纹的自相关是连续的脊，脊上的数值起伏不代表第二个周期。"""
-    # 只统计邻域完整的梯度，避免把破损边缘当成第二个方向。
-    valid = cv2.erode((mask > 0).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+def _stripe_basis(
+    gray, valid, tangent, min_dist
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """条纹底上的散花可能很淡。单独检查沿条纹变化的细节能否重复。"""
+    # 用较小的核保留小纹样。只取明显偏离条纹法线的梯度，去掉硬边栅格化的阶梯。
+    fine = cv2.GaussianBlur(gray, (7, 7), 1)
+    dx = cv2.Sobel(fine, cv2.CV_32F, 1, 0)
+    dy = cv2.Sobel(fine, cv2.CV_32F, 0, 1)
+    tx, ty = tangent.astype(np.float32)
+    along = tx * dx + ty * dy
+    across = ty * dx - tx * dy
+    # 只保留偏离法线约 22° 以外的分量。均方根低于法向的 0.5% 时视为量化误差，
+    # 若连切向自身的 5% 都不足，则几乎全是随主边缘起伏的阶梯。
+    detail = np.sign(along) * np.maximum(np.abs(along) - 0.4 * np.abs(across), 0)
+    detail[~valid] = 0
+    if np.sum(detail**2) <= max(
+        0.005**2 * np.sum(across[valid] ** 2), 0.05**2 * np.sum(along[valid] ** 2)
+    ):
+        return None
+
+    # 原图的自相关在条纹方向上是一整条脊。只在细节图上找离散峰，要求两轴及对角都成立。
+    acf, frac = autocorr(detail, valid, DIAGONAL_OVERLAP)
+    peaks = find_peaks(np.where(frac >= MIN_OVERLAP, acf, 0), min_dist, limit=None)
+    # 等强的倍周期峰可能很多。先取近邻，避免远处的高峰把原胞挤掉。
+    near = sorted(
+        (p for p in peaks if p[1] >= STRIPE_MIN_SCORE), key=lambda p: np.hypot(*p[0])
+    )
+    for a, b in _bases(near[:4], min_dist):
+        if (
+            np.hypot(*a) >= min_dist
+            and _verified_score(acf, frac, a, b) >= STRIPE_MIN_SCORE
+        ):
+            return a, b
+    return None
+
+
+def _gradient_structure(gray, mask, min_dist):
+    """返回显著梯度方向数，以及有独立证据的条纹底散花晶格。"""
+    # 斜条纹栅格化后的阶梯边缘会产生横向梯度。先在搜索图上平滑，
+    # 只统计高斯核（半径 6）和 Sobel 核（半径 1）都未碰到破损或边框的像素。
+    inside = (mask > 0).astype(np.uint8)
+    valid = cv2.erode(inside, np.ones((15, 15), np.uint8), borderValue=0) > 0
     gray = gray.astype(np.float32, copy=False)
-    dx = cv2.Sobel(gray, cv2.CV_32F, 1, 0)[1:-1, 1:-1]
-    dy = cv2.Sobel(gray, cv2.CV_32F, 0, 1)[1:-1, 1:-1]
-    gradients = np.stack((dx, dy))[:, valid[1:-1, 1:-1]].astype(float)
-    low, high = np.linalg.eigvalsh(gradients @ gradients.T)
-    return low > 1e-4 * high
+    smooth = np.count_nonzero(valid) >= 64
+    if smooth:
+        coarse = cv2.GaussianBlur(gray, (13, 13), 2)
+        min_ratio = 0.005  # 次方向的梯度能量须超过主方向的 0.5%
+    else:
+        # 窄图或大量破损时完整邻域不足，保留原来的小邻域判定。
+        valid = cv2.erode(inside, np.ones((3, 3), np.uint8), borderValue=0) > 0
+        coarse = gray
+        min_ratio = 1e-4
+    dx = cv2.Sobel(coarse, cv2.CV_32F, 1, 0)
+    dy = cv2.Sobel(coarse, cv2.CV_32F, 0, 1)
+    gradients = np.stack((dx[valid], dy[valid])).astype(float)
+    (low, high), axes = np.linalg.eigh(gradients @ gradients.T)
+    if high == 0:
+        return 0, None
+    # 即使已看出两个方向，条纹占主导时，单看原图也容易把条宽当作整个花回。
+    basis = None
+    if smooth and 0 < low < high / 8:
+        basis = _stripe_basis(gray, valid, axes[:, 0], min_dist)
+    return (2 if low > min_ratio * high else 1), basis
 
 
 def _weak_axis(lat, acf, frac) -> bool:
@@ -623,13 +677,14 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
         (mask > 0).astype(np.float32),
         (max(1, round(w * f)), max(1, round(h * f))),
     )
-    if not _has_two_directions(small, small_mask):
-        return [], {"peaks": 0}
+    min_dist = max(8.0, 0.03 * min(small.shape))
+    directions, stripe = _gradient_structure(small, small_mask, min_dist)
+    if directions < 2 and stripe is None:
+        return [], {"peaks": 0, "gradient_directions": directions}
     # 取整后两轴的实际缩放比例可能不同，换回全分辨率时按轴分别除
     fxy = np.array([small.shape[1] / w, small.shape[0] / h])
     raw, frac = autocorr(prepare(small, small_mask, 1.0), small_mask, DIAGONAL_OVERLAP)
     acf = np.where(frac >= MIN_OVERLAP, raw, 0)
-    min_dist = max(8.0, 0.03 * min(small.shape))
     peaks = find_peaks(acf, min_dist)
     cands = candidates(acf, frac, min_dist, peaks=peaks)
     direct = _direct_candidate(peaks, raw, frac, min_dist)
@@ -663,6 +718,15 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
     best = pick_explained(rank_by_explain(pool, z, zmask, k))
     if best is not None and direct is not None:
         best = _check_supercell(best, direct, half, zmask, k, z)
+    if stripe is not None:
+        # 细节的周期还须能解释原图，不能凭一层碰巧重复的噪声覆盖原解。
+        a, b = stripe
+        score = _verified_score(raw, frac, a, b)
+        fit = explain(z, zmask, a * k, b * k)
+        if score >= STRIPE_MIN_SCORE and fit is not None and fit >= 0.5:
+            best = Lattice(a, b, score, fit)
+        elif directions == 1:
+            return [], {"peaks": 0, "gradient_directions": directions}
     if best is not None and best.score >= MIN_SCORE and _weak_axis(best, acf, frac):
         # 已确认单向重复主导了得分，继续平滑只会放大另一向的偶然重合。
         return [], {"peaks": len(cands), "explain": None}

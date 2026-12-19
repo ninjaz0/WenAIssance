@@ -242,10 +242,17 @@ def test_api_wallpaper_symmetry_in_work_coordinates(api):
             assert _ncc(work[m:-m, m:-m], moved[m:-m, m:-m]) > 0.9
 
 
-def test_api_single_rosette(api):
+@pytest.mark.parametrize("equal_luma", [False, True])
+def test_api_single_rosette(api, equal_luma):
     from app.core.contracts import contract_errors
 
-    img = cv2.cvtColor(rosette_image(6, True, seed=6, size=400), cv2.COLOR_GRAY2BGR)
+    gray = rosette_image(6, True, seed=6, size=400)
+    img = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+    if equal_luma:
+        # 两色的灰度均为 59，晶格搜索没有方向信息，团花仍可从原色辨认。
+        img[gray < 100] = [0, 0, 196]
+        img[gray >= 100] = [0, 100, 0]
+        assert np.all(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) == 59)
     body = api.post(
         "/api/analyze", files={"file": ("r.png", _png(img), "image/png")}
     ).json()

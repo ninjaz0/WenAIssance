@@ -335,6 +335,57 @@ def test_api_drops_unusable_candidates(api, images, monkeypatch):
     assert contract_errors("analysis", body) == []
 
 
+@pytest.mark.parametrize("angle", [5, 15])
+def test_oblique_stripes_use_the_work_image_without_a_false_rosette(api, angle):
+    y, x = np.indices((192, 256))
+    theta = np.deg2rad(angle)
+    coord = x * np.cos(theta) + y * np.sin(theta)
+    img = (120 + 70 * np.sin(2 * np.pi * coord / 36)).astype(np.uint8)
+    resp = api.post("/api/analyze", files={"file": ("x.png", _png(img), "image/png")})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["composition"] == "unknown" and body["symmetry"] is None
+    assert not body["lattices"] and body["cell"] is None and body["chosen"] is None
+    assert (
+        body["wenpu_draft"]["motifs"]["cell"]["href"] == f"/files/work/{body['id']}.png"
+    )
+    assert contract_errors("analysis", body) == []
+
+
+@pytest.mark.parametrize(
+    ("angle", "hard", "radius", "contrast"),
+    [
+        (0, True, 4, 30),
+        (0, True, 6, 60),
+        (15, True, 6, 30),
+        (15, True, 6, 60),
+        (0, False, 6, 40),
+        (15, False, 10, 80),
+        (30, False, 6, 40),
+    ],
+)
+def test_striped_ground_keeps_the_full_dot_repeat(api, angle, hard, radius, contrast):
+    # 条纹每 20 像素重复，散花的完整花回是 48 × 40，不能按条宽截断。
+    y, x = np.indices((320, 320))
+    t = np.deg2rad(angle)
+    u = x * np.cos(t) + y * np.sin(t)
+    v = -x * np.sin(t) + y * np.cos(t)
+    wave = np.sin(v * (2 * np.pi / 20))
+    dots = np.hypot((u + 24) % 48 - 24, (v + 20) % 40 - 20) < radius
+    gray = 125 + 110 * (np.sign(wave) if hard else wave) + contrast * dots
+    img = np.clip(gray, 0, 255).astype(np.uint8)
+    resp = api.post("/api/analyze", files={"file": ("x.png", _png(img), "image/png")})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert contract_errors("analysis", body) == []
+    assert body["composition"] == "wallpaper" and body["chosen"] == 0
+    a = np.array([np.cos(t), np.sin(t)]) * 48
+    b = np.array([-np.sin(t), np.cos(t)]) * 40
+    lat = body["lattices"][0]
+    assert same_lattice(a, b, lat["a"], lat["b"], tol=0.05), lat
+    assert body["wenpu_draft"]["motifs"]["cell"]["href"] == body["cell"]["image"]
+
+
 def test_api_all_candidates_unusable_means_no_lattice(api, images, monkeypatch):
     from app.vision import analyze as engine
 
