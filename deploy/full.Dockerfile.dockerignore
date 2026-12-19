@@ -1,0 +1,16 @@
+**
+!services/vision/pyproject.toml
+!services/vision/uv.lock
+!services/vision/app/**/*.py
+!contracts/*.schema.json
+!data/colors/traditional.csv
+!data/kb/*.yaml
+!data/refs/manifest.jsonl
+!eval/e2/curated.json
+!eval/e3/bundle.py
+!eval/e3/curated.py
+!eval/e3/playback.py
+!deploy/full.py
+!deploy/snapshots.py
+!apps/web/dist/index.html
+!apps/web/dist/assets/**/*
