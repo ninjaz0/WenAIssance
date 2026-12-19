@@ -84,6 +84,10 @@ def main():
     if args.live and args.prepare:
         parser.error("--live 已包含精选图准备，无需同时指定 --prepare")
     settings = load_settings()
+    if args.live and settings.recognize_upstream:
+        parser.error(
+            "预热需要直接连接指定视觉模型，请在本次进程中清空 RECOGNIZE_UPSTREAM"
+        )
     if args.live and not (settings.llm_vision_model and settings.llm_base_url):
         parser.error("请先在服务端配置真实视觉模型")
     ref_dir = settings.var_dir / "refs"

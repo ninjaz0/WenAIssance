@@ -113,6 +113,10 @@ def test_env_example_keys_known():
         "LLM_VISION_MODEL",
         "LLM_TEXT_MODEL",
         "LLM_TIMEOUT",
+        "RECOGNIZE_UPSTREAM",
+        "RECOGNIZE_TOKEN",
+        "RECOGNIZE_TIMEOUT",
+        "RECOGNIZE_REVISION",
         "ACCESS_CODE",
         "DAILY_BUDGET",
     }

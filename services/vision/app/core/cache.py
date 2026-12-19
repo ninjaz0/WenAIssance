@@ -35,7 +35,11 @@ def engine_fingerprint(kind: str = "analyze") -> str:
     vision = APP / "vision"
     files = [APP / "routers" / f"{kind}.py", vision / "imageio.py"]
     if kind == "recognize":
-        files += [vision / "recognition.py", vision / "embed.py"]
+        files += [
+            vision / "recognition.py",
+            vision / "embed.py",
+            APP / "core" / "upstream.py",
+        ]
     else:
         files += sorted(
             p

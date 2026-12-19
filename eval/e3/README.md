@@ -9,6 +9,26 @@
 
 进度保存在当前设备的浏览器里。请勿在同一浏览器中同时编辑同一份文件。换设备、移动目录或清理浏览器数据前，先用“备份”下载当前任务的 JSON，之后选择相同任务和署名恢复。“导出结果”用于交付，E3 表中的空行请保留。
 
+### 收齐标注后检查与计分
+
+把统一标注页导出的 `e2-*.jsonl`、`f2-*.jsonl` 各一份和 `e3-*.csv` 两份按原文件名放入 `var/eval/inbox/`，或用 `--folder` 指定其他目录。每人每组只保留一份最新导出，旧版移到别处。程序不读取浏览器进度和 JSON 备份。
+
+```console
+uv run --project services/vision python eval/e3/inbox.py
+```
+
+默认逐组只读预检，不调用模型。缺件、多份同组导出、标注不完整或核验失败时报告原因并返回非零状态。E2、F2 依赖 #45 的固定样本和计分器，缺少该改动时只统计收到的张数。E3 单独可查，不依赖 #45。程序无法代替人工确认署名、选区或依据。
+
+按需单独运行已通过预检的一组。E2、F2 重新解纹并核对工作图尺寸，更新 `var/eval/e2/score/<组名>/` 的报告，历史结果如需保留请先另存。E3 按输入指纹续跑。命令不改写标注文件和正式评测汇总。
+
+```console
+uv run --project services/vision python eval/e3/inbox.py --run e2
+uv run --project services/vision python eval/e3/inbox.py --run f2
+node eval/e3/demo.mjs --e3 inbox
+```
+
+E3 启动器使用默认 `var/` 中的完整参考库、向量、DINOv2、Qwen3-VL-2B 及 [llama.cpp 和 embed 环境](demo.md)。首次运行先执行 `node eval/e3/demo.mjs --setup`。用 `node eval/e3/demo.mjs --e3 smoke` 可在五张开发图上试跑两组模型，全程不接触正式候选图。启动器仅在本机 19383 端口启动模型，临时密钥由进程传递，退出时关闭模型。正式模式经收件检查后才推理，补采表须另加 `--supplement`。若已按下文另行在 19381 启动模型，也可用 `uv run --project services/vision --group embed python eval/e3/inbox.py --run e3`。
+
 #### 保存失败时
 
 1. 先保留当前页面，点“下载备份”，确认 JSON 文件已经下载。如果已经关掉页面，用原浏览器打开原路径，选择同一任务和批次，填写原署名，检查已完成数和草稿。旧版成功写入的记录可以继续使用。
@@ -42,9 +62,9 @@ uv run --project services/vision python eval/e3/guide.py
 uv run --project services/vision python eval/e3/guide.py --supplement --download
 ```
 
-把 `var/eval/guide/label-e3-supplement.zip` 分给两位复核人。包内只有 4 张大都会 CC0 原图和离线标注页。补采结果、进度文件和备份均以 `supplement-e3-` 开头，单独保存。请勿拿补采 CSV 覆盖原表或直接交给正式评测脚本。
+把 `var/eval/guide/label-e3-supplement.zip` 分给两位复核人。包内只有 4 张大都会 CC0 原图和离线标注页。补采结果、进度文件和备份均以 `supplement-e3-` 开头，单独保存。请勿拿补采 CSV 覆盖原表。
 
-两人独立完成后，再对照[补采来源与疑点](supplement.md)核查分歧。所有补采记录都是草稿。要纳入正式批次，须另行确认清单、复核记录及数据隔离。
+两人独立完成后，再对照[补采来源与疑点](supplement.md)核查分歧。所有初筛记录都是草稿。确认清单、复核记录及数据隔离后，另将两份 `supplement-e3-*.csv` 放入收件目录，在预检和 E3 运行命令中均加 `--supplement`。直接使用 `agree.py` 或 `evaluate.py` 时则加 `--supplement 补采甲.csv 补采乙.csv`。两批分别核对编号、署名和结论，合并查重且只采纳双方一致保留的标签。默认仍仅使用原批 190 张。若本地有 #45 的 E2 清单，还会比对编号、图片地址和摘要。
 
 ## 独立测试图候选
 
