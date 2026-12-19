@@ -14,6 +14,7 @@ import {
   runAgent,
 } from "../../../../../packages/agent/src/index";
 import { diff } from "../../../../../packages/wenpu/src/index";
+import { useAccessCode } from "../../app/access-code";
 import { complexity, guard, PreviewLimitError } from "./complexity";
 
 const baseUrl = import.meta.env.VITE_API_BASE ?? "";
@@ -89,6 +90,7 @@ export function matchesBase(base: Base, design: Design, slot: string) {
 }
 
 export function useChat(design: Design, slot: string) {
+  const { rejectCode } = useAccessCode();
   const w = design.wenpus[slot];
   const [reply, setReply] = useState<Reply>();
   const active = useRef<AbortController | null>(null);
@@ -186,13 +188,11 @@ export function useChat(design: Design, slot: string) {
         (error instanceof Error && error.name === "AbortError")
       )
         setReply({ ...message, phase: "cancelled" });
-      else
-        setReply({
-          ...message,
-          phase: "error",
-          rounds: completed,
-          ...failure(error),
-        });
+      else {
+        const info = failure(error);
+        if (info.needsCode) rejectCode(accessCode);
+        setReply({ ...message, phase: "error", rounds: completed, ...info });
+      }
     } finally {
       if (active.current === controller) active.current = null;
     }

@@ -1,6 +1,8 @@
+import { page } from "../../app/page";
 import type { FeatureRoute } from "../../app/shell";
-import AnalyzePage from "./analyze";
 import "./style.css";
+
+const AnalyzePage = await page(() => import("./analyze"), "识纹与解纹");
 
 export default [
   {

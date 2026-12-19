@@ -8,8 +8,10 @@ import {
   useState,
 } from "react";
 import {
+  generatePath,
   Link,
   matchPath,
+  matchRoutes,
   Route,
   Routes,
   useLocation,
@@ -42,10 +44,29 @@ export const navigation = routes
 /** 旧页面淡出的毫秒数。粒子在点击时就起飞，新页面在它们飞到一半时换上。 */
 const LEAVE = 280;
 
-function NavigationLink({ path, nav, here }: NavRoute & { here: string }) {
+// 只在同一份本机设计的页面间传递编号。只读分享页不能成为可编辑设计的来源。
+function destination(route: NavRoute, pathname: string, search: string) {
+  const found = matchRoutes(routes, pathname)?.at(-1);
+  const id = found?.params.designId;
+  const fallback = route.nav.href ?? route.path;
+  if (!id || !route.path.includes(":designId")) return fallback;
+  const workbench = found.route.path === "/workbench/:designId";
+  if (id === "demo" && !workbench && !pathname.startsWith("/result/")) return fallback;
+  const designId = id === "demo" ? "ds_demo" : id;
+  if (!/^ds_[A-Za-z0-9_-]+$/.test(designId)) return fallback;
+  if (found.route.path === route.path) return pathname + search;
+  const path = generatePath(route.path, { designId });
+  if (workbench && route.path === "/garment/:designId") {
+    const slot = new URLSearchParams(search).get("slot") || "main";
+    return path + "?" + new URLSearchParams({ from: "workbench", slot });
+  }
+  return path;
+}
+
+function NavigationLink({ path, nav, here, to }: NavRoute & { here: string; to: string }) {
   const active = matchPath(path, here);
   return (
-    <Link to={nav.href ?? path} aria-current={active ? "page" : undefined}>
+    <Link to={to} aria-current={active ? "page" : undefined}>
       {nav.label}
     </Link>
   );
@@ -61,7 +82,7 @@ function Navigation({ heading }: { heading: string | null }) {
   const pill = useRef<HTMLSpanElement>(null);
   const lens = useRef<HTMLSpanElement>(null);
   const glide = useRef<Glide | null>(null);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const here = heading ?? pathname;
   useLayoutEffect(() => {
     const nav = ref.current;
@@ -122,7 +143,7 @@ function Navigation({ heading }: { heading: string | null }) {
     <nav aria-label="主导航" className="st-nav" ref={ref}>
       <span className="st-nav-pill" aria-hidden="true" ref={pill} />
       {navigation.map((route) => (
-        <NavigationLink key={route.path} {...route} here={here} />
+        <NavigationLink key={route.path} {...route} here={here} to={destination(route,pathname,search)} />
       ))}
       <span className="st-nav-lens" aria-hidden="true" ref={lens}>
         {navigation.map((route) => (
@@ -289,6 +310,7 @@ export function Shell() {
             </Link>
           </strong>
           <Navigation heading={heading} />
+          <Link to="/about" className="st-about" aria-label="关于与合规">关于</Link>
         </div>
       </header>
       <main

@@ -2,7 +2,12 @@ import { type KbEntry, validateWenpu } from "@wenaissance/contracts";
 import * as engine from "@wenaissance/wenpu";
 import { applyOps, check, renderTile } from "@wenaissance/wenpu";
 import { expect, it, vi } from "vitest";
-import { type ChatRequest, isCheckerMessage, runWish } from "../index.ts";
+import {
+  type ChatRequest,
+  isCheckerMessage,
+  runWish,
+  wishSuggestions,
+} from "../index.ts";
 import { blank } from "../wish-recipe.ts";
 import {
   business,
@@ -16,6 +21,28 @@ import {
 const colors = ["#F6E6CB", "#A33824", "#263F3C", "#C49F60"];
 const wish = "祝外婆长寿安康";
 const success = { motifs: [choice(longevity)] };
+
+it("只推荐能通过核验、检索和绘图检查的示例，寓意为空时仍可按名称选纹", () => {
+  const meander = fixture("meander", "回纹", "");
+  const entries = [
+    draft,
+    wedding,
+    meander,
+    fixture("other", "未绑定", "长寿安康"),
+    { ...business, citations: [" "] },
+  ];
+  expect(wishSuggestions(entries, [wish, "新婚", "开业大吉", "回纹"])).toEqual([
+    "新婚",
+    "回纹",
+    wedding.name,
+  ]);
+  expect(wishSuggestions([meander], [wish])).toEqual(["回纹"]);
+  expect(wishSuggestions([draft], [wish])).toContain("暂无已核验");
+  expect(wishSuggestions([wedding, wedding], [wish])).toContain("未通过校验");
+  expect(
+    wishSuggestions([{ ...longevity, citations: [" "] }], [wish]),
+  ).toContain("暂无可绘制");
+});
 
 function scripted(...responses: unknown[]) {
   return vi.fn(async (_request: ChatRequest) => {

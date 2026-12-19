@@ -4,6 +4,8 @@ import {
   type Sample,
 } from "../../../../../packages/garment/src/sample";
 
+import { useAccessCode } from "../../app/access-code";
+
 // 服务端会重新分配设计编号。这里的随机串只用于方案编号，
 // 用 getRandomValues 以便在局域网 HTTP 地址上也能运行。
 function randomId() {
@@ -14,12 +16,13 @@ function randomId() {
 }
 
 export function Share({ sample }: { sample: Sample }) {
+  const { code, setCode, rejectCode } = useAccessCode("");
   const [saving, setSaving] = useState(false);
   const [link, setLink] = useState("");
   const [message, setMessage] = useState("");
   const [qrError, setQrError] = useState(false);
   const [requiresCode, setRequiresCode] = useState(false);
-  async function save(code: string) {
+  async function save(value: string) {
     setSaving(true);
     setMessage("");
     try {
@@ -27,13 +30,14 @@ export function Share({ sample }: { sample: Sample }) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(code ? { "X-Access-Code": code } : {}),
+          ...(value ? { "X-Access-Code": value } : {}),
         },
         body: JSON.stringify(
           snapshot(sample, new Date().toISOString(), `ds_${randomId()}`),
         ),
       });
       if ([401, 403].includes(response.status)) {
+        rejectCode(value);
         setRequiresCode(true);
         setMessage("请输入服务访问码。");
         return;
@@ -104,14 +108,17 @@ export function Share({ sample }: { sample: Sample }) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const data = new FormData(e.currentTarget);
-            void save(String(data.get("code") ?? ""));
+            if (saving) return;
+            const value = requiresCode ? String(new FormData(e.currentTarget).get("code") ?? "").trim() : code.trim();
+            if (requiresCode) setCode(value);
+            void save(value);
           }}
         >
           <span>
             {sample.collection
               ? "获得链接的人将能读取整份原始纹谱、引用的 PNG 及其元数据、来源和操作记录。请确认有权分享且不含隐私信息。"
               : "保存后，获得链接的人可以查看此试样。"}
+            {sample.recognition && " 分享内容含 AI 识纹摘要和模型名。"}
             {["localhost", "127.0.0.1"].includes(location.hostname)
               ? " 当前链接仅限本机。"
               : ""}
@@ -119,6 +126,7 @@ export function Share({ sample }: { sample: Sample }) {
           {requiresCode && (
             <input
               name="code"
+              disabled={saving}
               type="password"
               autoComplete="off"
               placeholder="访问码"

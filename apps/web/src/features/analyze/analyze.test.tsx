@@ -51,6 +51,7 @@ afterEach(async () => {
   await act(() => root.unmount());
   document.body.replaceChildren();
   localStorage.clear();
+  sessionStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -64,6 +65,7 @@ async function open(path = "/analyze") {
       </MemoryRouter>,
     ),
   );
+  await act(() => vi.dynamicImportSettled());
 }
 
 /** 轮询直到 get 不再抛错；每轮让出一次事件循环并刷新 React 状态。 */
@@ -576,6 +578,7 @@ it("访问码提交后立即收起表单，不能重复提交；迟到的鉴权�
   expect(screen.queryByLabelText("访问码")).toBeNull();
 
   await wrong.open();
+  expect(sessionStorage.length).toBe(0);
   expect(screen.getByRole("alert").textContent).toBe("访问码不对，请重新输入");
   replies.push({ status: 200, body: base });
   fireEvent.change(screen.getByLabelText("访问码"), {
@@ -583,6 +586,7 @@ it("访问码提交后立即收起表单，不能重复提交；迟到的鉴权�
   });
   await click("继续");
   expect(headers(2).get("X-Access-Code")).toBe("right");
+  expect(sessionStorage.getItem("wenaissance:workbench:access-code")).toBe("right");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByLabelText("访问码")).toBeNull();
 });

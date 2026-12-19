@@ -72,8 +72,7 @@ type Candidate = {
   score: number;
 };
 
-export function shortlist(wish: string, kb: unknown): Candidate[] | string {
-  if (!wish.trim()) return "请先输入祝愿或场合。";
+function verifiedEntries(kb: unknown): KbEntry[] | string {
   if (
     !Array.isArray(kb) ||
     !kb.every((entry) => validateKbEntry(entry)) ||
@@ -82,10 +81,22 @@ export function shortlist(wish: string, kb: unknown): Candidate[] | string {
     return "知识库未通过校验，无法以意生纹。";
   const verified = kb.filter((e) => e.verified.status === "verified");
   if (!verified.length) return "知识库暂无已核验条目，无法以意生纹。";
+  return verified;
+}
+
+function citedMatch(entry: KbEntry, wish: string) {
+  const hit = match(entry, wish);
+  if (hit?.quote.trim() && entry.citations.some((c) => c.trim())) return hit;
+}
+
+export function shortlist(wish: string, kb: unknown): Candidate[] | string {
+  if (!wish.trim()) return "请先输入祝愿或场合。";
+  const verified = verifiedEntries(kb);
+  if (typeof verified === "string") return verified;
   const matches: Candidate[] = [];
   for (const entry of verified) {
-    const hit = match(entry, wish);
-    if (hit?.quote.trim() && entry.citations.some((c) => c.trim()))
+    const hit = citedMatch(entry, wish);
+    if (hit)
       // 检索与模型回复之间可能有多次异步调用，校验和检查都使用同一份核验快照。
       matches.push({ entry: structuredClone(entry), ...hit });
   }
@@ -96,6 +107,25 @@ export function shortlist(wish: string, kb: unknown): Candidate[] | string {
   return supported
     .sort((a, b) => b.score - a.score || (a.entry.id < b.entry.id ? -1 : 1))
     .slice(0, 6);
+}
+
+// 入口与正式生成用同一套检索条件。没有适用的祝愿示例时，可按已核验的名称选纹。
+export function wishSuggestions(
+  kb: unknown,
+  examples: readonly string[],
+): string[] | string {
+  const entries = verifiedEntries(kb);
+  if (typeof entries === "string") return entries;
+  const drawable = entries.filter((entry) => motifs.has(entry.id));
+  const suggestions = examples.filter((text) =>
+    drawable.some((entry) => citedMatch(entry, text)),
+  );
+  const names = drawable
+    .filter((entry) => citedMatch(entry, entry.name))
+    .map((entry) => entry.name);
+  return suggestions.length || names.length
+    ? [...new Set([...suggestions, ...names])]
+    : "已核验条目中暂无可绘制且有引文的母题，无法以意生纹。";
 }
 
 export type WishChoice = {

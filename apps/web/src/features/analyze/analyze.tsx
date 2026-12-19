@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { useNavigate } from "react-router";
+import { useAccessCode } from "../../app/access-code";
 import { createDesign, setRecognition } from "../../app/design-store";
 import {
   ApiError,
@@ -75,7 +76,7 @@ export default function AnalyzePage() {
   const [active, setActive] = useState<Job["kind"] | null>(null);
   const busy = active !== null;
   const [error, setError] = useState("");
-  const [code, setCode] = useState("");
+  const { code, setCode, rejectCode } = useAccessCode();
   const [pending, setPending] = useState<Job | null>(null);
 
   // 图片版本：每次选图、读图失败、离开页面都加一，旧的准备和请求一律作废。
@@ -177,7 +178,7 @@ export default function AnalyzePage() {
   // 框选每次修改都会换一个对象，连改回原位置也不能误用此前的候选。
   const stale = result !== null && result.selection !== selection;
 
-  async function run(job: Job, accessCode = code) {
+  async function run(job: Job, accessCode = code.trim()) {
     if (!image || controller.current) return;
     const box = mode === "full" ? null : roi;
     if (job.kind !== "choose" && box) {
@@ -245,6 +246,7 @@ export default function AnalyzePage() {
         err instanceof ApiError &&
         (err.status === 401 || err.status === 403)
       ) {
+        rejectCode(accessCode);
         setPending(job);
         setError(
           accessCode

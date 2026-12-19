@@ -81,6 +81,15 @@ html {
   font: 600 17px var(--display);
   letter-spacing: 0.28em;
 }
+.st-about {
+  justify-self: end;
+  color: var(--muted);
+  font-size: 14px;
+  padding: 10px 0 10px 10px;
+}
+.st-about:hover {
+  color: inherit;
+}
 .st-bar .shell-brand {
   gap: 12px;
 }
@@ -287,6 +296,10 @@ html {
   .st-bar {
     grid-template-columns: 1fr;
     justify-items: center;
+  }
+  .st-about {
+    position: absolute;
+    right: 20px;
   }
   .st-bar strong {
     justify-self: center;

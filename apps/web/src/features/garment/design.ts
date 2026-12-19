@@ -3,6 +3,7 @@ import {
   validateOutfit,
   type Wenpu,
 } from "@wenaissance/contracts";
+import { slots } from "../../../../../packages/garment/src/derive";
 import { skirt } from "../../../../../packages/garment/src/pleat";
 import {
   restore,
@@ -119,6 +120,7 @@ export async function startSample(
     ),
     refs: design.source.refs,
     steps: design.steps,
+    recognition: design.recognition,
   };
 }
 
@@ -139,7 +141,11 @@ export function saveSample(id: string, sample: Sample) {
   const outfit = {
     ...next.outfit,
     patterns,
-    params: { ...next.outfit.params, preview: next.preview },
+    params: {
+      ...next.outfit.params,
+      preview: next.preview,
+      sampleKeys: Object.keys(next.wenpus),
+    },
   };
   if (!validateOutfit(outfit)) throw Error("当前方案不符合着纹契约");
   for (const [key, w] of Object.entries(next.wenpus))
@@ -157,10 +163,14 @@ export function readSample(design: Design) {
   const outfit = design.outfit;
   const prefix = outfit?.patterns.main?.match(/^fit[AB]_/)?.[0];
   if (!outfit || !prefix) return restore(loadEngine, design);
+  // 槽位组会被复用。只读这次保存的键，旧方案没有清单时不猜测原稿归属。
+  const keys = outfit.params.sampleKeys;
+  const active =
+    Array.isArray(keys) && keys.includes("original")
+      ? [...slots, "original"]
+      : slots;
   const wenpus = Object.fromEntries(
-    Object.entries(design.wenpus)
-      .filter(([k]) => k.startsWith(prefix))
-      .map(([k, w]) => [k.slice(prefix.length), w]),
+    active.map((key) => [key, design.wenpus[prefix + key]]),
   );
   const patterns = Object.fromEntries(
     Object.entries(outfit.patterns).map(([role, key]) => [
@@ -168,10 +178,14 @@ export function readSample(design: Design) {
       key.slice(prefix.length),
     ]),
   );
-  return restore(loadEngine, {
-    ...design,
-    wenpus,
-    outfit: { ...outfit, patterns },
-    preview: outfit.params.preview,
-  });
+  return restore(
+    loadEngine,
+    {
+      ...design,
+      wenpus,
+      outfit: { ...outfit, patterns },
+      preview: outfit.params.preview,
+    },
+    "editable",
+  );
 }

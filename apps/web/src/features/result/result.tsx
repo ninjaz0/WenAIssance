@@ -15,6 +15,7 @@ const time = new Intl.DateTimeFormat("zh-CN", {
 
 function hasAi(design: Design) {
   return (
+    !!design.recognition ||
     design.steps.some((step) => step.actor === "ai") ||
     Object.values(design.wenpus).some((w) => w.provenance.ai.length > 0)
   );
@@ -72,7 +73,7 @@ export default function Result() {
   const { designId = "" } = useParams();
   const design = useDesign(designId);
   if (!design) return <Missing id={designId} />;
-  const id = designId;
+  const id = design.id;
   const wenpu = design.wenpus.main ?? Object.values(design.wenpus)[0];
   const outfit = design.outfit;
   const ai = hasAi(design);
@@ -158,9 +159,11 @@ export default function Result() {
       </div>
 
       <div className="rs-actions">
-        <Link to={`/card/${id}`} className="rs-pill">
-          生成设计卡
-        </Link>
+        {outfit ? (
+          <Link to={`/card/${id}`} className="rs-pill">查看设计卡</Link>
+        ) : (
+          <Link to={`/garment/${id}`} className="rs-pill">先着纹，再生成设计卡</Link>
+        )}
         <Link to={`/workbench/${id}`} className="rs-ghost">
           继续创纹 <span aria-hidden="true">→</span>
         </Link>

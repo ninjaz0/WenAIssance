@@ -376,7 +376,7 @@ export default function Workbench() {
   const design = useDesign(designId);
   // 跨新建时的路由切换只保留本次生成说明。纹谱和引文随设计存储持久化。
   const [receipt, setReceipt] = useState<WishReceipt>();
-  if (!design || !Object.hasOwn(design.wenpus, slot))
+  if (!design || /^fit[AB]_/.test(slot) || !Object.hasOwn(design.wenpus, slot))
     return (
       <Panel className="wb-missing">
         <h1>创纹工作台</h1>
