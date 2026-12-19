@@ -1,0 +1,135 @@
+.hm-page {
+  display: grid;
+  gap: 56px;
+}
+.hm-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: clamp(24px, 5vw, 64px);
+  align-items: center;
+}
+.hm-kicker {
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: 0.2em;
+}
+.hm-hero h1 {
+  margin: 14px 0 18px;
+  font-size: clamp(30px, 4.4vw, 48px);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.hm-lead {
+  max-width: 34em;
+  font-size: 17px;
+  line-height: 1.9;
+}
+.hm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 28px 0 14px;
+}
+.hm-actions .ui-button {
+  min-height: 44px;
+  padding-inline: 20px;
+  text-decoration: none;
+}
+.hm-actions .ui-button:focus-visible,
+.hm-steps a:focus-visible,
+.hm-foot a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.hm-note,
+.hm-foot {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
+.hm-figure {
+  margin: 0;
+}
+.hm-figure svg {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--vermilion);
+  border-radius: var(--radius);
+}
+.hm-figure figcaption {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.hm-xray {
+  fill: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.hm-lattice {
+  stroke: var(--vermilion);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.hm-cell {
+  fill: color-mix(in srgb, var(--vermilion) 12%, transparent);
+  stroke: var(--vermilion);
+  stroke-width: 3;
+}
+.hm-split {
+  stroke: var(--vermilion);
+  stroke-width: 2;
+}
+.hm-page h2 {
+  margin-bottom: 20px;
+  font: 600 24px var(--serif);
+}
+.hm-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.hm-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  counter-increment: step;
+}
+.hm-steps h3 {
+  font: 600 20px var(--serif);
+}
+.hm-steps h3::before {
+  content: counter(step) "　";
+  color: var(--vermilion);
+}
+.hm-steps p {
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.hm-steps a,
+.hm-foot a {
+  color: var(--vermilion);
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+@media (max-width: 960px) {
+  .hm-steps {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .hm-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hm-figure {
+    max-width: 360px;
+  }
+}
