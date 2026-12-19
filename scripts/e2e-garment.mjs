@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const base = new URL(process.argv[2] ?? "http://127.0.0.1:5173");
@@ -40,6 +41,18 @@ try {
       ),
       click("保存并生成只读链接"),
     ]);
+    if (response.ok()) {
+      const { id } = await response.json();
+      const expected = { ...response.request().postDataJSON(), id };
+      const actual = await page.request.get(
+        new URL(`/api/designs/${id}`, base).href,
+      );
+      assert.equal(actual.status(), 200);
+      assert(
+        isDeepStrictEqual(await actual.json(), expected),
+        "只读分享未原样保存设计",
+      );
+    }
     return response.status();
   }
   let prompts = 0;
@@ -212,7 +225,49 @@ try {
     const image = (el) => el.toDataURL();
     const original = await page.locator("dialog canvas").evaluate(image);
     const saved = await tab.locator(".dc-hero canvas").evaluate(image);
-    assert(original === saved, "分享页预览与原设计卡不一致");
+    if (original !== saved) {
+      assert.equal(name, "马面裙", "平面预览与原设计卡不一致");
+      // Edge 的两个 3D 上下文偶有个位数像素的舍入差。尺寸与透明度仍须完全一致。
+      const diff = await tab.evaluate(
+        async (urls) => {
+          const [a, b] = await Promise.all(
+            urls.map(async (url) => {
+              const img = new Image();
+              img.src = url;
+              await img.decode();
+              const canvas = document.createElement("canvas");
+              canvas.width = img.width;
+              canvas.height = img.height;
+              const ctx = canvas.getContext("2d");
+              ctx.drawImage(img, 0, 0);
+              return ctx.getImageData(0, 0, img.width, img.height);
+            }),
+          );
+          if (a.width !== b.width || a.height !== b.height)
+            throw Error("预览尺寸不一致");
+          let changed = 0;
+          let max = 0;
+          for (let i = 0; i < a.data.length; i += 4) {
+            if (a.data[i + 3] !== b.data[i + 3])
+              throw Error("预览透明度不一致");
+            const d = Math.max(
+              Math.abs(a.data[i] - b.data[i]),
+              Math.abs(a.data[i + 1] - b.data[i + 1]),
+              Math.abs(a.data[i + 2] - b.data[i + 2]),
+            );
+            if (d) changed++;
+            max = Math.max(max, d);
+          }
+          return { changed, max, total: a.width * a.height };
+        },
+        [original, saved],
+      );
+      console.log("马面裙 3D 预览逐像素差异", diff);
+      assert(
+        diff.max <= 1 && diff.changed * 10000 <= diff.total,
+        "分享页 3D 预览差异过大",
+      );
+    }
     assert.equal(await tab.evaluate(() => document.body.scrollWidth), 390);
     await tab.close();
     await click("关闭");
