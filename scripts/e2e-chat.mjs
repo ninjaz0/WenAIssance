@@ -27,6 +27,7 @@ const report = {
   analysis: "cache",
   chat: "local-llama-server",
   promptedConflict: true,
+  discardFormatExample: true,
   rounds: [],
   passed: false,
 };
@@ -112,7 +113,7 @@ async function propose(page, instruction, scenario) {
   await button(page, "发送").click();
   const reply = page
     .locator(".wb-reply")
-    .filter({ hasText: /通过 · 等待采用|已回滚|请求中断/ });
+    .filter({ hasText: /通过 · 等待采用|已回滚|请求中断|纹谱没有变化/ });
   await page.locator(".wb-request").filter({ hasText: instruction }).waitFor();
   await reply
     .or(page.locator(".wb-reply + [role=alert]"))
@@ -257,7 +258,8 @@ async function run() {
   report.step = "放弃候选";
   await propose(
     page,
-    "请把 motifs 图层的对称群改为 p2，其他属性全部保持原样。只使用一次 set_group 操作。",
+    "请把 motifs 图层改为 p2。只输出一个 set_group 操作，按这个格式填写图层名和群名：" +
+      '{"ops":[{"op":"set_group","layer":"图层名","group":"群名"}]}',
     "discard",
   );
   await click("放弃");
