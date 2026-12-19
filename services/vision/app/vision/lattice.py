@@ -16,6 +16,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from .cell import fits, normalize
 from .geom import cross
 
 SEARCH_LONG_SIDE = 512
@@ -38,6 +39,15 @@ class Lattice:
     @property
     def area(self) -> float:
         return abs(cross(self.a, self.b))
+
+    def fits_work(
+        self, shape: tuple[int, int], scale: float | np.ndarray = 1.0
+    ) -> bool:
+        """有些斜格归一后要跨多个单元，矩形花回可能超出工作图。"""
+        try:
+            return fits(shape, normalize(self.a / scale, self.b / scale))
+        except ValueError:
+            return False
 
 
 def prepare(gray: np.ndarray, mask: np.ndarray, blur: float) -> np.ndarray:
@@ -458,6 +468,15 @@ def _recover(half, mask, min_dist) -> list[Lattice]:
     return []
 
 
+def _centered_primitive(direct, acf, frac, min_dist):
+    """带心格的两个最强峰可能只给出常规胞。两条半对角线都有证据才尝试原胞。"""
+    a, b = reduce_basis((direct.a + direct.b) / 2, (direct.b - direct.a) / 2)
+    if np.hypot(*a) < min_dist:
+        return None
+    score = _verified_score(acf, frac, a, b)
+    return Lattice(a, b, score) if score >= MIN_SCORE else None
+
+
 def _check_supercell(best, direct, half, mask, k, z):
     """远处的高峰可能拼出跨很多个花回的超胞。用最强峰直接构成的原胞复核。"""
     if direct.area > 0.6 * best.area:
@@ -614,6 +633,9 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
     peaks = find_peaks(acf, min_dist)
     cands = candidates(acf, frac, min_dist, peaks=peaks)
     direct = _direct_candidate(peaks, raw, frac, min_dist)
+    # 在排序之前排除无法切出的直取解，否则它会挤掉原候选，最后只剩自己的倍周期变体。
+    if direct is not None and not direct.fits_work(gray.shape, fxy):
+        direct = None
     # 候选池：自相关得分最高的几组、得分接近时面积最小的一组（干净的图上各种超胞得分
     # 几乎一样，最小原胞不一定排得进前几），以及它们的半周期、倍周期变体
     by_acf = sorted(cands, key=lambda c: -c.score)[:POOL]
@@ -622,6 +644,9 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
     pool = list(by_acf) + seeds[:1]
     if direct is not None:
         pool.append(direct)
+        primitive = _centered_primitive(direct, raw, frac, min_dist)
+        if primitive is not None and primitive.fits_work(gray.shape, fxy):
+            pool.append(primitive)
     for c in seeds:
         pool += variants(c, acf, frac, min_dist)
 
