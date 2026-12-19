@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { openShare, shareUrl, verifyShareQr } from "./e2e-qr.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const base = new URL(process.argv[2] ?? "http://127.0.0.1:5173");
@@ -53,7 +54,7 @@ try {
         "只读分享未原样保存设计",
       );
     }
-    return response.status();
+    return response;
   }
   let prompts = 0;
   await page.goto(new URL("/garment/demo", base).href);
@@ -179,8 +180,8 @@ try {
     assert.equal(png.readUInt32BE(16), 1920);
     assert.equal(png.readUInt32BE(20), 1350);
     // 同一标签页会复用访问码，等到服务明确拒绝后再检查输入框。
-    let status = await save();
-    if (status === 401 || status === 403) {
+    let response = await save();
+    if ([401, 403].includes(response.status())) {
       assert(process.env.ACCESS_CODE, "请为本机测试设置 ACCESS_CODE");
       const input = page.locator("dialog").getByLabel("访问码");
       await input.waitFor({ state: "visible" });
@@ -191,11 +192,10 @@ try {
         throw Error("无法填写访问码");
       }
       prompts++;
-      status = await save();
+      response = await save();
     }
-    assert.equal(status, 200, "未能保存试样");
-    const link = await page.getByText("查看只读设计卡").getAttribute("href");
-    assert.equal(new URL(link).origin, base.origin);
+    assert.equal(response.status(), 200, "未能保存试样");
+    const link = await verifyShareQr(page, base, await response.json());
     if (raster) {
       const id = new URL(link).pathname.split("/").at(-1);
       const record = await (
@@ -203,16 +203,12 @@ try {
       ).json();
       assert.deepEqual(record.preview.attachments, { "diamond.png": dataUrl });
       assert.equal(record.wenpus.original.motifs.diamond.href, "diamond.png");
-      console.log("方菱位图本机分享", link);
     }
-    const qr = page.getByAltText("只读设计卡二维码");
-    await qr.evaluate((image) => image.decode());
-    assert((await qr.evaluate((image) => image.naturalWidth)) > 100);
     const tab = await browser.newPage({
       viewport: { width: 390, height: 844 },
     });
     await localOnly(tab);
-    await tab.goto(link);
+    await openShare(tab, link);
     await tab.getByText(`青黛 · ${name}`).waitFor({ timeout: 6000 });
     await painted(tab, ".dc-hero canvas");
     if (live)
@@ -353,7 +349,7 @@ try {
       await click("重置参数");
       await click("青黛");
     }
-    console.log(test, "通过模型、保存、只读回显和文件检查");
+    console.log(test, "通过模型、保存、二维码解码、只读回显和文件检查");
   }
   // 契约示例不带 preview，保存后也能打开只读页并显示设计步骤。
   const demo = await readFile(
@@ -368,12 +364,12 @@ try {
         : {}),
     },
   });
-  assert(response.ok(), await response.text());
+  assert(response.ok(), "契约示例保存失败");
   const shared = await browser.newPage({
     viewport: { width: 390, height: 844 },
   });
   await localOnly(shared);
-  await shared.goto(new URL((await response.json()).share_url, base).href);
+  await openShare(shared, shareUrl(base, await response.json()));
   await shared.getByText("松烟 · 马面裙").waitFor({ timeout: 6000 });
   await painted(shared, ".dc-hero canvas");
   await shared.getByText("设计步骤").click();
