@@ -3,8 +3,6 @@
   margin-inline: auto;
   padding-inline: clamp(16px, 2.2vw, 36px);
 }
-.wb-nav,
-.wb-nav strong,
 .wb-line,
 .wb-tools,
 .wb-title,
@@ -16,31 +14,9 @@
   align-items: center;
   gap: 8px;
 }
-.wb-nav,
 .wb-line,
 .wb h3 {
   justify-content: space-between;
-}
-.wb-nav {
-  min-height: 62px;
-  gap: 20px;
-}
-.wb-nav strong {
-  gap: 12px;
-  white-space: nowrap;
-  font-size: 22px;
-}
-.wb-nav nav {
-  font-size: 14px;
-  gap: clamp(18px, 2vw, 34px);
-}
-.wb-nav nav a {
-  padding-block: 18px;
-}
-.wb-nav nav a[aria-current] {
-  font-weight: 600;
-  text-decoration: none;
-  box-shadow: 0 2px var(--vermilion);
 }
 .wb-missing {
   max-width: 44rem;
@@ -449,9 +425,6 @@
   .wb-view-tools .ui-button {
     padding-inline: 6px;
   }
-  .wb-nav nav {
-    gap: 15px;
-  }
 }
 @media (max-width: 980px) {
   .wb-content {
@@ -462,24 +435,6 @@
     grid-row: 2;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: start;
-  }
-  .wb-nav {
-    flex-wrap: wrap;
-    gap: 0;
-    padding-top: 10px;
-  }
-  .wb-nav nav {
-    width: 100%;
-    flex-wrap: nowrap;
-    white-space: nowrap;
-    overflow: auto;
-    gap: 24px;
-  }
-  .wb-nav nav a {
-    padding-block: 12px;
-  }
-  .wb-nav nav a[aria-current] {
-    box-shadow: inset 0 -2px var(--vermilion);
   }
   .wb-heading,
   .wb-title {

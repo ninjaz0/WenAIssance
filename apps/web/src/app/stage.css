@@ -1,0 +1,325 @@
+/* 外壳：全站共用的粒子画布、顶栏和换页动效。
+   颜色和字体取自 packages/ui 的 .theme-void。 */
+html {
+  background: #000;
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+}
+.st-root {
+  --st-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  min-height: 100svh;
+}
+
+/* 粒子画布固定在最底层，页面内容都浮在它前面。 */
+.st-field {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.st-field canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* 功能页四周压一圈暗角，粒子退成背景，中间的面板更突出。 */
+.st-field::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    120% 90% at 50% 40%,
+    transparent 45%,
+    rgb(0 0 0 / 0.4)
+  );
+  opacity: 1;
+  transition: opacity 1.2s var(--st-ease);
+}
+.st-root:has(.st-home) .st-field::after {
+  opacity: 0;
+}
+.st-root > main {
+  position: relative;
+  z-index: 1;
+}
+
+/* 顶栏：所有页面都固定在最上方，导航胶囊永远在正中，换页时纹丝不动。 */
+.st-header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  border-bottom: 0;
+  pointer-events: none;
+}
+.st-header::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -28px;
+  z-index: -1;
+  background: linear-gradient(
+    rgb(0 0 0 / 0.7),
+    rgb(0 0 0 / 0.35) 55%,
+    transparent
+  );
+}
+.st-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  height: var(--st-head);
+  padding-inline: clamp(20px, 3vw, 44px);
+}
+.st-bar > * {
+  pointer-events: auto;
+}
+.st-bar strong {
+  justify-self: start;
+  font: 600 17px var(--display);
+  letter-spacing: 0.28em;
+}
+.st-bar .shell-brand {
+  gap: 12px;
+}
+.st-bar .shell-brand::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  background: linear-gradient(140deg, var(--iris) 30%, var(--verdant));
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  transition: transform 0.9s var(--spring-bounce);
+}
+.st-bar .shell-brand:hover::before {
+  transform: rotate(120deg);
+}
+.st-root {
+  --st-head: 72px;
+}
+.st-root > main:not(.st-home) {
+  padding-top: calc(var(--st-head) + 8px);
+}
+.st-root > main.st-main:not(.wb-shell) {
+  padding-top: calc(var(--st-head) + 36px);
+}
+
+/* 主导航：一枚悬浮的玻璃胶囊。高亮块和透镜由 glide.ts 逐帧摆放。 */
+.st-nav {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--glass-sheen), rgb(255 255 255 / 0.008);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-edge),
+    inset 1.5px 1.5px 0 -0.5px var(--glass-shine),
+    inset -1px -1px 0 -0.25px rgb(255 255 255 / 0.2),
+    0 12px 32px -14px rgb(0 0 0 / 0.8);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.st-nav a,
+.st-nav-lens span {
+  padding: 8px 20px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.st-nav a {
+  color: rgb(255 255 255 / 0.5);
+  text-decoration: none;
+  transition: color 0.25s;
+}
+.st-nav a:hover,
+.st-nav a[aria-current] {
+  color: rgb(255 255 255 / 0.72);
+  text-decoration: none;
+}
+.st-nav-pill {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  z-index: -1;
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.2),
+    rgb(255 255 255 / 0.09)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(255 255 255 / 0.04),
+    0 6px 18px -6px rgb(0 0 0 / 0.7),
+    0 0 26px -6px rgb(128 82 255 / 0.6);
+  transform-origin: 50% 50%;
+  opacity: 0;
+  transition: opacity 0.35s;
+  will-change: transform, width;
+}
+.st-nav-pill[data-on] {
+  opacity: 1;
+}
+/* 透镜：一排白字，只露出高亮块底下那一截。 */
+.st-nav-lens {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+  color: #fff;
+  pointer-events: none;
+  clip-path: inset(50%);
+  text-shadow: 0 0 12px rgb(255 255 255 / 0.35);
+}
+.st-bar a:focus-visible,
+.st-root main a:focus-visible {
+  outline: 2px solid var(--saffron);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+/* 离场：旧页面向镜头推近、变虚、淡出，粒子同时起飞。 */
+.st-root > main > * {
+  transition:
+    opacity 0.3s ease,
+    transform 0.5s var(--st-ease),
+    filter 0.3s ease;
+}
+.st-root > main[data-leaving] > * {
+  opacity: 0;
+  transform: scale(1.04);
+  filter: blur(6px);
+  pointer-events: none;
+  transition:
+    opacity 0.28s ease-in,
+    transform 0.28s cubic-bezier(0.5, 0, 0.75, 0),
+    filter 0.28s ease-in;
+}
+.st-root > main.st-home[data-leaving] > * {
+  /* 入口页很长，整页模糊太贵。 */
+  filter: none;
+}
+
+/* 进场：功能页的区块从景深里浮上来；面板像 App 窗口一样弹出来，略过一点再回弹。
+   位移用弹簧曲线，透明度和模糊单独走缓出，避免过冲时出现负的模糊。 */
+.st-main > * > * {
+  animation:
+    st-fade 0.6s ease-out backwards,
+    st-lift 0.9s var(--spring) backwards;
+  animation-delay: calc(0.16s + var(--st-n, 0) * 0.06s);
+}
+.st-main > * > :nth-child(2) {
+  --st-n: 1;
+}
+.st-main > * > :nth-child(3) {
+  --st-n: 2;
+}
+.st-main > * > :nth-child(4) {
+  --st-n: 3;
+}
+.st-main > * > :nth-child(5) {
+  --st-n: 4;
+}
+.st-main > * > :nth-child(n + 6) {
+  --st-n: 5;
+}
+.st-main :is(.ui-panel, .panel, .design-card),
+.st-main > * > :is(.ui-panel, .panel, .design-card) {
+  animation:
+    st-fade 0.55s ease-out backwards,
+    st-pop 0.9s var(--spring-bounce) backwards;
+  animation-delay: calc(0.22s + var(--st-n, 0) * 0.06s);
+}
+/* 工作台三栏依次弹出。 */
+.st-main .wb-content > :nth-child(2) {
+  --st-n: 2;
+}
+.st-main .wb-content > :nth-child(3) {
+  --st-n: 4;
+}
+.st-main .wb-stack-panels > :nth-child(2) {
+  --st-n: 1;
+}
+.st-main .wb-stack-panels > :nth-child(3) {
+  --st-n: 2;
+}
+@keyframes st-fade {
+  from {
+    opacity: 0;
+    filter: blur(12px);
+  }
+}
+@keyframes st-lift {
+  from {
+    transform: translateY(28px) scale(0.98);
+  }
+}
+@keyframes st-pop {
+  from {
+    transform: translateY(36px) scale(0.9);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-root > main > *,
+  .st-root > main[data-leaving] > * {
+    transition: none;
+  }
+  .st-main *,
+  .st-main > * > * {
+    animation: none !important;
+  }
+}
+
+/* 窄屏：品牌留在顶上，导航变成底部悬浮的标签栏，拇指够得着。 */
+@media (max-width: 700px) {
+  .st-root {
+    --st-head: 56px;
+  }
+  .st-bar {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .st-bar strong {
+    justify-self: center;
+    font-size: 15px;
+    letter-spacing: 0.2em;
+  }
+  .st-nav {
+    position: fixed;
+    left: 50%;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    translate: -50% 0;
+    padding: 6px;
+    font-size: 14px;
+    letter-spacing: 0.08em;
+    background: var(--glass-sheen), rgb(20 20 26 / 0.1);
+    box-shadow:
+      inset 0 0 0 1px var(--glass-edge),
+      inset 1.5px 1.5px 0 -0.5px var(--glass-shine),
+      inset -1px -1px 0 -0.25px rgb(255 255 255 / 0.2),
+      0 18px 40px -12px rgb(0 0 0 / 0.85);
+  }
+  .st-nav-pill {
+    top: 6px;
+    bottom: 6px;
+  }
+  .st-nav-lens {
+    padding: 6px;
+  }
+  .st-nav a,
+  .st-nav-lens span {
+    padding: 11px 18px;
+  }
+  .st-root > main {
+    padding-bottom: 96px;
+  }
+}

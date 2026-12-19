@@ -6,6 +6,6 @@ export default [
   {
     path: "/analyze",
     Component: AnalyzePage,
-    nav: { label: "识纹与解纹", order: 20 },
+    nav: { label: "解纹", order: 20 },
   },
 ] satisfies FeatureRoute[];

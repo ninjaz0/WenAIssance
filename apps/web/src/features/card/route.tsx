@@ -112,14 +112,6 @@ function CardRoute() {
   );
 }
 export default [
-  {
-    path: "/card/:designId",
-    Component: CardRoute,
-    nav: { label: "设计卡", order: 50, href: "/card/demo" },
-  },
-  {
-    path: "/s/:shareId",
-    Component: CardRoute,
-    nav: { label: "只读分享页", order: 60, href: "/s/demo" },
-  },
+  { path: "/card/:designId", Component: CardRoute },
+  { path: "/s/:shareId", Component: CardRoute },
 ] satisfies FeatureRoute[];
