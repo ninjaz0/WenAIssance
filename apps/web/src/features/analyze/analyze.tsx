@@ -32,6 +32,8 @@ import { withMotifs } from "./motifs";
 import { MotifPicker } from "./picker";
 import { Result } from "./result";
 import { Samples } from "./samples";
+import { recognitionStep } from "./steps";
+import { correctionStep } from "./symmetry";
 import { Xray } from "./xray";
 
 const MODES: [FrameMode, string][] = [
@@ -50,6 +52,8 @@ type Outcome = {
   analysis: Analysis;
   selection: Selection;
   motifs: PickedMotif[];
+  /** 人工纠正的对称群，null 为沿用算法推测。换候选或重新解纹后清空。 */
+  symmetryFix: string | null;
 };
 
 const message = (err: unknown) =>
@@ -239,7 +243,7 @@ export default function AnalyzePage() {
             )
           : await choose(job.id, job.index, accessCode, request.signal);
       if (!request.signal.aborted)
-        setResult({ analysis: next, selection, motifs: [] });
+        setResult({ analysis: next, selection, motifs: [], symmetryFix: null });
     } catch (err) {
       if (request.signal.aborted || isAbort(err)) return;
       if (
@@ -286,7 +290,7 @@ export default function AnalyzePage() {
 
   function generate() {
     if (!result || stale || controller.current) return;
-    const { analysis, motifs } = result;
+    const { analysis, motifs, symmetryFix } = result;
     try {
       let main = analysis.wenpu_draft;
       try {
@@ -294,6 +298,11 @@ export default function AnalyzePage() {
       } catch {
         // 母题放不进草稿时保留整块位图的草稿，流程不中断
       }
+      const fix = correctionStep(analysis, symmetryFix);
+      const steps = [
+        ...(identification ? [recognitionStep(identification.result)] : []),
+        ...(fix ? [fix] : []),
+      ];
       const design = createDesign({
         main,
         source: {
@@ -301,6 +310,7 @@ export default function AnalyzePage() {
           analysis: { ...analysis, motifs },
           refs: main.sources,
         },
+        steps,
       });
       if (identification)
         setRecognition(design.id, {
@@ -475,6 +485,15 @@ export default function AnalyzePage() {
             busy={busy || stale}
             onChoose={(index) =>
               void run({ kind: "choose", index, id: analysis.id })
+            }
+            correction={stale ? null : (result?.symmetryFix ?? null)}
+            onCorrect={
+              stale
+                ? undefined
+                : (group) =>
+                    setResult((prev) =>
+                      prev ? { ...prev, symmetryFix: group } : prev,
+                    )
             }
           />
           {!stale && result && (

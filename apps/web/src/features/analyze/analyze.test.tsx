@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import fixture from "../../../../../contracts/fixtures/analysis/met-69767.json";
 import sample from "../../../../../contracts/fixtures/recognition/met-69767.json";
+import { exportDesign } from "../../app/design-store";
 import { Shell } from "../../app/shell";
 import * as api from "./api";
 
@@ -715,7 +716,7 @@ it("结果区：只有当前候选写实际叠加块数，有对称群时带置�
   );
   expect(items[0]).toMatch(/20 块参与叠加/);
   expect(items[1]).toMatch(/预计约 40 块/);
-  expect(screen.getByText(/推测对称群 p2（置信度 0\.70）/)).toBeTruthy();
+  expect(screen.getByText(/推测对称群 p2（群置信度 0\.70）/)).toBeTruthy();
   expect(screen.getByText(/工作图上的网格/)).toBeTruthy();
 
   replies.push({
@@ -732,6 +733,185 @@ it("结果区：只有当前候选写实际叠加块数，有对称群时带置�
   expect(screen.queryByRole("alert")?.textContent ?? "").toBe("");
   expect(screen.getByText(/没有找到重复的晶格/)).toBeTruthy();
   expect(screen.queryByText(/工作图上的网格/)).toBeNull();
+});
+
+it("对称判别逐项列出操作得分和中心或轴，切换候选后更新，群名为空或无结果时如实说明", async () => {
+  await open();
+  await upload();
+  replies.push({
+    status: 200,
+    body: {
+      ...base,
+      symmetry: {
+        group: "pmg",
+        confidence: 0.64,
+        ops: [
+          {
+            type: "mirror",
+            score: 0.71,
+            axis: { point: [140, 50], dir: [1, 0] },
+          },
+          { type: "rot2", score: 0.83, center: [70, 100] },
+          { type: "glide", score: 0.69, axis: { point: [70, 0], dir: [0, 2] } },
+          {
+            type: "mirror",
+            score: 0.66,
+            axis: { point: [10, 10], dir: [1, 1] },
+          },
+        ],
+      },
+    },
+  });
+  await click("开始解纹");
+  const panel = () => {
+    const el = document.querySelector<HTMLElement>(".az-symmetry");
+    if (!el) throw new Error("没有对称判别面板");
+    return el;
+  };
+  const rows = () =>
+    [...panel().querySelectorAll("tbody tr")].map((tr) =>
+      [...tr.children].map((c) => c.textContent),
+    );
+  expect(panel().querySelector(".az-group")?.textContent).toBe(
+    "推测对称群 pmg · 群置信度 0.64",
+  );
+  expect(rows()).toEqual([
+    ["2 次旋转", "0.83", "中心 (70, 100)"],
+    ["镜像", "0.71", "轴过 (140, 50)，水平"],
+    ["镜像", "0.66", "轴过 (10, 10)，与水平成 45°"],
+    ["滑移", "0.69", "轴过 (70, 0)，竖直"],
+  ]);
+  expect(panel().querySelector("caption")?.textContent).toMatch(/4 项操作/);
+  expect(panel().textContent).toMatch(/与晶格候选的得分无关/);
+  // 晶格候选分另列，不和操作得分混在一起。
+  expect(document.querySelector(".az-candidates li")?.textContent).toMatch(
+    /候选得分 0\.86/,
+  );
+
+  replies.push({
+    status: 200,
+    body: {
+      ...base,
+      chosen: 1,
+      symmetry: {
+        group: null,
+        confidence: 0.52,
+        ops: [{ type: "rot2", score: 0.67, center: [35.4, 99.6] }],
+      },
+    },
+  });
+  await click("候选 2");
+  expect(panel().querySelector(".az-group")?.textContent).toBe(
+    "对称群判别不出来，不硬猜群名 · 群置信度 0.52",
+  );
+  expect(rows()).toEqual([["2 次旋转", "0.67", "中心 (35, 100)"]]);
+  expect(screen.queryByText(/推测对称群 pmg/)).toBeNull();
+
+  replies.push({
+    status: 200,
+    body: { ...base, symmetry: { group: null, confidence: 0, ops: [] } },
+  });
+  await click("重新解纹");
+  expect(panel().querySelector("table")).toBeNull();
+  expect(panel().textContent).toMatch(/没有通过检验的旋转、镜像或滑移操作/);
+
+  replies.push({
+    status: 200,
+    body: {
+      ...base,
+      composition: "unknown",
+      lattices: [],
+      chosen: null,
+      cell: null,
+      symmetry: null,
+    },
+  });
+  await click("重新解纹");
+  expect(panel().textContent).toMatch(/没有晶格或团花结构，未做对称判别/);
+});
+
+it("纠正对称群：可撤销，换候选或重新解纹后恢复算法推测，生成纹谱时作为人工步骤写进设计", async () => {
+  await open();
+  await upload();
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  const select = () =>
+    screen.getByRole<HTMLSelectElement>("combobox", { name: "纠正对称群" });
+  const options = [...select().options].map((o) => o.value);
+  expect(options[0]).toBe("");
+  expect(select().options[0]?.textContent).toBe("沿用算法推测（p2）");
+  // 280×200 的矩形单元：不提供与算法相同的 p2，也不提供正方或六角群。
+  expect(options).toContain("pmg");
+  expect(options).not.toContain("p2");
+  expect(options).not.toContain("p4");
+  expect(options).not.toContain("p6m");
+
+  const correct = (group: string) =>
+    act(async () => {
+      fireEvent.change(select(), { target: { value: group } });
+    });
+  await correct("pmg");
+  expect(screen.getByRole("status").textContent).toMatch(
+    /人工修订：pmg。算法推测 p2 保留在解纹结果中/,
+  );
+  expect(document.querySelector(".az-group")?.textContent).toMatch(
+    /^算法推测 p2/,
+  );
+  await click("恢复算法推测");
+  expect(select().value).toBe("");
+  expect(screen.queryByText(/人工修订/)).toBeNull();
+
+  await correct("pgg");
+  replies.push({ status: 200, body: { ...base, chosen: 1 } });
+  await click("候选 2");
+  expect(select().value).toBe("");
+  expect(screen.queryByText(/人工修订/)).toBeNull();
+
+  await correct("pgg");
+  replies.push({ status: 200, body: base });
+  await click("重新解纹");
+  expect(select().value).toBe("");
+
+  await correct("pmm");
+  await click("生成纹谱");
+  const key = localStorage.key(0);
+  const design: unknown = key && JSON.parse(localStorage.getItem(key) ?? "");
+  if (!validateDesign(design)) throw new Error("存下的设计不合契约");
+  expect(design.steps).toHaveLength(1);
+  expect(design.steps[0]).toMatchObject({
+    actor: "human",
+    action: "纠正对称群",
+    model: null,
+  });
+  expect(design.steps[0]?.note).toMatch(
+    /算法推测 p2（群置信度 0\.70），人工改为 pmm/,
+  );
+  // 算法原判和草稿都不改：草稿仍是整块位图按 p1 平铺。
+  expect(design.source.analysis?.symmetry?.group).toBe("p2");
+  expect(design.wenpus.main).toEqual(base.wenpu_draft);
+});
+
+it("没有纠正时生成纹谱不写人工步骤；没有晶格也不是团花时不提供纠正", async () => {
+  await open();
+  await upload();
+  replies.push({
+    status: 200,
+    body: {
+      ...base,
+      composition: "unknown",
+      lattices: [],
+      chosen: null,
+      cell: null,
+      symmetry: null,
+    },
+  });
+  await click("开始解纹");
+  expect(screen.queryByRole("combobox", { name: "纠正对称群" })).toBeNull();
+  await click("生成纹谱");
+  const key = localStorage.key(0);
+  const design: unknown = key && JSON.parse(localStorage.getItem(key) ?? "");
+  if (!validateDesign(design)) throw new Error("存下的设计不合契约");
+  expect(design.steps).toEqual([]);
 });
 
 it("识纹前说明模型接收的范围，换框和单独解纹不会提交识纹请求", async () => {
@@ -771,6 +951,7 @@ it("能停止等待识纹，保留选区继续解纹，迟到的识纹响应不�
   const key = localStorage.key(0);
   const design = key && JSON.parse(localStorage.getItem(key) ?? "");
   expect(design.recognition).toBeNull();
+  expect(design.steps).toEqual([]);
   expect(design.source.analysis.id).toBe(base.id);
 });
 
@@ -844,6 +1025,17 @@ it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随�
     kb_cards: ["dragon"],
     image: { id: base.image.id },
   });
+  // 命中缓存：步骤时间和模型取原调用，备注写明未重新调用；导出数据与存储一致。
+  expect(design.steps).toEqual([
+    {
+      at: sample.model.at,
+      actor: "ai",
+      action: "识纹",
+      model: "example-vision-model",
+      note: `母题候选 ${sample.motifs.map((m) => m.name).join("、")}；母题、是否在表内和判断依据为 AI 生成；本次命中缓存，沿用 ${sample.model.at} 调用模型的结果，未重新调用`,
+    },
+  ]);
+  expect(exportDesign(design.id).steps).toEqual(design.steps);
 });
 
 it.each([
@@ -910,6 +1102,62 @@ it("重新识纹失败后不显示旧结果，生成的纹谱也不沿用旧识�
   const key = localStorage.key(0);
   const design = key && JSON.parse(localStorage.getItem(key) ?? "");
   expect(design.recognition).toBeNull();
+  expect(design.steps).toEqual([]);
+});
+
+it("重试识纹只记最后一次成功的结果，不重复写步骤", async () => {
+  await open();
+  await upload();
+  const later = { ...sample.model, at: "2026-12-19T09:30:00Z" };
+  replies.push(
+    { status: 200, body: { ...sample, warnings: [] } },
+    {
+      status: 200,
+      body: {
+        ...sample,
+        out_of_taxonomy: true,
+        kb_cards: [],
+        model: later,
+        warnings: [],
+      },
+    },
+    { status: 200, body: base },
+  );
+  await click("开始识纹");
+  await click("重新识纹");
+  await click("开始解纹");
+  await click("生成纹谱");
+  const first = localStorage.key(0);
+  const design = first && JSON.parse(localStorage.getItem(first) ?? "");
+  if (!validateDesign(design)) throw new Error("存下的设计不合契约");
+  expect(design.steps).toHaveLength(1);
+  expect(design.steps[0]).toMatchObject({
+    at: later.at,
+    actor: "ai",
+    action: "识纹",
+    model: later.name,
+  });
+  expect(design.steps[0]?.note).toMatch(
+    /^模型判断不在 24 类母题内，表内相近参考 .+ 不算命中；.*本次实时调用模型$/,
+  );
+  expect(design.recognition?.out_of_taxonomy).toBe(true);
+});
+
+it("识纹后换图只解纹：新设计不带旧图的识纹和 AI 步骤", async () => {
+  await open();
+  await upload();
+  replies.push({ status: 200, body: { ...sample, warnings: [] } });
+  await click("开始识纹");
+  expect(screen.getByText("识纹结果")).toBeTruthy();
+  await upload(4000, 2722, jpeg("other.jpg"));
+  expect(screen.queryByText("识纹结果")).toBeNull();
+  replies.push({ status: 200, body: base });
+  await click("开始解纹");
+  await click("生成纹谱");
+  const key = localStorage.key(0);
+  const plain = key && JSON.parse(localStorage.getItem(key) ?? "");
+  expect(plain.recognition).toBeNull();
+  expect(plain.steps).toEqual([]);
 });
 
 it("表外识纹不请求知识卡，重新框选后清空结果，识纹失败不影响解纹", async () => {

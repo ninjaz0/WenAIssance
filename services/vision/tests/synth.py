@@ -78,6 +78,46 @@ def pattern(
     return out, rot @ a, rot @ b
 
 
+def tiled_texture(
+    a: tuple[float, float],
+    b: tuple[float, float],
+    size: tuple[int, int],
+    seed: int = 1,
+    noise: float = 4.0,
+) -> np.ndarray:
+    """灰度图：一块随机平滑纹理按晶格 (a, b) 铺满画面，花回里处处有纹理。"""
+    rng = np.random.default_rng(seed)
+    base = rng.integers(0, 255, (256, 256)).astype(np.float32)
+    # 先铺 3×3 再模糊、取中间一块，纹理块首尾相接，花回边界上没有人为的断口。
+    base = cv2.GaussianBlur(np.tile(base, (3, 3)), (0, 0), 3)[256:512, 256:512]
+    base = (base - base.mean()) / base.std() * 40 + 128
+    w, h = size
+    ys, xs = np.mgrid[0:h, 0:w].astype(float)
+    inv = np.linalg.inv(np.array([a, b], float).T)
+    s, t = inv @ np.stack([xs.ravel(), ys.ravel()])
+    u = (np.mod(s, 1) * 256).astype(int) % 256
+    v = (np.mod(t, 1) * 256).astype(int) % 256
+    img = base[v, u].reshape(h, w) + rng.normal(0, noise, (h, w))
+    return np.clip(img, 0, 255).astype(np.uint8)
+
+
+def row_bands(
+    period: int, size: tuple[int, int], band: int = 175, seed: int = 1
+) -> np.ndarray:
+    """灰度图：每条横带沿 x 以 period 重复，各条横带内容互不相同，竖向没有重复。"""
+    rng = np.random.default_rng(seed)
+    w, h = size
+    out = np.zeros((h, w), np.float32)
+    for y0 in range(0, h, band):
+        tile = rng.integers(0, 255, (band, period)).astype(np.float32)
+        tile = cv2.GaussianBlur(tile, (0, 0), 3)
+        tile = (tile - tile.mean()) / tile.std() * 40 + 128
+        strip = np.tile(tile, (1, w // period + 2))[:, :w]
+        out[y0 : y0 + band] = strip[: h - y0]
+    out += rng.normal(0, 4, out.shape)
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
 def same_lattice(a1, b1, a2, b2, tol: float = 0.08) -> bool:
     """两组基向量是否张成同一个晶格。"""
     t = np.array([a1, b1], float)

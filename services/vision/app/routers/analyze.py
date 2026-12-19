@@ -146,6 +146,7 @@ def analyze(
         storage=storage,
         work_url=work_url,
         started=started,
+        image_size=(int(img.shape[1]), int(img.shape[0])),
     )
     check_output("analysis", result)
     _save_record(request, result)

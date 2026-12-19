@@ -133,7 +133,32 @@ def rotate(
     return out, om
 
 
-def _extract(img, mask, x0, y0, size):
+def cell_shear(rc: RectCell) -> float:
+    """精确花回的行错位 v[0] 摊到每一行上的水平剪切量。
+
+    下一行花回相对本行错开 v[0]。按剪切采样后，单元的底边正好接上下一行的顶边，
+    纹谱按矩形平铺时上下接缝不再错开 v[0]。斜格只是位图近似（剪切会很大），不做。
+    """
+    if not rc.exact:
+        return 0.0
+    return float(rc.v[0]) / float(rc.v[1])
+
+
+def _extract(img, mask, x0, y0, size, shear: float = 0.0):
+    """取一块：单元像素 (u, v) 对应图上 (x0 + u + round(shear·v), y0 + v)。
+
+    剪切按整像素逐行错开，不额外插值，避免把单元抹模糊。
+    """
+    if shear:
+        w, h = size
+        u, v = np.meshgrid(
+            np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32)
+        )
+        mx = u + np.round(shear * v) + np.float32(x0)
+        my = v + np.float32(y0)
+        blk = cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+        m = cv2.remap(mask, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
+        return blk, m > 0.99
     t = np.float32([[1, 0, -x0], [0, 1, -y0]])
     blk = cv2.warpAffine(
         img, t, size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT
@@ -201,6 +226,7 @@ def stack_cell(
     size = (max(1, round(cw)), max(1, round(ch)))
     f_img = img.astype(np.float32)
     f_mask = mask.astype(np.float32)
+    shear = cell_shear(rc)
 
     origins = []
     for j in range(-1, int(np.ceil(h / ch)) + 1):
@@ -215,7 +241,7 @@ def stack_cell(
     sparse = w < 2 * cw and h < 2 * ch
     blocks, valids, keep = [], [], []
     for x0, y0 in origins:
-        blk, ok = _extract(f_img, f_mask, x0, y0, size)
+        blk, ok = _extract(f_img, f_mask, x0, y0, size, shear)
         if ok.mean() >= 0.2 or (sparse and ok.any()):
             blocks.append(blk)
             valids.append(ok)
@@ -239,7 +265,7 @@ def stack_cell(
         g = np.where(valid[n], g, ref).astype(np.float32)
         (dx, dy), resp = cv2.phaseCorrelate(ref, g, win)
         if resp > 0.05 and abs(dx) <= max_shift and abs(dy) <= max_shift and (dx or dy):
-            stack[n], valid[n] = _extract(f_img, f_mask, x0 + dx, y0 + dy, size)
+            stack[n], valid[n] = _extract(f_img, f_mask, x0 + dx, y0 + dy, size, shear)
             keep[n] = [x0 + dx, y0 + dy]
     med = _median(stack, valid)
 
