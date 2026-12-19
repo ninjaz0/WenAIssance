@@ -244,6 +244,16 @@ export default function AnalyzePage() {
             ? "访问码不对，请重新输入"
             : "服务需要访问码，请输入后继续",
         );
+      } else if (
+        job.kind === "recognize" &&
+        err instanceof ApiError &&
+        (err.status >= 500 || err.status === 429)
+      ) {
+        const reason =
+          err.code === "llm_not_configured"
+            ? "当前未启用实时识纹。可从“试用精选图”选择图片，保留推荐选区后再识纹。"
+            : `${message(err)}。可稍后重试。`;
+        setError(`${reason} 仍可直接解纹、生成纹谱。`);
       } else setError(message(err));
     } finally {
       if (controller.current === request && !request.signal.aborted) {

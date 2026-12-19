@@ -782,6 +782,27 @@ it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随�
   });
 });
 
+it.each([
+  [503, "llm_not_configured", "服务端没有配置模型接口", "当前未启用实时识纹"],
+  [502, "llm_timeout", "模型接口超时", "模型接口超时"],
+  [502, "llm_unreachable", "模型接口连不上", "模型接口连不上"],
+] as const)(
+  "识纹不可用时保留解纹入口 %s %s",
+  async (status, code, message, hint) => {
+    await open();
+    await upload();
+    replies.push(
+      { status, body: { error: { code, message } } },
+      { status: 200, body: base },
+    );
+    await click("开始识纹");
+    expect(screen.getByRole("alert").textContent).toContain(hint);
+    expect(screen.getByRole("alert").textContent).toContain("仍可直接解纹");
+    await click("开始解纹");
+    expect(button("生成纹谱").disabled).toBe(false);
+  },
+);
+
 it("重新识纹失败后不显示旧结果，生成的纹谱也不沿用旧识纹", async () => {
   await open();
   await upload();
