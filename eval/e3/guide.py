@@ -40,15 +40,34 @@ def lattice_rows(folder, name):
     return result
 
 
-def motif_rows():
+def motif_rows(*, supplement=False, download=False):
     rows = samples.read_lines(samples.HERE / "candidates.jsonl")
     labels = samples.taxonomy(samples.knowledge_base())
     refs = samples.read_lines(ROOT / "data/refs/manifest.jsonl")
-    samples.validate(rows, refs, set(), labels)
+    dev = json.loads((ROOT / "eval/e2/curated.json").read_bytes())["images"]
+    dev_ids = {r["id"] for r in dev}
+    samples.validate(rows, refs, dev_ids, labels)
+    if supplement:
+        # 只在校验时合看两份清单。分批、签名和打包均只用补采图。
+        extra = samples.read_lines(samples.HERE / "supplement.jsonl")
+        if not extra:
+            raise ValueError("补采清单为空")
+        testset = ROOT / "eval/e2/testset.jsonl"
+        if testset.exists():
+            e2 = samples.read_lines(testset)
+            if {r["sha256"] for r in e2} & {r["sha256"] for r in extra}:
+                raise ValueError("补采图与 E2 测试图摘要重复")
+            refs.extend(e2)
+        samples.validate(rows + extra, refs, dev_ids, labels)
+        rows = extra
+    checked = supplement or download
+    if checked:
+        samples.check_images(rows, refs, download)
     result = []
     for item in samples.priority_order(rows):
         path = ROOT / item["image_file"]
-        samples.verify(item, path.read_bytes())
+        if not checked:
+            samples.verify(item, path.read_bytes())
         record = {
             k: item[k]
             for k in ("id", "title", "holder", "url", "accession", "culture", "period")
@@ -60,11 +79,13 @@ def motif_rows():
     return result, {k: v["name"] for k, v in labels.items()}
 
 
-def build(groups, names, folder=OUT):
+def build(groups, names, folder=OUT, *, supplement=False):
     """按白名单拷贝图片，不扫描输出目录，防止收进已导出的个人进度。"""
     folder.mkdir(parents=True, exist_ok=True)
     catalog = {}
     e3_only = set(groups) == {"e3"}
+    if supplement and not e3_only:
+        raise ValueError("补采包只能包含 E3")
     for key, pairs in groups.items():
         records = []
         stamp = hashlib.sha256()
@@ -110,6 +131,9 @@ def build(groups, names, folder=OUT):
             "sets": {k: catalog[k] for k in sets},
             "names": names if "e3" in sets else {},
         }
+        if supplement:
+            filename = "label-e3-supplement"
+            payload["supplement"] = True
         content = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
         page = template.replace("/* DATA */", content)
         if filename == "label-guide":
@@ -128,18 +152,28 @@ def build(groups, names, folder=OUT):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--e3-only", action="store_true", help="只生成识纹压缩包，无需 E2 和 F2 工作图"
     )
+    mode.add_argument(
+        "--supplement", action="store_true", help="单独生成 E3 补采预审包"
+    )
+    parser.add_argument(
+        "--download", action="store_true", help="从馆方下载本批缺失的 E3 图"
+    )
     args = parser.parse_args()
-    motifs, names = motif_rows()
+    motifs, names = motif_rows(supplement=args.supplement, download=args.download)
     groups = {"e3": motifs}
-    if not args.e3_only:
+    if not (args.e3_only or args.supplement):
         base = ROOT / "var/eval/e2/label"
         for key in ("e2", "f2"):
             groups[key] = lattice_rows(base / key, key)
-    build(groups, names)
-    print(OUT / ("label-e3.zip" if args.e3_only else "index.html"))
+    build(groups, names, supplement=args.supplement)
+    if args.supplement:
+        print(OUT / "label-e3-supplement.zip")
+    else:
+        print(OUT / ("label-e3.zip" if args.e3_only else "index.html"))
 
 
 if __name__ == "__main__":

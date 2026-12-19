@@ -34,6 +34,18 @@ uv run --project services/vision python eval/e3/guide.py
 
 输出到 `var/eval/guide/`。直接打开 `index.html`，或分发全套 `label-guide.zip`、仅识纹 `label-e3.zip`、仅晶格 `label-e2-f2.zip`。压缩包只包含页面、图片和馆方资料，不含初筛标签、模型预测、草稿或标注人记录。标注和导出可离线完成，访问馆方原页需要联网。
 
+### 单独复核补采图
+
+原 190 张的顺序和进度不变。需要补看时，在仓库根目录执行以下命令。首次加 `--download` 只下载本批缺图，之后可省略并离线校验。
+
+```console
+uv run --project services/vision python eval/e3/guide.py --supplement --download
+```
+
+把 `var/eval/guide/label-e3-supplement.zip` 分给两位复核人。包内只有 4 张大都会 CC0 原图和离线标注页。补采结果、进度文件和备份均以 `supplement-e3-` 开头，单独保存。请勿拿补采 CSV 覆盖原表或直接交给正式评测脚本。
+
+两人独立完成后，再对照[补采来源与疑点](supplement.md)核查分歧。所有补采记录都是草稿。要纳入正式批次，须另行确认清单、复核记录及数据隔离。
+
 ## 独立测试图候选
 
 12 月 17 日收集了 190 张 CC0 馆藏图。清单 [candidates.jsonl](candidates.jsonl) 的 `suggested_label` 和 `note` 是 AI 辅助初筛建议，全部为 `draft`。尚未经过两人独立复核，不能据此计算 Top-1 或 Top-3。下方的五张 M2 精选图只用于联调。

@@ -25,7 +25,10 @@ w.URL.createObjectURL = (value) => {
   blob = value;
   return "blob:test";
 };
-w.HTMLAnchorElement.prototype.click = () => {};
+let downloadedName;
+w.HTMLAnchorElement.prototype.click = function () {
+  downloadedName = this.download;
+};
 w.confirm = () => true;
 let fileText = "",
   failDisk = false;
@@ -82,7 +85,7 @@ const write = async (file) => {
   el("export").click();
   writeFileSync(join(folder, file), await blob.text());
 };
-try {
+async function check() {
   w.eval(w.document.scripts[1].textContent);
   ready();
   save();
@@ -100,8 +103,12 @@ try {
   save();
   assert.match(el("message").textContent, /理由/);
   await write("e3.csv");
+  const supplement = process.argv[3] === "--supplement";
+  const stem = supplement ? "supplement-e3-测试甲" : "e3-测试甲";
+  assert.equal(downloadedName, `${stem}.csv`);
   el("files").click();
   el("download").click();
+  assert.equal(downloadedName, `${stem}-backup.json`);
   const backup = blob;
   el("profile").click();
   name("测试乙");
@@ -124,6 +131,19 @@ try {
   assert.equal(el("count").textContent, "已完成 0 / 2");
   await el("upload").onchange();
   assert.equal(el("count").textContent, "已完成 1 / 2");
+  if (supplement) {
+    assert.match(el("setTitle").textContent, /补采/);
+    assert(el("batch").hidden);
+    ready();
+    choose("decision", "unsure");
+    el("evidence").value = "无法确认主纹";
+    el("evidence").oninput();
+    save();
+    assert(el("finished").open);
+    assert.match(el("finishText").textContent, /补采 CSV/);
+    assert.doesNotMatch(el("finishText").textContent, /150|备用图/);
+    return;
+  }
   choose("sets", "e2");
   ready();
   tap(100, 50);
@@ -191,6 +211,9 @@ try {
   await el("rescueFile").onclick();
   assert(denied);
   assert.equal(fileText, previous);
+}
+try {
+  await check();
 } finally {
   w.close();
 }
