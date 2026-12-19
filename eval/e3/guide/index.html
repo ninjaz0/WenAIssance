@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>纹样标注 · 纹艺复兴</title>
+<style>/* UI */</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <g id="flower" fill="currentColor">
+      <path id="petal" d="M0 -2C-8 -6 -4 -11 0 -13C4 -11 8 -6 0 -2"/>
+      <use href="#petal" transform="rotate(90)"/><use href="#petal" transform="rotate(180)"/><use href="#petal" transform="rotate(270)"/>
+      <circle r="1.6"/>
+    </g>
+    <symbol id="arr" viewBox="0 0 24 24"><path d="M4 12H20M13 5l7 7-7 7"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M4 15v5h16v-5M12 3v12M6 9l6 6 6-6"/></symbol>
+    <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></symbol>
+    <symbol id="fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+  </defs>
+</svg>
+<header>
+  <div class="bar row">
+    <div class="brand row"><svg viewBox="-18 -18 36 36" aria-hidden="true"><use href="#flower"/></svg>纹样标注</div>
+    <nav id="sets" aria-label="标注任务"></nav>
+    <div class="row user">
+      <button id="profile" class="ui-button"><svg class="icon"><use href="#person"/></svg><span id="who">填写署名</span></button>
+      <button class="ui-button" id="files">备份</button>
+      <button id="export" class="ui-button" data-variant="outline"><svg class="icon"><use href="#down"/></svg>导出结果</button>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="row progress">
+    <select id="batch" aria-label="复核批次" hidden><option value="0">首批 150 张</option><option value="1">备用 40 张</option></select>
+    <span id="setTitle"></span>
+    <progress id="meter" value="0" max="150" aria-label="已完成"></progress>
+    <span id="count"></span><button class="ui-button" id="pending">下一张未完成</button>
+  </div>
+  <div id="alert" role="alert" hidden>
+    <span id="problem"></span>
+    <button class="ui-button" id="rescueFile" data-variant="outline" hidden>启用文件保存</button>
+    <button class="ui-button" id="rescueBackup" data-variant="outline">下载备份</button>
+  </div>
+  <div class="desk">
+    <section class="ui-panel viewer" aria-label="图片">
+      <div class="row tools">
+        <select id="jump" aria-label="跳到指定图片"></select>
+        <div class="row zoom">
+          <button id="minus" class="ui-button" aria-label="缩小">−</button><output id="scale">100%</output>
+          <button id="plus" class="ui-button" aria-label="放大">＋</button>
+          <button id="reset" class="ui-button" aria-label="适应窗口" title="适应窗口"><svg class="icon"><use href="#fit"/></svg></button>
+        </div>
+      </div>
+      <div id="mobileTip" role="status"></div>
+      <div class="stage" id="stage">
+        <div id="paper">
+          <img id="photo" alt="待标注的馆藏图" draggable="false">
+          <svg id="overlay" aria-hidden="true"></svg>
+        </div>
+        <span id="loading" role="status">正在打开图片…</span>
+      </div>
+      <div class="caption">
+        <div class="row"><b id="title"></b><a id="source" target="_blank" rel="noopener noreferrer">馆藏原页 ↗</a></div>
+        <p id="excerpt" hidden></p>
+        <small id="credit"></small>
+      </div>
+    </section>
+    <section class="ui-panel panel-side">
+      <div class="form">
+        <div id="motif">
+          <h1>图里的主要纹样是什么？</h1>
+          <p class="hint">选一类，在图上点位置即可。无需框选或选色。</p>
+          <div class="seg" id="decision" role="group" aria-label="复核结论">
+            <button value="keep">保留</button><button value="unsure">存疑</button><button value="reject">排除</button>
+          </div>
+          <div id="kept">
+            <div class="legend"><i>1</i>选择类别</div>
+            <div id="classes" role="group" aria-label="纹样类别"></div>
+            <div class="legend"><i>2</i><label for="region">图中位置</label><button type="button" id="allOver" class="text">铺满全图</button></div>
+            <input id="region" class="ui-entry" placeholder="点图自动填写，也可直接输入" maxlength="160">
+          </div>
+          <div class="legend"><i id="third">3</i><label id="evidence-label" for="evidence">馆方依据</label>
+            <button id="useTitle" class="text">引用题名</button><button id="useExcerpt" class="text" hidden>引用摘录</button>
+          </div>
+          <textarea id="evidence" rows="2" class="ui-entry" placeholder="确认题名支持该类别后再引用，或填写馆方说明"></textarea>
+        </div>
+        <div id="lattice" hidden>
+          <h1>找出三个相同的细节</h1>
+          <p class="hint">按形状找最小重复。直接点图，颜色自动分配。</p>
+          <div class="seg" id="status" role="group" aria-label="晶格状态">
+            <button value="ok">标三个点</button><button value="none">无二维重复</button><button value="unsure">拿不准</button>
+          </div>
+          <div id="pointForm">
+            <div class="demo">
+              <svg viewBox="0 0 132 96" role="img" aria-label="示例，先点花心 O，向右找 A，再向斜下方找错行的 B">
+                <g class="pattern"><use href="#flower" x="26" y="25"/><use href="#flower" x="73" y="25"/><use href="#flower" x="120" y="25"/><use href="#flower" x="3" y="70"/><use href="#flower" x="50" y="70"/><use href="#flower" x="97" y="70"/></g>
+                <path d="M26 25H73L97 70H50Z" stroke="currentColor" stroke-dasharray="3 3" fill="none"/>
+                <g class="o"><circle cx="26" cy="25" r="4"/><text x="11" y="16">O</text></g>
+                <g class="a"><circle cx="73" cy="25" r="4"/><text x="81" y="16">A</text></g>
+                <g class="b"><circle cx="50" cy="70" r="4"/><text x="31" y="84">B</text></g>
+              </svg>
+              <ol id="steps">
+                <li><i class="o">O</i>选一个清晰的花心</li>
+                <li><i class="a">A</i>同行最近的同款花心</li>
+                <li><i class="b">B</i>相邻行同款花心，可斜点</li>
+              </ol>
+            </div>
+            <p id="step" role="status"></p>
+            <div class="row edits">
+              <button id="undo" class="ui-button" data-variant="outline">撤销一点</button>
+              <button id="clear" class="ui-button">重标</button>
+              <label><input id="grid" type="checkbox" checked> 显示网格</label>
+            </div>
+            <details id="advanced">
+              <summary>跨多个周期或配色轮换时展开</summary>
+              <div class="row spans"><label>A 跨 <input id="na" type="number" min="1" step="1" value="1"> 格</label><label>B 跨 <input id="nb" type="number" min="1" step="1" value="1"> 格</label></div>
+              <label><input id="color" type="checkbox"> 形状相同，配色轮换（请在备注说明）</label>
+            </details>
+          </div>
+          <p id="unresolved" hidden>这张会留待复核。只有一个方向重复时，也选“无二维重复”。</p>
+          <label class="legend" for="note">备注</label><input id="note" class="ui-entry" placeholder="可选，记下不确定的地方">
+        </div>
+      </div>
+      <div class="action">
+        <div id="persist" role="status" hidden></div>
+        <div id="message" role="status" aria-live="polite"></div>
+        <div class="row">
+          <button class="ui-button" id="prev">上一张</button>
+          <button class="ui-button" id="skip">稍后再标</button>
+          <button class="ui-button" data-variant="primary" id="save" title="Ctrl / ⌘ + Enter">保存并下一张<svg class="icon"><use href="#arr"/></svg></button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <footer class="row"><span>进度仅存本机，交给队友前请导出结果。</span><span>操作提示由 AI 生成 · 标注由本人完成</span></footer>
+</main>
+<dialog id="account">
+  <form id="signin">
+    <h2>标注署名</h2>
+    <p>请输入姓名或团队账号。用同一署名可以继续上次的进度，每人独立填写。</p>
+    <input id="author" class="ui-entry" maxlength="40" required autocomplete="off" placeholder="例如你的 GitHub 账号" aria-label="标注署名">
+    <p id="nameError" role="alert"></p>
+    <div class="row"><button type="button" class="ui-button" data-close>取消</button><button class="ui-button" data-variant="primary" id="start">开始标注</button></div>
+  </form>
+</dialog>
+<dialog id="backup">
+  <h2>备份与继续</h2>
+  <p>换设备或换浏览器时，备份当前任务的进度，再用同一署名恢复。备份含未提交的草稿。交给评测人请用“导出结果”。</p>
+  <section id="fileOption" hidden>
+    <button class="ui-button" id="pickFile" data-variant="outline">启用文件保存</button>
+    <p>为当前署名和任务新建一个 JSON 文件。此页打开期间，修改会自动写入该文件。下次打开时可先恢复备份，再新建进度文件。</p>
+  </section>
+  <input id="upload" type="file" accept=".json" hidden>
+  <div class="row"><button class="ui-button" data-close>返回</button><button class="ui-button" id="import">恢复备份</button><button class="ui-button" id="download" data-variant="primary">下载备份</button></div>
+</dialog>
+<dialog id="finished">
+  <h2 id="finishTitle"></h2><p id="finishText"></p>
+  <div class="row"><button class="ui-button" data-close>返回检查</button><button class="ui-button" data-variant="primary" id="finishExport">导出结果</button></div>
+</dialog>
+<script id="data" type="application/json">/* DATA */</script>
+<script>/* APP */</script>
+</body></html>

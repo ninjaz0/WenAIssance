@@ -3,10 +3,13 @@
 import csv
 import re
 
+import cv2
 import numpy as np
 
 from app.core.settings import ROOT
+from app.vision import palette as P
 from app.vision.palette import extract, nearest_name
+from tests.synth import LOW_GROUND, lab_image, low_contrast_cell
 
 
 def test_traditional_colors_are_traceable_and_distinct():
@@ -55,3 +58,64 @@ def test_multicolor_palette_is_bounded_and_ordered():
         display = np.frombuffer(bytes.fromhex(color["hex"][1:]), dtype=np.uint8)
         assert color["name"] == nearest_name(display)
         assert color["approx"] is True
+
+
+# ---------- 低对比花纹（Met 44121 曾被合并成一色）与真正的纯色 ----------
+
+
+def _delta_e(hex1: str, hex2: str) -> float:
+    rgb = np.array([list(bytes.fromhex(h[1:])) for h in (hex1, hex2)], np.uint8)
+    lab = cv2.cvtColor(
+        rgb.reshape(-1, 1, 3).astype(np.float32) / 255, cv2.COLOR_RGB2LAB
+    )
+    return float(np.linalg.norm(lab[0, 0] - lab[1, 0]))
+
+
+def test_low_contrast_motif_keeps_its_own_color():
+    cell = low_contrast_cell()
+    colors = extract(cell)
+    assert len(colors) == 2, colors
+    # 两色之间的色差落在"要看图上是否分得开"的区间，用的不是降低后的全局阈值。
+    assert (
+        P.NOISE_DELTA_E
+        <= _delta_e(colors[0]["hex"], colors[1]["hex"])
+        < P.MERGE_DELTA_E
+    )
+    assert colors[0]["share"] > colors[1]["share"]  # 底色面积最大，排第一
+    weight = np.ones(cell.shape[:2], np.uint8)
+    assert len(extract(cell, weight)) == 2
+
+
+def test_flat_color_with_noise_stays_single():
+    lab = np.broadcast_to(np.array(LOW_GROUND), (160, 130, 3))
+    img = lab_image(lab).astype(np.float32)
+    img += np.random.default_rng(11).normal(0, 6, img.shape)
+    noisy = np.clip(np.rint(img), 0, 255).astype(np.uint8)
+    assert len(extract(noisy)) == 1
+
+
+def test_sparse_noise_does_not_form_a_second_color():
+    cell = np.full((160, 130, 3), 110, dtype=np.uint8)
+    cell[::7, ::7] = 132
+    assert len(extract(cell)) == 1
+
+
+def test_lighting_gradient_stays_single():
+    """同一种颜色从暗到亮渐变（光照、褪色），色差和花纹相当，也不能拆成两色。"""
+    h, w = 160, 130
+    lab = np.zeros((h, w, 3))
+    lab[..., 0] = np.linspace(36, 47, w)[None, :]
+    lab[..., 1], lab[..., 2] = LOW_GROUND[1], LOW_GROUND[2]
+    img = lab_image(lab).astype(np.float32)
+    img += np.random.default_rng(12).normal(0, 1.5, img.shape)
+    ramp = np.clip(np.rint(img), 0, 255).astype(np.uint8)
+    assert len(extract(ramp)) == 1
+
+
+def test_large_image_split_check_is_downsampled():
+    cell = cv2.resize(
+        low_contrast_cell(), (1040, 1280), interpolation=cv2.INTER_NEAREST
+    )
+    lab, valid = P._split_view(cell, np.ones(cell.shape[:2], np.uint8))
+    assert max(lab.shape[:2]) == P.SPLIT_SIDE and valid.shape == lab.shape[:2]
+    assert len(extract(cell)) == 2

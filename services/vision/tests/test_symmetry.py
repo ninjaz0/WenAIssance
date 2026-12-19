@@ -261,3 +261,93 @@ def test_api_single_rosette(api, equal_luma):
     assert body["lattices"] == [] and body["cell"] is None
     assert body["symmetry"]["group"] == "D6"
     assert [op["type"] for op in body["symmetry"]["ops"]].count("mirror") == 6
+
+
+# ---------- 六角格：p3、p3m1、p31m、p6、p6m ----------
+# 循环单元是六角格的矩形超单元，宽 w、高 round(√3 w)，和解纹实际给出的单元一样
+# 有取整误差。群操作写成绕原点的笛卡儿线性变换，镜像轴方向按度数给。
+
+HEX_POINT = {
+    "p3": ([0, 120, 240], []),
+    "p6": ([0, 60, 120, 180, 240, 300], []),
+    # p31m 的镜像沿最短格向量，部分 3 次中心落在镜像轴外。
+    "p31m": ([0, 120, 240], [0, 60, 120]),
+    # p3m1 的镜像垂直于最短格向量，所有 3 次中心都在镜像上
+    "p3m1": ([0, 120, 240], [30, 90, 150]),
+    "p6m": ([0, 60, 120, 180, 240, 300], [0, 30, 60, 90, 120, 150]),
+}
+
+
+def hex_cell(group: str, seed: int = 0, w: int = 112, blur: float = 1.0):
+    h = round(w * np.sqrt(3))
+    f = field((w, h), seed)
+    f = cv2.GaussianBlur(np.tile(f, (3, 3)), (0, 0), blur)[h : 2 * h, w : 2 * w]
+    # 带心平移：六角格是带心的矩形格
+    f = (f + np.roll(f, (h // 2, w // 2), axis=(0, 1))) / 2
+    rots, mirrors = HEX_POINT[group]
+    lins = [sym.rotation(d) for d in rots] + [sym.reflection(d) for d in mirrors]
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    acc = np.zeros_like(f)
+    for lin in lins:
+        mx = lin[0, 0] * xs + lin[0, 1] * ys
+        my = lin[1, 0] * xs + lin[1, 1] * ys
+        acc += cv2.remap(
+            f,
+            np.mod(mx, w).astype(np.float32),
+            np.mod(my, h).astype(np.float32),
+            cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_WRAP,
+        )
+    img = acc / len(lins)
+    return ((img - img.min()) / (img.max() - img.min()) * 255).astype(np.float32)
+
+
+@pytest.mark.parametrize("group", list(HEX_POINT))
+def test_hex_groups(group):
+    for seed, w, blur in ((0, 112, 1.0), (1, 150, 0.6), (2, 180, 0.5)):
+        res = sym.wallpaper(hex_cell(group, seed, w, blur), "hex", consistency=0.99)
+        assert res.group == group, (seed, res.group, res.confidence)
+        assert res.order == (6 if group.startswith("p6") else 3)
+
+
+def test_similar_half_turn_does_not_hide_threefold_symmetry():
+    # 叠加一份弱的半转副本，模拟相邻细节近似、但没有真正六次对称的单元。
+    # 双线性插值会把细节差异抹平，使半转得分落到判别阈值的模糊区。
+    cell = hex_cell("p31m", seed=3, w=150, blur=0.5)
+    half_turn = np.roll(cell[::-1, ::-1], (1, 1), axis=(0, 1))
+    result = sym.wallpaper(cell + 0.34 * half_turn, "hex", consistency=0.99)
+    assert result.group == "p31m"
+    assert not any(op["type"] in {"rot2", "rot6"} for op in result.ops)
+
+
+@pytest.mark.parametrize("group", ["p31m", "p3m1"])
+def test_hex_centers_and_mirrors_leave_pattern_invariant(group):
+    cell = hex_cell(group, 1, w=150, blur=0.6)
+    res = sym.wallpaper(cell, "hex", consistency=0.99)
+    assert res.group == group
+    centers = [op for op in res.ops if op["type"] == "rot3"]
+    mirrors = [op for op in res.ops if op["type"] == "mirror"]
+    assert centers and mirrors
+    assert {
+        round(np.degrees(np.arctan2(*op["axis"]["dir"][::-1])) % 180) for op in mirrors
+    } == set(HEX_POINT[group][1])
+    for op in centers:
+        moved = _transform(cell, sym.rotation(120), np.asarray(op["center"]))
+        assert _ncc(cell, moved) > 0.9, op
+    for op in mirrors:
+        d = np.asarray(op["axis"]["dir"])
+        lin = sym.reflection(np.degrees(np.arctan2(d[1], d[0])))
+        moved = _transform(cell, lin, np.asarray(op["axis"]["point"]))
+        assert _ncc(cell, moved) > 0.9, op
+
+    # p31m 有不在镜像上的 3 次中心，p3m1 的 3 次中心全在镜像上。
+    # 中心已折回单元内，穿过单元的镜像轴都列出来了，直接量到轴的距离。
+    def on_mirror(c: np.ndarray) -> bool:
+        for op in mirrors:
+            d, p = np.asarray(op["axis"]["dir"]), np.asarray(op["axis"]["point"])
+            if abs((c - p) @ np.array([-d[1], d[0]])) < 2:
+                return True
+        return False
+
+    off = [op for op in centers if not on_mirror(np.asarray(op["center"]))]
+    assert bool(off) == (group == "p31m")

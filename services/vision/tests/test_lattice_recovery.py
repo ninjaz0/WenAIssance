@@ -4,10 +4,12 @@ import cv2
 import numpy as np
 import pytest
 
+from app.vision import lattice
 from app.vision.lattice import (
     MIN_EXPLAIN,
     MIN_SCORE,
     Lattice,
+    _centered_primitive,
     _check_supercell,
     _direct_candidate,
     autocorr,
@@ -15,6 +17,40 @@ from app.vision.lattice import (
     search,
 )
 from tests.synth import pattern, same_lattice
+
+
+def test_centered_cell_requires_both_half_diagonals():
+    direct = Lattice(np.array([80.0, 0]), np.array([0, 120.0]), 0.8)
+    acf = np.zeros((321, 321))
+    frac = np.zeros_like(acf)
+    # 常规胞的两轴和一条半对角线有峰，不能据此推断带心排列。
+    for x, y in [(80, 0), (0, 120), (40, 60)]:
+        acf[160 + y, 160 + x] = 0.8
+        frac[160 + y, 160 + x] = 0.5
+    assert _centered_primitive(direct, acf, frac, 8) is None
+    acf[220, 120] = 0.8
+    frac[220, 120] = 0.5
+    result = _centered_primitive(direct, acf, frac, 8)
+    assert result is not None and result.area == direct.area / 2
+    assert same_lattice([40, 60], [-40, 60], result.a, result.b)
+
+
+def test_uncuttable_direct_candidate_does_not_compete(monkeypatch):
+    img, a, b = pattern((60, 0), (0, 56), size=(320, 240), seed=3)
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    # 两个向量都放得下，但偏移量会让矩形花回跨越三行，超过工作图高度。
+    bad = Lattice(np.array([120.0, 0]), np.array([40.0, 100]), 0.99)
+    assert not bad.fits_work(gray.shape)
+    monkeypatch.setattr(lattice, "_direct_candidate", lambda *args: bad)
+    original = lattice.rank_by_explain
+
+    def rank(pool, *args):
+        assert all(lat is not bad for lat in pool)
+        return original(pool, *args)
+
+    monkeypatch.setattr(lattice, "rank_by_explain", rank)
+    found, _ = search(gray, np.ones_like(gray))
+    assert found and same_lattice(a, b, found[0].a, found[0].b)
 
 
 @pytest.mark.parametrize("angle", [0, 6])

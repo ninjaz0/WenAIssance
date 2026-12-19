@@ -292,8 +292,11 @@ it("点选母题后生成纹谱：矢量母题单独成层，位图母题兜底�
   replies.push({ status: 200, body: base });
   await click("开始解纹");
   const surface = button("在图上点选母题");
-  // 循环单元图 280×200 像素按 560×400 显示
+  // 280×200 的循环单元按 560×400 显示，外层按钮还有一圈 1px 边框。
   Object.defineProperty(surface, "getBoundingClientRect", {
+    value: () => ({ left: 9, top: 19, width: 562, height: 402 }),
+  });
+  Object.defineProperty(surface.querySelector("img"), "getBoundingClientRect", {
     value: () => ({ left: 10, top: 20, width: 560, height: 400 }),
   });
   const pickAt = (clientX: number, clientY: number) =>
@@ -311,7 +314,10 @@ it("点选母题后生成纹谱：矢量母题单独成层，位图母题兜底�
       svg,
     },
   });
-  await pickAt(250, 220);
+  const beforeBorder = calls.length;
+  await pickAt(9, 220);
+  expect(calls).toHaveLength(beforeBorder);
+  await pickAt(251, 221);
   expect(calls.at(-1)?.url).toBe(`/api/analyze/${base.id}/motif`);
   expect(JSON.parse(String(calls.at(-1)?.init.body))).toEqual({
     x: 120,
@@ -346,7 +352,11 @@ it("点选母题后生成纹谱：矢量母题单独成层，位图母题兜底�
       svg: null,
     },
   });
-  await pickAt(430, 60);
+  await pickAt(568, 60);
+  expect(JSON.parse(String(calls.at(-1)?.init.body))).toEqual({
+    x: 279,
+    y: 20,
+  });
   await until(() => screen.getByAltText("母题 m3"));
   const removeButtons = screen.getAllByRole("button", { name: "移除" });
   await act(async () => {
@@ -781,6 +791,27 @@ it("主动识纹后核对引文、展示馆藏分布，核验过的知识卡随�
     image: { id: base.image.id },
   });
 });
+
+it.each([
+  [503, "llm_not_configured", "服务端没有配置模型接口", "当前未启用实时识纹"],
+  [502, "llm_timeout", "模型接口超时", "模型接口超时"],
+  [502, "llm_unreachable", "模型接口连不上", "模型接口连不上"],
+] as const)(
+  "识纹不可用时保留解纹入口 %s %s",
+  async (status, code, message, hint) => {
+    await open();
+    await upload();
+    replies.push(
+      { status, body: { error: { code, message } } },
+      { status: 200, body: base },
+    );
+    await click("开始识纹");
+    expect(screen.getByRole("alert").textContent).toContain(hint);
+    expect(screen.getByRole("alert").textContent).toContain("仍可直接解纹");
+    await click("开始解纹");
+    expect(button("生成纹谱").disabled).toBe(false);
+  },
+);
 
 it("重新识纹失败后不显示旧结果，生成的纹谱也不沿用旧识纹", async () => {
   await open();
