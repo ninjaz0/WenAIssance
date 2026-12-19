@@ -12,6 +12,7 @@ from app import routers
 from app.core.cache import HIT_WARNING
 from app.core.contracts import contract_errors
 from app.vision import frieze
+from tests.synth import row_bands
 from tests.test_xray import _paste_score, _png, _post
 
 OPS = {
@@ -144,6 +145,42 @@ def test_second_direction_with_weaker_repetition_is_preserved(api):
     result = _post(api, img)
     assert result["composition"] == "wallpaper"
     assert result["lattices"][0]["b"] != [0, 0]
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_row_bands_have_only_the_planted_horizontal_period(api, seed):
+    # 与弱纹理实验的反例同源。能沿横向拼接，不能推断纵向也能平铺。
+    img = row_bands(90, (560, 480), seed=seed)
+    result = _post(api, img)
+    assert result["composition"] == "frieze"
+    assert result["lattices"][0]["a"] == pytest.approx([90, 0], abs=0.5)
+    assert all(lat["b"] == [0, 0] for lat in result["lattices"])
+
+
+def test_short_second_direction_has_evidence_across_the_strip(api):
+    # 不到两个纵向周期，行内的附加纹理只沿水平方向重复。
+    rng = np.random.default_rng(912)
+    img = np.tile(tile("p1"), (2, 5, 1))[:118]
+    row = rng.normal(0, 30, (118, 96, 3))
+    img = np.clip(
+        img + np.tile(row, (1, 5, 1)) + rng.normal(0, 18, img.shape), 0, 255
+    ).astype(np.uint8)
+    result = _post(api, img)
+    assert result["composition"] == "wallpaper"
+    a, b = (result["lattices"][0][k] for k in ("a", "b"))
+    assert sorted(np.linalg.norm([a, b], axis=1)) == pytest.approx([72, 96], abs=1)
+
+
+def test_partial_match_at_band_edges_keeps_the_stronger_horizontal_period():
+    # 带高只有一个横向花回的 3/4，边缘重合产生了弱纵向候选。
+    rng = np.random.default_rng(38)
+    patch = rng.normal(128, 22, (72, 96))
+    patch[42:] = 0.5 * patch[:30] + 0.5 * patch[42:]
+    gray = np.tile(patch, (1, 6)) + rng.normal(0, 7, (72, 576))
+    gray = np.clip(gray, 0, 255).astype(np.uint8)
+    proposal = frieze.Lattice(np.array([96, 0]), np.array([0, 42]), 0.55)
+    bands = frieze.periods(gray, proposal)
+    assert bands and bands[0].a == pytest.approx([96, 0], abs=0.5)
 
 
 def test_oblique_stripes_and_a_weak_crossing_are_not_bands(api):

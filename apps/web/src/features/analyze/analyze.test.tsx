@@ -932,9 +932,9 @@ it("纠正对称群：可撤销，换候选或重新解纹后恢复算法推测�
       fireEvent.change(select(), { target: { value: group } });
     });
   await correct("pmg");
-  expect(screen.getByRole("status").textContent).toMatch(
-    /人工修订：pmg。算法推测 p2 保留在解纹结果中/,
-  );
+  expect(
+    screen.getByRole("status", { name: "对称群修订" }).textContent,
+  ).toMatch(/人工修订：pmg。算法推测 p2 保留在解纹结果中/);
   expect(document.querySelector(".az-group")?.textContent).toMatch(
     /^算法推测 p2/,
   );

@@ -210,7 +210,7 @@ export function SymmetryPanel({
           </Select>
           {fixed && (
             <>
-              <p className="az-revised" role="status">
+              <p className="az-revised" role="status" aria-label="对称群修订">
                 人工修订：<strong>{fixed}</strong>
                 {`。算法推测${sym?.group ? ` ${sym.group} ` : "未给出群名，"}保留在解纹结果中，生成纹谱时把这次修订记入设计步骤；草稿仍按整块循环单元平铺，不改图层的群。`}
               </p>

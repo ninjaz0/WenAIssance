@@ -70,11 +70,23 @@ def periods(gray: np.ndarray, wallpaper: Lattice | None) -> list[Lattice]:
     if wallpaper is not None:
         a, b = wallpaper.a * f, wallpaper.b * f
         axes = [_overlap_score(z, v) for v in (a, b)]
+        # 只看到一行半到两行时，次轴走不了两格。分别核对两轴和两条
+        # 对角在三段重叠区的相关，避免把单个角点或带边当成整面重复。
+        span = max(np.max(abs(v) / size) for v in (a, b))
+        # 带宽还不及沿带方向的一个花回时，镜像边缘会整段重合，
+        # 此时沿两轴都要有强证据，不能仅凭局部相似升为二维。
+        narrow = min(size) < _length((a, b)[np.argmax(axes)])
+        if (
+            0.5 < span <= 1 / MIN_PERIODS
+            and ((not narrow and max(axes) < 0.95) or min(axes) >= 0.8)
+            and all(_overlap_score(z, v, 3) >= 0.25 for v in (a, b, a + b, a - b))
+        ):
+            return []
         # 透视常使两轴峰值悬殊。已有二维解要用原图的两个对角复核。
         # 一轴近乎无损时，带边局部重合也会抬高对角分数。此时要求
         # 弱轴本身足够强，或能再平移一格。
         if min(axes) > 0.95 or (
-            max(np.max(abs(v) / size) for v in (a, b)) <= 0.5
+            span <= 0.5
             and min(axes) >= 0.2
             and (
                 max(axes) < 0.95
