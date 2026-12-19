@@ -10,7 +10,7 @@ from app import routers
 from app.core.contracts import contract_errors
 from app.vision.cell import normalize, stack_cell
 from app.vision.lattice import _weave_repeat, search
-from tests.synth import row_bands, same_lattice, tiled_texture
+from tests.synth import pattern, row_bands, same_lattice, tiled_texture
 
 
 def _crop():
@@ -96,6 +96,36 @@ def test_weak_periodic_texture_has_visible_warning(make_client):
     assert result["cell"]["evidence"]
 
 
+@pytest.mark.parametrize("seed", [5, 6, 7])
+def test_coarse_pattern_and_fine_weave_are_both_selectable(make_client, seed):
+    y, x = np.indices((240, 240))
+    noise = np.random.default_rng(seed).normal(0, 15, x.shape)
+    envelope = 1 + 0.09 * (np.cos(x * np.pi / 12) + np.cos(y * np.pi / 12))
+    cell = tiled_texture((80, 0), (0, 72), (240, 240), seed=seed).astype(float)
+    cell = cv2.GaussianBlur(cell, (0, 0), 5)
+    gray = np.clip(
+        125 + noise * envelope + 1.1 * (cell - cell.mean()) / cell.std(), 0, 255
+    ).astype(np.uint8)
+    api = make_client(routers=routers)
+    data = cv2.imencode(".png", gray)[1].tobytes()
+    first = api.post(
+        "/api/analyze", files={"file": ("x.png", data, "image/png")}
+    ).json()
+    assert not contract_errors("analysis", first)
+    assert first["chosen"] == 0
+    big, small = first["lattices"]
+    assert same_lattice([80, 0], [0, 72], big["a"], big["b"], tol=0.05)
+    assert same_lattice([24, 0], [0, 24], small["a"], small["b"], tol=0.05)
+    for index in (1, 0):
+        response = api.post(f"/api/analyze/{first['id']}/choose", json={"index": index})
+        assert response.status_code == 200
+        chosen = response.json()
+        assert not contract_errors("analysis", chosen)
+        assert chosen["chosen"] == index
+        assert (chosen["cell"]["image"] == first["cell"]["image"]) == (index == 0)
+        assert any("候选 2 按局部织纹" in w for w in chosen["warnings"])
+
+
 def test_unstructured_and_striped_noise_do_not_define_a_texture_lattice():
     y, x = np.indices((240, 240))
     noise = np.random.default_rng(12).normal(0, 15, x.shape)
@@ -143,45 +173,34 @@ def test_partial_selection_only_suggests_widening(make_client):
     assert "接近整张图片" not in warning
 
 
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_staggered_rows_need_diagonal_confirmation(seed):
+    img, a, b = pattern((210, 0), (105, 170), size=(480, 380), seed=seed)
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    lats, _ = search(gray, np.ones_like(gray))
+    assert lats and same_lattice(a, b, lats[0].a, lats[0].b, tol=0.05)
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+def test_many_repeats_along_one_axis_are_not_two_dimensional(vertical):
+    gray = row_bands(90, (560, 480), seed=1)
+    if vertical:
+        gray = gray.T
+    lats, info = search(gray, np.ones_like(gray))
+    assert not lats
+    assert abs(info["single_shift"][int(vertical)]) == pytest.approx(90, abs=2)
+
+
 # 横向约 198 像素、竖向只露出约 1.6 个周期，与 Met 66428 的选区尺寸相同。
-@pytest.mark.parametrize(
-    "b,seed",
-    [
-        ((0, 350), 1),
-        ((0, 350), 2),
-        ((0, 350), 3),
-        ((90, 350), 2),
-        ((90, 350), 3),
-        pytest.param(
-            (90, 350),
-            1,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="已知漏检：竖向周期太少时常规节点不足，见续做记录 05、09",
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("b", [(0, 350), (90, 350)])
+@pytest.mark.parametrize("seed", [1, 2, 3])
 def test_two_axes_with_few_vertical_periods(b, seed):
     gray = tiled_texture((198, 0), b, (530, 575), seed)
     lats, _ = search(gray, np.ones_like(gray))
     assert lats and same_lattice((198, 0), b, lats[0].a, lats[0].b, tol=0.05)
 
 
-@pytest.mark.parametrize(
-    "seed",
-    [
-        1,
-        pytest.param(
-            2,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="已知误报：两条横带偶然相似时给出竖向约 242 像素的假周期，见续做记录 05、09",
-            ),
-        ),
-        3,
-    ],
-)
+@pytest.mark.parametrize("seed", [1, 2, 3])
 def test_rows_that_differ_do_not_make_a_second_axis(seed):
     # 横带各自沿 x 重复、彼此内容不同，好比配色和母题逐行变化的织物：只能报单向重复。
     gray = row_bands(198, (530, 575), seed=seed)

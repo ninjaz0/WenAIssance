@@ -14,6 +14,9 @@ from .lattice import MIN_EXPLAIN, MIN_SCORE, Lattice, search
 ASSUMED_PX_PER_MM = 4.0
 ROSETTE_CHECK = 0.5  # 第一候选的自相关得分或解释力低于它时检验团花
 STRONG_ROSETTE = 0.8  # 团花旋转得分高于它时，不再当四方连续
+MULTISCALE_WARNING = (
+    "候选 1 按较大轮廓估计，候选 2 按局部织纹估计。请切换比较主纹是否完整"
+)
 BACKGROUND_PREFIX = "已排除贴着图边的纯色背景"
 BACKGROUND_WARNING = (
     BACKGROUND_PREFIX + "（约占工作图 {share}%），只用织物部分找花回。"
@@ -272,7 +275,13 @@ def run(
             )
         elif info.get("evidence") == "texture":
             warnings.append(
-                "按局部织纹估计循环单元，可能遗漏较大的主纹，请对照原图确认"
+                "只验证了局部织纹，较大的主纹重复证据不足。若要提取主纹，请选取两个方向都能看到至少两个完整花回的图片"
+            )
+        elif info.get("evidence") == "multiscale":
+            warnings.append(
+                MULTISCALE_WARNING
+                if len(lattices) == 2
+                else "只保留可切出的候选，请对照原图核对主纹"
             )
         chosen = min(max(chosen, 0), len(lattices) - 1)
         rcs = [normalize(lat.a, lat.b, (h, w)) for lat in lattices]
