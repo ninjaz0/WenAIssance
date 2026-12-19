@@ -292,6 +292,8 @@ def run(
             warnings.append(
                 "图中花回重复较少，已根据相对两边的重合估计周期，请核对平铺接缝"
             )
+        elif info.get("evidence") == "contrast":
+            warnings.append("原候选超出画面，已按局部反差复查重复位置，请核对花回边界")
         elif info.get("evidence") == "texture":
             warnings.append(
                 "只验证了局部织纹，较大的主纹重复证据不足。若要提取主纹，请选取两个方向都能看到至少两个完整花回的图片"

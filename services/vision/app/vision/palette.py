@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 
 from ..core.settings import ROOT
+from .motif import quantize
 
 MAX_COLORS = 8
 MERGE_DELTA_E = 12.0
@@ -160,4 +161,14 @@ def extract(
         lab_px = np.clip(center, 0, 255).astype(np.uint8).reshape(1, 1, 3)
         rgb = cv2.cvtColor(lab_px, cv2.COLOR_LAB2RGB).reshape(3)
         out.append(_swatch(rgb, n / total))
+    if weight is not None and len(out) == 2:
+        # 两色花回里，抽样聚类与点选前的中值滤波可能给出相反的底色。
+        # 用最终色值重新统计可观察区域，避免整片母题被判为底色。
+        observed = weight > 0
+        labels = quantize(cell, [s["hex"] for s in out], observed=observed)
+        counts = np.bincount(labels[observed], minlength=2)
+        if counts.min() > 0:
+            for swatch, count in zip(out, counts, strict=True):
+                swatch["share"] = round(float(count / counts.sum()), 4)
+            out.sort(key=lambda swatch: -swatch["share"])
     return out

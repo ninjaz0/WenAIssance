@@ -169,3 +169,18 @@ def test_rotation_keeps_damaged_colors_out_of_valid_pixels(angle):
     valid = mask_dark > 0
     assert valid.mean() > 0.3  # 画布扩大后四角是空白
     np.testing.assert_array_equal(out_dark[valid], out_light[valid])
+
+
+@pytest.mark.parametrize("angle", [3.0, -17.0, 31.0])
+@pytest.mark.parametrize("value", [1, 255])
+def test_rotation_excludes_partial_canvas_samples(angle, value):
+    from app.vision.cell import rotate
+
+    # 纯色布面无破损。双线性采样只要混入了画外的黑色，就不能算作实测证据。
+    mask = np.full((85, 115), value, np.uint8)
+    img = np.full((*mask.shape, 3), 160, np.uint8)
+    out, valid = rotate(img, mask, angle)
+    assert valid.dtype == mask.dtype
+    assert np.count_nonzero(valid) > 0.9 * mask.size
+    assert np.all(valid[valid > 0] == value)
+    assert np.all(out[valid > 0] == 160)

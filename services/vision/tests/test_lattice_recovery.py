@@ -16,7 +16,7 @@ from app.vision.lattice import (
     prepare,
     search,
 )
-from tests.synth import pattern, same_lattice
+from tests.synth import pattern, row_bands, same_lattice, tiled_texture
 
 
 def test_centered_cell_requires_both_half_diagonals():
@@ -178,3 +178,35 @@ def test_repeated_random_strip_has_only_one_period():
     strip = np.random.default_rng(5).integers(0, 256, (192, 36)).astype(np.uint8)
     gray = np.tile(strip, (1, 8))[:, :256]
     assert not search(gray, np.ones_like(gray))[0]
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_local_contrast_recovers_supported_half_diagonals(seed):
+    # 错行花回的两条常规位移有证据，但归一化需要四行，高于现有画面。
+    old = Lattice(np.array([120.0, 0]), np.array([-27.0, 180.0]), 0.5, 0.12)
+    shape = (320, 360)
+    assert not old.fits_work(shape, allow_approx=True)
+    a, b = (old.a + old.b) / 2, (old.b - old.a) / 2
+    gray = tiled_texture(a, b, shape[::-1], seed=seed)
+    gray[40:190, 150:270] = 60 + gray[40:190, 150:270] // 4
+    recovered = lattice._contrast_primitive(gray, old, shape, (160, 180), 9.6)
+    assert recovered is not None
+    assert same_lattice(a, b, recovered.a, recovered.b)
+    assert recovered.fits_work(shape)
+    assert recovered.score >= MIN_SCORE and recovered.explain >= MIN_EXPLAIN
+    # 另一条旧位移不受支持，即使局部反差自身能拼出花回也不能替换。
+    wrong = Lattice(old.a, np.array([-27.0, 135.0]), 0.5, 0.12)
+    assert lattice._contrast_primitive(gray, wrong, shape, (160, 180), 9.6) is None
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_contrast_does_not_invent_centered_repeats(seed):
+    shape = (320, 360)
+    old = Lattice(np.array([120.0, 0]), np.array([-27.0, 180.0]), 0.5, 0.12)
+    # 只有整周期而无半对角线、只有单向周期、完全不重复。
+    for gray in (
+        tiled_texture(old.a, old.b, shape[::-1], seed=seed),
+        row_bands(120, shape[::-1], band=90, seed=seed),
+        np.random.default_rng(seed).integers(0, 255, shape, dtype=np.uint8),
+    ):
+        assert lattice._contrast_primitive(gray, old, shape, (160, 180), 9.6) is None

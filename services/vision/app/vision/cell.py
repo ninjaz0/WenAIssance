@@ -126,15 +126,12 @@ def rotate(
 ) -> tuple[np.ndarray, np.ndarray]:
     """绕中心旋转 -angle，画布扩大，掩膜外为 0。角度很小时不旋转。
 
-    有遮挡时，只有双线性插值的四个邻点全部有效的像素才算有效，
-    这样破损区的颜色不会混进仍标为有效的像素。"""
+    图像和覆盖率使用同一个双线性采样核。即使原图没有破损，画布外
+    参与插值的黑色也不能作为花回或复原证据。"""
     if abs(angle_deg) < 0.3:
         return img, mask
     m, (nw, nh) = rotation_affine(mask.shape, angle_deg)
     out = cv2.warpAffine(img, m, (nw, nh), flags=cv2.INTER_LINEAR, borderValue=0)
-    if mask.all():
-        om = cv2.warpAffine(mask, m, (nw, nh), flags=cv2.INTER_NEAREST, borderValue=0)
-        return out, om
     cover = cv2.warpAffine(
         (mask > 0).astype(np.float32),
         m,

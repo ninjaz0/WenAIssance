@@ -119,3 +119,34 @@ def test_large_image_split_check_is_downsampled():
     lab, valid = P._split_view(cell, np.ones(cell.shape[:2], np.uint8))
     assert max(lab.shape[:2]) == P.SPLIT_SIDE and valid.shape == lab.shape[:2]
     assert len(extract(cell)) == 2
+
+
+def test_two_color_cell_uses_the_pickable_area_for_ground():
+    from app.vision.motif import pick, quantize
+
+    # 深色实心条占四成，浅底上的孤立深色点另占一成半。点选前的中值
+    # 滤波会去掉这些点，不能让它们把整块条纹变成不可点选的底色。
+    cell = np.full((60, 100, 3), 210, np.uint8)
+    cell[:, :40] = 45
+    cell[::2, 40::2] = 45
+    weight = np.ones(cell.shape[:2], np.uint8)
+    colors = extract(cell, weight)
+    assert len(colors) == 2
+    hexes = [c["hex"] for c in colors]
+    labels = quantize(cell, hexes)
+    assert labels[30, 20] == 1
+    assert labels[30, 80] == 0
+    assert colors[0]["share"] == round(float((labels == 0).mean()), 4)
+    assert pick(cell, hexes, 20, 30, tile=False).mask.sum() > 2000
+
+
+def test_unobserved_pixels_cannot_decide_two_color_ground():
+    # 右侧没有证据。任意改变那里的填充色，不影响排序或占比。
+    cell = np.full((40, 100, 3), 210, np.uint8)
+    cell[:, :32] = 45
+    weight = np.ones(cell.shape[:2], np.uint8)
+    weight[:, 50:] = 0
+    colors = extract(cell, weight)
+    cell[:, 50:] = 0
+    assert extract(cell, weight) == colors
+    assert [c["share"] for c in colors] == [0.64, 0.36]
