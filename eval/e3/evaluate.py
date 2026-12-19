@@ -1,6 +1,7 @@
 """E3 本机识纹评测。先核对双人复核表，分别测完整识纹和不看分类表的纯视觉模型。"""
 
 import argparse
+import csv
 import hashlib
 import json
 import os
@@ -29,30 +30,30 @@ INSTRUCTION = (
 )
 
 
-def select_samples(reviews, options):
-    dev = json.loads((ROOT / "eval/e2/curated.json").read_bytes())["images"]
-    refs = samples.read_lines(ROOT / "data/refs/manifest.jsonl")
+def select_samples(reviews, options, supplement=None):
     if reviews is None:
         # 预演固定使用开发图，禁止提前查看正式候选图上的模型输出。
+        if supplement:
+            raise ValueError("补采表必须和原批的两份复核表一起提交")
+        dev = json.loads((ROOT / "eval/e2/curated.json").read_bytes())["images"]
+        refs = samples.read_lines(ROOT / "data/refs/manifest.jsonl")
         by_id = {r["id"]: r for r in refs}
         return [
             {"id": d["id"], "image_file": by_id[d["id"]]["image_file"], "roi": d["roi"]}
             for d in dev[:5]
         ], None
 
-    rows = samples.read_lines(samples.HERE / "candidates.jsonl")
-    other_ids = {row["id"] for row in dev}
-    testset = ROOT / "eval/e2/testset.jsonl"
-    if testset.exists():
-        other_ids.update(r["id"] for r in samples.read_lines(testset))
-    samples.validate(rows, refs, other_ids, options)
-    truth, pending, conflicts, _ = agree.compare(
-        *reviews, {r["id"] for r in rows}, options
+    rows, refs, truth, pending, conflicts, _ = agree.review_batches(
+        reviews, options, supplement
     )
-    if not 150 <= len(truth) <= 200 or set(truth.values()) != set(options):
+    if not agree.ready(truth, options):
+        missing = [
+            options[k]["name"] for k in sorted(set(options) - set(truth.values()))
+        ]
         raise ValueError(
             f"一致保留 {len(truth)} 张，覆盖 {len(set(truth.values()))}/24 类，"
-            f"未完成 {len(pending)} 张，分歧 {len(conflicts)} 张。暂不运行正式评测"
+            f"未完成 {len(pending)} 张，分歧 {len(conflicts)} 张。暂不运行正式评测。"
+            + (f"缺少类别 {'、'.join(missing)}" if missing else "")
         )
     samples.check_images(rows, refs, False)
     # 查询只允许使用像素，馆藏元数据与建议标签不进入推理流程。
@@ -188,6 +189,14 @@ def write_json(path, value):
     tmp.replace(path)
 
 
+def model_url():
+    """只允许独立评测和启动器各自的本机端口，不读取团队的模型地址。"""
+    port = os.getenv("E3_LOCAL_PORT", "19381")
+    if port not in {"19381", "19383"}:
+        raise ValueError("E3_LOCAL_PORT 仅支持本机 19381 或 19383")
+    return f"http://127.0.0.1:{port}/v1"
+
+
 def run(rows, truth, options):
     tag = "formal" if truth else "smoke"
     folder = VAR / "eval/e3/runs" / tag / fingerprint(rows, truth, options)
@@ -196,7 +205,7 @@ def run(rows, truth, options):
     llm = LocalClient(
         Settings(
             var_dir=folder,
-            llm_base_url="http://127.0.0.1:19381/v1",
+            llm_base_url=model_url(),
             llm_api_key=os.getenv("E3_LOCAL_KEY"),
             llm_vision_model=MODEL,
         )
@@ -259,12 +268,13 @@ def main():
     mode.add_argument(
         "--reviews", nargs=2, type=Path, metavar=("A", "B"), help="两份独立复核 CSV"
     )
+    parser.add_argument("--supplement", nargs=2, type=Path, help="另加两份补采 CSV")
     args = parser.parse_args()
     options = recognition.taxonomy(samples.knowledge_base())
     try:
-        rows, truth = select_samples(args.reviews, options)
+        rows, truth = select_samples(args.reviews, options, args.supplement)
         run(rows, truth, options)
-    except (ApiError, OSError, ValueError, RuntimeError) as exc:
+    except (ApiError, OSError, ValueError, RuntimeError, csv.Error) as exc:
         parser.error(exc.message if isinstance(exc, ApiError) else str(exc))
 
 

@@ -114,6 +114,32 @@ def test_isolated_round_trip(packed):
     assert (dest / "files/curated/index.json").is_file()
 
 
+def test_old_bundle_only_migrates_across_reviewed_versions(packed, monkeypatch):
+    path, _ = packed
+    old = path.with_name("legacy.zip")
+    with ZipFile(path) as src, ZipFile(old, "w") as out:
+        for name in src.namelist():
+            data = src.read(name)
+            if name == "manifest.json":
+                meta = json.loads(data)
+                meta["inputs"] = bundle.compatibility(
+                    bundle.VAR, playback.inputs()[1], engine="3c7d9e2a4671a261"
+                )
+                data = bundle.encode(meta)
+            out.writestr(name, data)
+    monkeypatch.setattr(bundle, "engine_fingerprint", lambda _: "960e65e190458def")
+    dest = bundle.install(old, "migrated")
+    # 即便主服务配置了远端，也应先读入本地精选图，且完全不占额度。
+    settings = Settings(
+        var_dir=dest, recognize_upstream="https://example.invalid", daily_budget=0
+    )
+    with TestClient(create_app(settings)) as client:
+        playback.replay(client)
+    monkeypatch.setattr(bundle, "engine_fingerprint", lambda _: "future")
+    with pytest.raises(ValueError, match="不一致"):
+        bundle.install(old, "future")
+
+
 @pytest.mark.parametrize("bad", ["extra", "corrupt", "version", "snapshot", "checksum"])
 def test_reject_before_publish(packed, bad):
     path, _ = packed

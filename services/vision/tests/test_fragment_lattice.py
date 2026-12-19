@@ -6,6 +6,7 @@ import pytest
 
 from app import routers
 from app.core.contracts import contract_errors
+from app.vision.cell import normalize, stack_cell
 from app.vision.lattice import _weave_repeat, search
 from tests.synth import same_lattice
 
@@ -50,6 +51,34 @@ def test_masked_pixels_cannot_complete_missing_repeats():
     mask = np.ones_like(gray)
     mask[-40:, :] = 0
     assert not search(gray, mask)[0]
+
+
+@pytest.mark.parametrize("transpose", [False, True])
+def test_sparse_cell_uses_narrow_repeat_without_filling_masked_holes(transpose):
+    # 仅一个完整花回，窄边可核对前 12 行。原图顶端有一道亮布边。
+    tile = np.random.default_rng(7).integers(30, 140, (80, 96, 3), dtype=np.uint8)
+    img = np.vstack([tile, tile[:12]])
+    img[:2] = 255
+    mask = np.ones(img.shape[:2], np.uint8)
+    mask[30:34, 10:14] = 0
+    if transpose:
+        img, mask, tile = img.transpose(1, 0, 2), mask.T, tile.transpose(1, 0, 2)
+    h, w = tile.shape[:2]
+    rc = normalize(np.array([w, 0]), np.array([0, h]))
+    result = stack_cell(img, mask, rc)
+    evidence, cell = result["evidence"], result["cell"]
+    if transpose:
+        evidence, cell, tile = (
+            evidence.T,
+            cell.transpose(1, 0, 2),
+            tile.transpose(1, 0, 2),
+        )
+    # 互相矛盾时只留离布边更远的一次有效观测；吻合的两次都计入。
+    assert (evidence[:2, 16:-16] == 1).all()
+    np.testing.assert_array_equal(cell[:2, 16:-16], tile[:2, 16:-16])
+    assert (evidence[2:12] == 2).all()
+    assert np.count_nonzero(evidence == 0) == 16
+    assert not evidence[30:34, 10:14].any()
 
 
 def test_weak_periodic_texture_has_visible_warning(make_client):

@@ -29,6 +29,10 @@ class Settings:
     var_dir: Path = field(default_factory=lambda: ROOT / "var")
     contracts_dir: Path = field(default_factory=lambda: ROOT / "contracts")
     llm_timeout: float = 60
+    recognize_upstream: str | None = None
+    recognize_token: str | None = field(default=None, repr=False)
+    recognize_timeout: float = 15
+    recognize_revision: str | None = None
 
     @property
     def files_dir(self) -> Path:
@@ -43,12 +47,15 @@ def load_settings(env_file: Path | None = None) -> Settings:
     def get(name: str) -> str | None:
         return _blank_to_none(merged.get(name))
 
-    try:
-        timeout = float(get("LLM_TIMEOUT") or Settings.llm_timeout)
-    except ValueError:
-        raise ValueError("LLM_TIMEOUT 必须是有限正数（秒）") from None
-    if not math.isfinite(timeout) or timeout <= 0:
-        raise ValueError("LLM_TIMEOUT 必须是有限正数（秒）")
+    def timeout(name: str, default: float) -> float:
+        try:
+            value = float(get(name) or default)
+        except ValueError:
+            raise ValueError(f"{name} 必须是有限正数（秒）") from None
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} 必须是有限正数（秒）")
+        return value
+
     budget = get("DAILY_BUDGET")
     var_dir = get("VAR_DIR")
     return Settings(
@@ -56,7 +63,11 @@ def load_settings(env_file: Path | None = None) -> Settings:
         llm_api_key=get("LLM_API_KEY"),
         llm_vision_model=get("LLM_VISION_MODEL"),
         llm_text_model=get("LLM_TEXT_MODEL"),
-        llm_timeout=timeout,
+        llm_timeout=timeout("LLM_TIMEOUT", Settings.llm_timeout),
+        recognize_upstream=get("RECOGNIZE_UPSTREAM"),
+        recognize_token=get("RECOGNIZE_TOKEN"),
+        recognize_timeout=timeout("RECOGNIZE_TIMEOUT", Settings.recognize_timeout),
+        recognize_revision=get("RECOGNIZE_REVISION"),
         access_code=get("ACCESS_CODE"),
         daily_budget=int(budget) if budget else None,
         var_dir=Path(var_dir) if var_dir else ROOT / "var",

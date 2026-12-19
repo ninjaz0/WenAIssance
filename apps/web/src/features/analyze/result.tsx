@@ -95,7 +95,8 @@ export function Result({
         )}
         {lattices.length > 0 && (
           <p className="az-hint">
-            图上红线是当前候选的晶格。线没有对齐重复的花纹时，换一个候选试试。
+            工作图上的网格显示当前晶格。若网格与重复的花纹没有对齐，
+            {lattices.length > 1 ? "可切换候选或重新框选。" : "可重新框选。"}
           </p>
         )}
       </Panel>

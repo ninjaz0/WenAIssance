@@ -10,11 +10,17 @@ import uvicorn
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "services/vision"))
 
 from app.core.llm import LlmClient  # noqa: E402
-from app.main import app  # noqa: E402
 from app.vision import recognition  # noqa: E402
 
 
 def main():
+    if "--worker" in sys.argv:
+        from app.routers.recognize import create_worker
+
+        app = create_worker()
+    else:
+        from app.main import app
+
     settings = app.state.settings
     if settings.llm_vision_model:
         folder = settings.var_dir / "refs"

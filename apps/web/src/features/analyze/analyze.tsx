@@ -167,6 +167,13 @@ export default function AnalyzePage() {
     setError("");
   }
 
+  function stopWaiting() {
+    if (active !== "recognize") return;
+    controller.current?.abort();
+    controller.current = null;
+    setActive(null);
+  }
+
   // 框选每次修改都会换一个对象，连改回原位置也不能误用此前的候选。
   const stale = result !== null && result.selection !== selection;
 
@@ -404,12 +411,19 @@ export default function AnalyzePage() {
             <div className="az-actions">
               <Button
                 disabled={busy || !size}
+                aria-describedby="az-recognition-notice"
                 onClick={() => void run({ kind: "recognize" })}
               >
                 {identification ? "重新识纹" : "开始识纹"}
               </Button>
-              <span>
-                识纹会把选区发送给视觉模型，查找母题和相似馆藏。只做解纹时无需调用模型。
+              {active === "recognize" && (
+                <Button variant="outline" onClick={stopWaiting}>
+                  停止等待
+                </Button>
+              )}
+              <span id="az-recognition-notice">
+                识纹时，服务器可能将{mode === "full" ? "整张图片" : "框选区域"}
+                发送给第三方模型。请避开人脸和隐私信息。只做解纹不会调用模型。
               </span>
             </div>
           </>

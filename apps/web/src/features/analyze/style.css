@@ -39,6 +39,7 @@
 .az-palette small{display:block;color:var(--muted)}
 .az-warnings ul{margin:0;padding-left:1.2em;font-size:13px;line-height:1.7}
 .az-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.az-input .az-actions span{flex:1 1 18em;color:var(--ink);line-height:1.6}
 @media(max-width:720px){.az-result{grid-template-columns:1fr}.az-work{grid-row:auto}.az-stage img{max-height:60vh}}
 
 .az-knowledge{overflow-wrap:anywhere;font-size:14px;line-height:1.65}

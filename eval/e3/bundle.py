@@ -46,13 +46,18 @@ def encode(data):
     ).encode()
 
 
-def compatibility(folder, catalog):
+def compatibility(folder, catalog, *, engine=None):
     # 迁移会改变文件时间。保留语义输入和版本校验，索引文件按内容单独校验。
     params = cache_params(folder / "refs", None, None)
     del params["index"]
     return hashlib.sha256(
         encode(
-            [engine_fingerprint("recognize"), params, catalog, digest(embed.MANIFEST)]
+            [
+                engine or engine_fingerprint("recognize"),
+                params,
+                catalog,
+                digest(embed.MANIFEST),
+            ]
         )
     ).hexdigest()
 
@@ -160,7 +165,12 @@ def unpack(archive, folder, records, catalog):
     if len(set(names)) != len(names):
         raise ValueError("压缩包内存在重复文件")
     manifest = read_json(archive, "manifest.json")
-    if manifest["version"] != 1 or manifest["inputs"] != compatibility(folder, catalog):
+    accepted = {compatibility(folder, catalog)}
+    # #64 只改变推理位置和资料回读。仅这对已复测的版本可迁移旧版五图快照。
+    # 仍以当前分类、核验状态、选区和馆藏清单重新计算，后续改算法自动失效。
+    if engine_fingerprint("recognize") == "960e65e190458def":
+        accepted.add(compatibility(folder, catalog, engine="3c7d9e2a4671a261"))
+    if manifest["version"] != 1 or manifest["inputs"] not in accepted:
         raise ValueError(
             "演示包与当前识纹代码、知识库或馆藏清单不一致，请重新预热和打包"
         )

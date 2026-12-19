@@ -172,6 +172,24 @@ def fits(shape: tuple[int, int], rc: RectCell) -> bool:
     return 8 <= cw <= w and 8 <= ch <= h
 
 
+def _keep_interior(accepted, valid, origins, shape):
+    """少量重复时，两个观测可能因偏离均值一样远而被同时剔除。
+
+    仅在有观测却全被剔除的位置，取距图边较远的一份，降低布边和画框干扰。
+    被掩膜遮挡或画面外本来就没有观测的位置仍为零证据。
+    """
+    y, x = np.nonzero(valid.any(axis=0) & ~accepted.any(axis=0))
+    if not x.size:
+        return
+    h, w = shape
+    distances = []
+    for n, (x0, y0) in enumerate(origins):
+        u, v = x + x0, y + y0
+        distance = np.minimum(np.minimum(u, w - 1 - u), np.minimum(v, h - 1 - v))
+        distances.append(np.where(valid[n, y, x], distance, -np.inf))
+    accepted[np.argmax(distances, axis=0), y, x] = True
+
+
 def stack_cell(
     img: np.ndarray, mask: np.ndarray, rc: RectCell, rounds: int = 2
 ) -> dict:
@@ -193,14 +211,16 @@ def stack_cell(
         ):
             origins.append([i * cw + shift, y0])
 
+    # 每个方向只放得下一个完整花回时，窄边可能是接缝处唯一的第二份观测。
+    sparse = w < 2 * cw and h < 2 * ch
     blocks, valids, keep = [], [], []
     for x0, y0 in origins:
         blk, ok = _extract(f_img, f_mask, x0, y0, size)
-        if ok.mean() >= 0.2:
+        if ok.mean() >= 0.2 or (sparse and ok.any()):
             blocks.append(blk)
             valids.append(ok)
             keep.append([x0, y0])
-    if not blocks:
+    if not any(ok.mean() >= 0.2 for ok in valids):
         raise ValueError("框选区域里放不下一个完整的花回")
     stack, valid = np.stack(blocks), np.stack(valids)
     med = _median(stack, valid)
@@ -209,7 +229,10 @@ def stack_cell(
     max_shift = max(1.0, min(3.0, 0.05 * min(size)))
     ref = cv2.cvtColor(np.nan_to_num(med, nan=0).astype(np.float32), cv2.COLOR_BGR2GRAY)
     win = cv2.createHanningWindow(size, cv2.CV_32F)
+    full_blocks = sum(int(ok.mean() >= 0.5) for ok in valids)
     for n, (x0, y0) in enumerate(keep):
+        if sparse and full_blocks < 2:  # 唯一完整块与自身配准反而可能丢掉一圈边缘
+            break
         if valid[n].mean() < 0.5:
             continue
         g = cv2.cvtColor(stack[n], cv2.COLOR_BGR2GRAY)
@@ -217,6 +240,7 @@ def stack_cell(
         (dx, dy), resp = cv2.phaseCorrelate(ref, g, win)
         if resp > 0.05 and abs(dx) <= max_shift and abs(dy) <= max_shift and (dx or dy):
             stack[n], valid[n] = _extract(f_img, f_mask, x0 + dx, y0 + dy, size)
+            keep[n] = [x0 + dx, y0 + dy]
     med = _median(stack, valid)
 
     # 异常像素迭代：残差大的像素剔除后重叠
@@ -226,7 +250,10 @@ def stack_cell(
         if vals.size == 0:
             break
         scale = 1.4826 * float(np.median(vals)) + 1e-6
-        valid = valid & (resid <= max(3.0 * scale, 12.0))
+        accepted = valid & (resid <= max(3.0 * scale, 12.0))
+        if sparse:
+            _keep_interior(accepted, valid, keep, (h, w))
+        valid = accepted
         med = _median(stack, valid)
 
     evidence = valid.sum(axis=0).astype(np.int32)
@@ -236,7 +263,6 @@ def stack_cell(
         else np.zeros(3)
     )
     med = np.where(np.isnan(med), fill, med)
-    full_blocks = int((np.stack(valids).mean(axis=(1, 2)) >= 0.5).sum())
     return {
         "cell": np.clip(med, 0, 255).astype(np.uint8),
         "evidence": evidence,

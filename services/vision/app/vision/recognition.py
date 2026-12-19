@@ -118,22 +118,30 @@ def retrieve(work, folder: Path, version: tuple, exclude=()) -> list[dict]:
     with _lock:
         index, records = collection(folder, version)
         vector = encoder()([work])[0]
-    matches = []
-    for key, score in index.search(vector, k=5, exclude=exclude):
-        rec = records[key]
-        source = {
+    return [
+        reference(records[key], score)
+        for key, score in index.search(vector, k=5, exclude=exclude)
+    ]
+
+
+def reference(rec, score):
+    """两种推理方式都只从本地馆藏清单读取出处和图片地址。"""
+    return {
+        "source": {
             k: rec[k]
             for k in ("id", "title", "period", "holder", "url", "license")
             if rec.get(k)
-        }
-        matches.append(
-            {
-                "source": source,
-                "image": rec["image_url"],
-                "score": round(max(0, min(score, 1)), 5),
-            }
-        )
-    return matches
+        },
+        "image": rec["image_url"],
+        "score": round(max(0, min(score, 1)), 5),
+    }
+
+
+def period_distribution(similar):
+    periods = Counter(
+        s["source"]["period"] for s in similar if s["source"].get("period")
+    )
+    return [{"label": label, "count": count} for label, count in periods.most_common()]
 
 
 def local_previews(artifacts: list[dict], folder: Path, storage) -> None:
@@ -254,9 +262,6 @@ def recognize(work, llm, options, verified, similar) -> dict:
             outside = True
             motifs.clear()
             warnings.append("AI 识别的主体名称未匹配到分类表，暂不提供知识卡。")
-        periods = Counter(
-            s["source"]["period"] for s in similar if s["source"].get("period")
-        )
         result = {
             "version": "0.1",
             "id": "rc_" + uuid.uuid4().hex[:12],
@@ -265,10 +270,7 @@ def recognize(work, llm, options, verified, similar) -> dict:
             "composition": data["composition"],
             "rationale": visual_rationale(rationale),
             "similar": similar,
-            "period_distribution": [
-                {"label": label, "count": count}
-                for label, count in periods.most_common()
-            ],
+            "period_distribution": period_distribution(similar),
             "kb_cards": []
             if outside
             else [m["kb"] for m in motifs if m["kb"] in verified],

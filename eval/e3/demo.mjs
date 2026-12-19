@@ -18,6 +18,9 @@ const { values } = parseArgs({
   options: {
     setup: { type: "boolean" },
     offline: { type: "boolean" },
+    worker: { type: "boolean" },
+    e3: { type: "string" },
+    supplement: { type: "boolean" },
     check: { type: "boolean" },
     name: { type: "string" },
     help: { type: "boolean" },
@@ -26,7 +29,8 @@ const { values } = parseArgs({
 if (values.help) {
   console.log(
     "node eval/e3/demo.mjs --setup  安装实时识纹的 Python 依赖\n" +
-      "node eval/e3/demo.mjs [--offline] [--name 导入目录名] [--check]",
+      "node eval/e3/demo.mjs [--offline | --worker] [--name 导入目录名] [--check]\n" +
+      "node eval/e3/demo.mjs --e3 smoke | --e3 inbox [--supplement]",
   );
   process.exit(0);
 }
@@ -45,13 +49,16 @@ if (values.setup) {
   process.exit(result.status ?? 1);
 }
 const live = !values.offline;
+const evaluation = values.e3 !== undefined;
 const alias = "qwen3-vl-2b";
 const data =
   values.name === undefined
     ? join(root, "var")
     : join(root, "var/demo", values.name);
 const key = randomBytes(32).toString("hex");
-const modelUrl = `http://${host}:19381/v1`;
+// 两种实时模式共用演示端口，避免占用 E1/E3 评测使用的 19381。
+const modelPort = 19383;
+const modelUrl = `http://${host}:${modelPort}/v1`;
 const apiUrl = `http://${host}:18000`;
 const site = `http://${host}:15173`;
 const children = new Set();
@@ -89,7 +96,7 @@ function start(label, command, args, env, cwd = root) {
   child.on("exit", (code) => {
     children.delete(child);
     if (stopping) return;
-    if (child === modelProcess && api && !values.check) {
+    if (child === modelProcess && api && !values.check && !values.worker) {
       api.stdin.write("offline\n");
       return;
     }
@@ -108,16 +115,24 @@ async function free(port) {
     socket.listen(port, host, () => socket.close(ok));
   });
 }
-async function waitFor(label, url, headers, ready) {
+async function waitFor(
+  label,
+  url,
+  headers,
+  ready,
+  method = "GET",
+  status = 200,
+) {
   const end = Date.now() + 120000;
   while (!stopping && Date.now() < end) {
     try {
       const resp = await fetch(url, {
+        method,
         headers,
         signal: AbortSignal.timeout(2000),
         redirect: "error",
       });
-      if (resp.ok && ready(await resp.json())) return;
+      if (resp.status === status && ready(await resp.json())) return;
     } catch {
       // 服务在加载权重期间可能尚未监听。
     }
@@ -128,16 +143,33 @@ async function waitFor(label, url, headers, ready) {
 
 async function main() {
   if (
+    evaluation &&
+    (!["smoke", "inbox"].includes(values.e3) ||
+      values.worker ||
+      !live ||
+      values.check ||
+      values.name !== undefined)
+  )
+    throw Error("E3 使用本机 var/ 数据。请单独运行 --e3 smoke 或 --e3 inbox。");
+  if (values.supplement && values.e3 !== "inbox")
+    throw Error("仅 --e3 inbox 可选用补采表。");
+  if (
     values.name !== undefined &&
     !/^[a-z0-9][a-z0-9-]{0,47}$/.test(values.name)
   )
     throw Error("目录名请用小写字母、数字或连字符。");
   const fromWeb = createRequire(join(web, "package.json"));
-  if (!existsSync(join(web, "node_modules/vite")))
+  if (values.worker && !live)
+    throw Error("独立识纹服务需要完整模型，不能用 --offline。");
+  const withWeb = !values.worker && !evaluation;
+  if (withWeb && !existsSync(join(web, "node_modules/vite")))
     throw Error("缺少前端依赖，请先运行 pnpm setup。");
-  if (!existsSync(join(data, "files/curated/index.json")))
+  if (withWeb && !existsSync(join(data, "files/curated/index.json")))
     throw Error("缺少精选图，请先导入演示包或运行 curated.py --prepare。");
-  await Promise.all((live ? [19381, 18000, 15173] : [18000, 15173]).map(free));
+  const ports = evaluation ? [] : [18000];
+  if (live) ports.push(modelPort);
+  if (withWeb) ports.push(15173);
+  await Promise.all(ports.map(free));
   if (live) {
     const weights = join(data, "models", alias);
     const model = join(weights, "Qwen3VL-2B-Instruct-Q4_K_M.gguf");
@@ -164,7 +196,7 @@ async function main() {
         "--host",
         host,
         "--port",
-        "19381",
+        String(modelPort),
         "--offline",
         "--no-webui",
         "--alias",
@@ -195,7 +227,7 @@ async function main() {
         "20261217",
         "--log-disable",
       ],
-      { LLAMA_API_KEY: key },
+      { LLAMA_API_KEY: key, RECOGNIZE_TOKEN: "" },
     );
     await waitFor(
       "视觉模型",
@@ -222,6 +254,13 @@ async function main() {
     LLM_VISION_MODEL: live ? alias : "",
     LLM_TEXT_MODEL: live ? alias : "",
     LLM_TIMEOUT: "20",
+    // 本机演示和离线自检都不使用部署环境配置的远程算力。
+    RECOGNIZE_UPSTREAM: "",
+    ...(!values.worker
+      ? { RECOGNIZE_TOKEN: "" }
+      : values.check
+        ? { RECOGNIZE_TOKEN: randomBytes(32).toString("hex") }
+        : {}),
   };
   const uv = [
     "run",
@@ -232,7 +271,39 @@ async function main() {
     ...(live ? ["--group", "embed"] : []),
     "python",
   ];
-  api = start("视觉服务", "uv", [...uv, "eval/e3/demo-server.py"], env);
+  if (evaluation) {
+    const command =
+      values.e3 === "smoke"
+        ? ["eval/e3/evaluate.py", "--smoke"]
+        : [
+            "eval/e3/inbox.py",
+            "--run",
+            "e3",
+            ...(values.supplement ? ["--supplement"] : []),
+          ];
+    checkService(
+      uv,
+      { ...env, E3_LOCAL_KEY: key, E3_LOCAL_PORT: String(modelPort) },
+      ...command,
+    );
+    return;
+  }
+  const args = [...uv, "eval/e3/demo-server.py"];
+  if (values.worker) args.push("--worker");
+  api = start("视觉服务", "uv", args, env);
+  if (values.worker) {
+    await waitFor(
+      "独立识纹服务",
+      `${apiUrl}/api/recognize`,
+      {},
+      (body) => body.error?.code === "unauthorized",
+      "POST",
+      401,
+    );
+    console.log("独立识纹已就绪", apiUrl);
+    if (values.check) checkService(uv, env, "eval/e3/worker-check.py");
+    return;
+  }
   await waitFor(
     "视觉服务",
     `${apiUrl}/api/health`,
@@ -264,20 +335,22 @@ async function main() {
   console.log(
     `\n${live ? "本机实时识纹" : "离线演示"}已就绪  ${site}/analyze\n按 Ctrl+C 关闭。\n`,
   );
-  if (values.check) {
-    const check = spawn("uv", [...uv, "eval/e3/playback.py"], {
-      cwd: root,
-      env: { ...process.env, ...env },
-      windowsHide: true,
-      stdio: "inherit",
-    });
-    children.add(check);
-    check.on("error", () => stop(1));
-    check.on("exit", (code) => {
-      children.delete(check);
-      stop(code ?? 1);
-    });
-  }
+  if (values.check) checkService(uv, env, "eval/e3/playback.py");
+}
+
+function checkService(uv, env, ...command) {
+  const check = spawn("uv", [...uv, ...command], {
+    cwd: root,
+    env: { ...process.env, ...env },
+    windowsHide: true,
+    stdio: "inherit",
+  });
+  children.add(check);
+  check.on("error", () => stop(1));
+  check.on("exit", (code) => {
+    children.delete(check);
+    stop(code ?? 1);
+  });
 }
 main().catch((err) => {
   if (!stopping) console.error(err.message);
