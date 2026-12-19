@@ -1,7 +1,11 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  const { sets, names } = JSON.parse($("data").textContent);
-  const tasks = { e3: "E3 识纹", e2: "E2 晶格", f2: "F2 精选" };
+  const { sets, names, supplement } = JSON.parse($("data").textContent);
+  const tasks = {
+    e3: supplement ? "E3 补采" : "E3 识纹",
+    e2: "E2 晶格",
+    f2: "F2 精选",
+  };
   // 有些浏览器让所有 file: 页面共用存储。分开解压的副本也必须隔离。
   const prefix = `wen-label-v1:${location.pathname}:`;
   const lastKey =
@@ -38,7 +42,10 @@
     motif() && !page ? Math.min(150, group().rows.length) : group().rows.length;
   const batch = () => group().rows.slice(first(), limit());
   const saved = (item) => records[item.id]?.saved === true;
-  const safeName = () => author.replace(/[^\p{L}\p{N}_-]+/gu, "_");
+  const fileStem = () => {
+    const name = author.replace(/[^\p{L}\p{N}_-]+/gu, "_");
+    return supplement ? `supplement-e3-${name}` : `${task}-${name}`;
+  };
   const clone = (obj) => JSON.parse(JSON.stringify(obj));
   const empty = () =>
     motif()
@@ -233,7 +240,9 @@
     $("batch").value = String(page);
     $("setTitle").hidden = !$("batch").hidden;
     $("setTitle").textContent = motif()
-      ? "识纹复核"
+      ? supplement
+        ? "补采预审 · 不计分"
+        : "识纹复核"
       : task === "e2"
         ? "真实织物"
         : "精选织物";
@@ -408,17 +417,20 @@
     progress();
     const k = nextPending();
     if (k < 0) {
-      $("finishTitle").textContent =
-        `${motif() ? (page ? "备用图" : "首批") : tasks[task]}已完成`;
+      const title =
+        motif() && !supplement ? (page ? "备用图" : "首批") : tasks[task];
+      $("finishTitle").textContent = `${title}已完成`;
       const unsure = batch().filter(
         (item) => records[item.id].draft.status !== "ok",
       ).length;
-      $("finishText").textContent = motif()
-        ? "请导出 CSV，与另一位独立复核人的表一起核对。一致保留不足 150 张或缺类时，再切换到备用图。"
-        : "请导出 JSONL。" +
-          (unsure
-            ? `${unsure} 张需要复核，仍保留在评测总数中。`
-            : "请把文件交给评测人。");
+      $("finishText").textContent = supplement
+        ? "请单独导出补采 CSV 供两人核对。请勿覆盖原批次的复核表。"
+        : motif()
+          ? "请导出 CSV，与另一位独立复核人的表一起核对。一致保留不足 150 张或缺类时，再切换到备用图。"
+          : "请导出 JSONL。" +
+            (unsure
+              ? `${unsure} 张需要复核，仍保留在评测总数中。`
+              : "请把文件交给评测人。");
       $("finished").showModal();
       message("本批已完成，请导出结果。");
     } else {
@@ -814,7 +826,7 @@
     const count = group().rows.filter(saved).length;
     if (!count)
       return message("请先保存至少一张。草稿可通过“备份”下载。", true);
-    const file = `${task}-${safeName()}`;
+    const file = fileStem();
     if (motif()) {
       const lines = ["id,reviewer,label_id,region,evidence,decision"];
       for (const item of group().rows) {
@@ -874,7 +886,7 @@
     const key = storageKey();
     try {
       const handle = await window.showSaveFilePicker({
-        suggestedName: `${task}-${safeName()}-progress-${Date.now()}.json`,
+        suggestedName: `${fileStem()}-progress-${Date.now()}.json`,
         types: [
           {
             description: "标注进度",
@@ -901,11 +913,7 @@
     }
   };
   $("download").onclick = $("rescueBackup").onclick = () => {
-    download(
-      `${task}-${safeName()}-backup.json`,
-      backupText(),
-      "application/json",
-    );
+    download(`${fileStem()}-backup.json`, backupText(), "application/json");
     $("backup").close();
   };
   $("import").onclick = () => $("upload").click();
