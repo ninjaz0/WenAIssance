@@ -1,6 +1,7 @@
 import {
   type ComponentType,
   type RefObject,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -19,6 +20,7 @@ import {
   useNavigate,
   useNavigationType,
 } from "react-router";
+import { canEditSlot, tryOnPath, workbenchUrl } from "./design-links";
 import { goto } from "./field/stage";
 import { createGlide, type Glide } from "./glide";
 import { Stage } from "./stage";
@@ -45,25 +47,48 @@ export const navigation = routes
 const LEAVE = 280;
 
 // 只在同一份本机设计的页面间传递编号。只读分享页不能成为可编辑设计的来源。
-function destination(route: NavRoute, pathname: string, search: string) {
+function destinations(pathname: string, search: string) {
   const found = matchRoutes(routes, pathname)?.at(-1);
   const id = found?.params.designId;
-  const fallback = route.nav.href ?? route.path;
-  if (!id || !route.path.includes(":designId")) return fallback;
-  const workbench = found.route.path === "/workbench/:designId";
-  if (id === "demo" && !workbench && !pathname.startsWith("/result/")) return fallback;
-  const designId = id === "demo" ? "ds_demo" : id;
-  if (!/^ds_[A-Za-z0-9_-]+$/.test(designId)) return fallback;
-  if (found.route.path === route.path) return pathname + search;
-  const path = generatePath(route.path, { designId });
-  if (workbench && route.path === "/garment/:designId") {
-    const slot = new URLSearchParams(search).get("slot") || "main";
-    return path + "?" + new URLSearchParams({ from: "workbench", slot });
-  }
-  return path;
+  const source = found?.route.path;
+  const workbench = source === "/workbench/:designId";
+  // 着纹和设计卡的 /demo 是固定展品，和可编辑的 ds_demo 分开。
+  const designId =
+    id === "demo" && (workbench || source === "/result/:designId")
+      ? "ds_demo"
+      : id;
+  const slot = new URLSearchParams(search).get("slot") || "main";
+  return (route: NavRoute) => {
+    if (
+      !designId ||
+      !/^ds_[A-Za-z0-9_-]+$/.test(designId) ||
+      !route.path.includes(":designId")
+    ) {
+      return route.nav.href ?? route.path;
+    }
+    const path = generatePath(route.path, { designId });
+    if (workbench && route.path === "/garment/:designId" && canEditSlot(slot)) {
+      return tryOnPath(designId, slot);
+    }
+    if (
+      source === "/garment/:designId" &&
+      route.path === "/workbench/:designId" &&
+      slot !== "main" &&
+      canEditSlot(slot)
+    ) {
+      return workbenchUrl(designId, slot);
+    }
+    if (source === route.path && canEditSlot(slot)) return pathname + search;
+    return path;
+  };
 }
 
-function NavigationLink({ path, nav, here, to }: NavRoute & { here: string; to: string }) {
+function NavigationLink({
+  path,
+  nav,
+  here,
+  to,
+}: NavRoute & { here: string; to: string }) {
   const active = matchPath(path, here);
   return (
     <Link to={to} aria-current={active ? "page" : undefined}>
@@ -84,6 +109,7 @@ function Navigation({ heading }: { heading: string | null }) {
   const glide = useRef<Glide | null>(null);
   const { pathname, search } = useLocation();
   const here = heading ?? pathname;
+  const destination = destinations(pathname, search);
   useLayoutEffect(() => {
     const nav = ref.current;
     if (!nav || !pill.current || !lens.current) return;
@@ -143,7 +169,12 @@ function Navigation({ heading }: { heading: string | null }) {
     <nav aria-label="主导航" className="st-nav" ref={ref}>
       <span className="st-nav-pill" aria-hidden="true" ref={pill} />
       {navigation.map((route) => (
-        <NavigationLink key={route.path} {...route} here={here} to={destination(route,pathname,search)} />
+        <NavigationLink
+          key={route.path}
+          {...route}
+          here={here}
+          to={destination(route)}
+        />
       ))}
       <span className="st-nav-lens" aria-hidden="true" ref={lens}>
         {navigation.map((route) => (
@@ -310,7 +341,9 @@ export function Shell() {
             </Link>
           </strong>
           <Navigation heading={heading} />
-          <Link to="/about" className="st-about" aria-label="关于与合规">关于</Link>
+          <Link to="/about" className="st-about" aria-label="关于与合规">
+            关于
+          </Link>
         </div>
       </header>
       <main
@@ -326,7 +359,21 @@ export function Shell() {
       >
         <Routes>
           {routes.map(({ path, Component }) => (
-            <Route key={path} path={path} Component={Component} />
+            <Route
+              key={path}
+              path={path}
+              element={
+                <Suspense
+                  fallback={
+                    <p role="status">
+                      正在载入{Component.displayName ?? "页面"}…
+                    </p>
+                  }
+                >
+                  <Component />
+                </Suspense>
+              }
+            />
           ))}
           <Route path="*" element={<Link to="/">页面不存在，返回入口</Link>} />
         </Routes>

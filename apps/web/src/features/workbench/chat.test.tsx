@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fireEvent, screen, within } from "@testing-library/dom";
-import type { Op } from "@wenaissance/contracts";
+import type { Design, Op } from "@wenaissance/contracts";
 import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { applyOps } from "../../../../../packages/wenpu/src/index";
@@ -541,6 +541,17 @@ it("设计改名并重新解析快照后，仍能采用 border 的候选", async
   }
 });
 
+async function switchDesign(original: Design) {
+  // 两份设计的槽位、纹谱都相同，确保只因设计编号改变就会清空原来的请求及候选。
+  const other = createDesign({
+    main: original.wenpus.main,
+    name: "另一份设计",
+  });
+  updateWenpu(other.id, "border", original.wenpus.border);
+  await open(`${other.id}?slot=border`);
+  expect(screen.getByRole("heading", { name: other.name })).toBeTruthy();
+}
+
 it.each(["编辑 border", "切换槽位", "切换设计"])(
   "%s 后在途的 border 请求不能写回",
   async (action) => {
@@ -556,15 +567,13 @@ it.each(["编辑 border", "切换槽位", "切换设计"])(
     } else if (action === "切换槽位") {
       await change("纹谱槽位", "main");
     } else {
-      await act(() => {
-        fireEvent.click(screen.getByRole("link", { name: "创纹" }));
-      });
+      await switchDesign(original);
     }
-    const latest = stored();
+    const latest = stored(original.id);
     expect(chat.mock.calls[0][0].signal?.aborted).toBe(true);
     await act(() => request.resolve(response("late", [recolor])));
     expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
-    expect(stored()).toEqual(latest);
+    expect(stored(original.id)).toEqual(latest);
   },
 );
 
@@ -576,12 +585,9 @@ it.each(["切换槽位", "切换设计"])(
     await send();
     expect(adopt().disabled).toBe(false);
     if (action === "切换槽位") await change("纹谱槽位", "main");
-    else
-      await act(() => {
-        fireEvent.click(screen.getByRole("link", { name: "创纹" }));
-      });
+    else await switchDesign(original);
     expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
-    expect(stored()).toEqual(original);
+    expect(stored(original.id)).toEqual(original);
   },
 );
 
