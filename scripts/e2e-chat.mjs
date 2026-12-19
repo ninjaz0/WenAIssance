@@ -9,6 +9,7 @@ import { openShare, verifyShareQr } from "./e2e-qr.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const base = new URL(process.argv[2]);
 const model = process.argv[3];
+const natural = process.argv[4] === "--natural";
 const code = process.env.E2E_CHAT_CODE;
 process.env.E2E_CHAT_CODE = "";
 assert(
@@ -26,8 +27,9 @@ const report = {
   recognition: "cache",
   analysis: "cache",
   chat: "local-llama-server",
-  promptedConflict: true,
-  discardFormatExample: true,
+  promptedConflict: !natural,
+  discardFormatExample: !natural,
+  ...(natural ? { adopted: [] } : {}),
   rounds: [],
   passed: false,
 };
@@ -107,7 +109,7 @@ const operations = (group) => [
 ];
 const conflict = JSON.stringify({ ops: operations("pg") });
 
-async function propose(page, instruction, scenario) {
+async function submit(page, instruction) {
   const start = responses.length;
   await page.getByLabel("改纹指令").fill(instruction);
   await button(page, "发送").click();
@@ -126,33 +128,43 @@ async function propose(page, instruction, scenario) {
     attempts.map((r) => r.status()),
   );
   assert(attempts.length >= 1 && attempts.length <= 4);
-  let previous;
   assert.equal(
     await rounds.count(),
     attempts.length,
     "界面轮数和真实请求数不符",
   );
+  return { attempts, rounds, reply };
+}
+
+async function verifyResponse(res, instruction) {
+  const req = res.request();
+  const body = req.postDataJSON();
+  assert(req.headers()["x-access-code"] === code);
+  assert.equal(body.model, "text");
+  assert(
+    body.messages.some((m) => m.role === "user" && m.content === instruction),
+  );
+  assert(
+    body.messages.every(
+      (m) =>
+        typeof m.content === "string" && !m.content.includes("data:image/"),
+    ),
+  );
+  assert.equal(res.status(), 200);
+  const data = await res.json();
+  assert.equal(data.model, model);
+  const raw = data.choices[0].message.content;
+  assert(raw && data.usage.completion_tokens > 0);
+  return { data, body, raw };
+}
+
+async function propose(page, instruction, scenario) {
+  const { attempts, rounds, reply } = await submit(page, instruction);
+  let previous;
   if (scenario === "rollback") assert.equal(attempts.length, 4);
   if (scenario === "repair") assert(attempts.length >= 2, "未触发检查器重试");
   for (const [index, res] of attempts.entries()) {
-    const req = res.request();
-    const body = req.postDataJSON();
-    assert(req.headers()["x-access-code"] === code);
-    assert.equal(body.model, "text");
-    assert(
-      body.messages.some((m) => m.role === "user" && m.content === instruction),
-    );
-    assert(
-      body.messages.every(
-        (m) =>
-          typeof m.content === "string" && !m.content.includes("data:image/"),
-      ),
-    );
-    assert.equal(res.status(), 200);
-    const data = await res.json();
-    assert.equal(data.model, model);
-    const raw = data.choices[0].message.content;
-    assert(raw && data.usage.completion_tokens > 0);
+    const { data, body, raw } = await verifyResponse(res, instruction);
     const round = rounds.nth(index);
     const failed =
       (await round.locator(".wb-round-number").getAttribute("data-failed")) ===
@@ -359,8 +371,92 @@ async function run() {
   report.passed = true;
 }
 
+// 四个请求用独立设计。预期操作只在浏览器端核对，不发送给模型。
+async function runNatural() {
+  const cases = [
+    ["请把母题层改成二重旋转对称，其余不变。", "set_group", "group", "p2"],
+    ["把 motifs 图层的对称群改成 p2。", "set_group", "group", "p2"],
+    [
+      "让 motifs 图层开启带心，其余保持原样。",
+      "set_centered",
+      "centered",
+      true,
+    ],
+    [
+      "请把 motifs 图层的不透明度调成 60%，其他都保持原样。",
+      "set_layer",
+      "opacity",
+      0.6,
+    ],
+  ];
+  for (const [instruction, op, field, value] of cases) {
+    const page = await open(1360, 900);
+    try {
+      report.step = instruction;
+      const id = await generate(page);
+      const current = () =>
+        page.evaluate(
+          (key) => JSON.parse(localStorage.getItem(key)),
+          `wenaissance:v0.1:design:${id}`,
+        );
+      const initial = await current();
+      await page.getByRole("tab", { name: "AI 对话" }).click();
+      const { attempts, rounds } = await submit(page, instruction);
+      let matches = false;
+      for (const [i, res] of attempts.entries()) {
+        const { raw } = await verifyResponse(res, instruction);
+        let ops;
+        try {
+          ops = JSON.parse(raw)?.ops;
+        } catch {
+          // 不保存原始模型文本。格式错误单独记为未命中。
+        }
+        matches = same(ops, [{ op, layer: "motifs", [field]: value }]);
+        report.rounds.push({
+          scenario: "natural",
+          instruction,
+          round: i + 1,
+          matches,
+        });
+        if (matches)
+          assert(
+            same(
+              JSON.parse(
+                await rounds.nth(i).locator(".wb-json pre").textContent(),
+              ),
+              ops,
+            ),
+          );
+      }
+      assert(same(await current(), initial), "采用前原稿已改变");
+      if (!matches || !(await button(page, "采用").isVisible())) continue;
+      await button(page, "采用").click();
+      await page.locator(".wb-reply").filter({ hasText: "已采用" }).waitFor();
+      const adopted = await current();
+      const w = adopted.wenpus.main;
+      assert.equal(w.layers.find((l) => l.id === "motifs")[field], value);
+      assert.equal(w.provenance.ai.at(-1).model, model);
+      assert.equal(adopted.steps.at(-1).model, model);
+      assert.equal(adopted.steps.length, initial.steps.length + 1);
+      await page.reload();
+      await button(page, "去着纹").waitFor();
+      assert(same(await current(), adopted));
+      report.adopted.push(instruction);
+    } finally {
+      await page.close();
+    }
+  }
+  assert.equal(shares, 0);
+  assert.deepEqual(problems, []);
+  assert.equal(report.rounds.length, responses.length);
+  report.step = "自然指令采用与刷新";
+  assert.equal(report.adopted.length, cases.length, "未能精确执行所有自然指令");
+  report.passed = true;
+}
+
 try {
-  await run();
+  if (natural) await runNatural();
+  else await run();
 } finally {
   await browser.close();
   console.log(report);

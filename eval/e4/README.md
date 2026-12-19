@@ -2,6 +2,8 @@
 
 在仓库根目录执行 `pnpm setup`，然后运行 `pnpm eval:e4 --llm mock`（默认）或 `pnpm eval:e4 --llm http`。终端打印每组进度和汇总。单元测试用 `pnpm exec vitest run eval/e4`。全仓 `pnpm check` 不启动评测命令。
 
+当前短指令的首轮请求可能附带带心、不透明度或对称群的字段格式。示例使用占位图层，重试仍以检查器反馈为准。评测测试对全部 40 题逐一回放三份占位示例，检查照抄不能得分。新旧提示词请用不同的 `--out` 前缀，避免混用续跑记录。历史成绩保留原版本口径。
+
 ## 复现 2026-12-15 全量评测
 
 [gpt-6.3-astra 结果与复核](results/2026-12-15-gpt-6.3-astra.md) · [逐条 CSV](results/2026-12-15-gpt-6.3-astra.csv)
