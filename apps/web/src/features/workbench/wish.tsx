@@ -6,14 +6,27 @@ import {
   type RoundLog,
   runWish,
   type WishChoice,
+  wishSuggestions,
 } from "../../../../../packages/agent/src/index";
+import { accessCodeProblem, useAccessCode } from "../../app/access-code";
 import { createDesign } from "../../app/design-store";
 import { complexity } from "./complexity";
 import "./wish.css";
 
-const baseUrl = import.meta.env.VITE_API_BASE ?? "";
-const kbUrl = `${baseUrl.endsWith("/") ? baseUrl.slice(0, -1) : baseUrl}/api/kb`;
 const examples = ["祝外婆长寿安康", "新婚", "开业大吉"];
+const unavailable = "知识库暂不可用，无法以意生纹，请稍后重试。";
+
+async function readKnowledge(
+  baseUrl: string,
+  signal: AbortSignal,
+): Promise<unknown> {
+  const response = await fetch(`${baseUrl}/api/kb`, {
+    signal,
+    cache: "no-store",
+  });
+  if (!response.ok) throw Error();
+  return response.json();
+}
 
 type Round = Pick<RoundLog, "model" | "diagnostics" | "error">;
 export type WishReceipt = {
@@ -132,19 +145,39 @@ export function WishForm({
   const input = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController | null>(null);
   const [wish, setWish] = useState("");
-  const [code, setCode] = useState("");
+  const { baseUrl, code, setCode, rejectCode } = useAccessCode();
   const [scripted, setScripted] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [rounds, setRounds] = useState<Round[]>([]);
+  const [suggestions, setSuggestions] = useState<string[] | string>();
   const running = !!status;
   useEffect(() => {
-    input.current?.focus();
-    return () => active.current?.abort();
-  }, []);
+    if (suggestions !== undefined) {
+      input.current?.focus();
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    readKnowledge(baseUrl, signal)
+      .then((kb) => {
+        if (!signal.aborted) setSuggestions(wishSuggestions(kb, examples));
+      })
+      .catch(() => {
+        if (!signal.aborted) setSuggestions(unavailable);
+      });
+    return () => controller.abort();
+  }, [baseUrl, suggestions]);
+  useEffect(() => () => active.current?.abort(), []);
 
   async function submit() {
     if (!wish.trim() || active.current) return;
+    const invalid = !scripted && accessCodeProblem(code.trim());
+    if (invalid) {
+      rejectCode(code.trim());
+      setError(invalid);
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
@@ -154,9 +187,7 @@ export function WishForm({
     setRounds([]);
     let phase: "kb" | "model" | "save" = "kb";
     try {
-      const response = await fetch(kbUrl, { signal });
-      if (!response.ok) throw Error();
-      const kb: unknown = await response.json();
+      const kb = await readKnowledge(baseUrl, signal);
       signal.throwIfAborted();
       phase = "model";
       const model = createHttpLlm({ baseUrl, accessCode: code.trim(), signal });
@@ -180,6 +211,8 @@ export function WishForm({
       });
       signal.throwIfAborted();
       if (result.status !== "passed") {
+        if (result.status === "blocked")
+          setSuggestions(wishSuggestions(kb, examples));
         setError(result.message);
         return;
       }
@@ -192,9 +225,11 @@ export function WishForm({
       });
     } catch (e) {
       if (signal.aborted) return;
+      if (e instanceof LlmHttpError && [401, 403].includes(e.status))
+        rejectCode(code.trim());
       setError(
         phase === "kb"
-          ? "知识库暂不可用，无法以意生纹，请稍后重试。"
+          ? unavailable
           : phase === "save"
             ? "无法保存新设计，请检查本地存储权限和可用空间。"
             : serviceError(e),
@@ -205,6 +240,29 @@ export function WishForm({
         setStatus("");
       }
     }
+  }
+
+  if (!Array.isArray(suggestions)) {
+    return (
+      <Panel compact className="wb-wish" aria-label="以意生纹">
+        {suggestions === undefined ? (
+          <p role="status">正在检查可用母题…</p>
+        ) : (
+          <div className="wb-wish-foot">
+            <p role="status">{suggestions}可继续编辑当前设计。</p>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setError("");
+                setSuggestions(undefined);
+              }}
+            >
+              重新读取知识库
+            </Button>
+          </div>
+        )}
+      </Panel>
+    );
   }
 
   return (
@@ -230,7 +288,7 @@ export function WishForm({
             </span>
           </label>
           <div className="wb-tools">
-            {examples.map((text) => (
+            {suggestions.slice(0, examples.length).map((text) => (
               <Button
                 key={text}
                 disabled={running}

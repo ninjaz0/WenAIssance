@@ -6,20 +6,12 @@ import type {
   RoundLog,
 } from "../../../../../packages/agent/src/index";
 import type { Change } from "../../../../../packages/wenpu/src/index";
+import { useAccessCode } from "../../app/access-code";
 import { Icon } from "./icon";
 import { Diagnostics } from "./panels";
 import type { ChatSession } from "./use-chat";
 import type { Images } from "./use-images";
 import "./chat.css";
-
-const codeKey = "wenaissance:workbench:access-code";
-function readCode() {
-  try {
-    return sessionStorage.getItem(codeKey) ?? "";
-  } catch {
-    return "";
-  }
-}
 
 function describe(op: Op): string {
   switch (op.op) {
@@ -216,7 +208,7 @@ function Steps({ steps }: { steps: Step[] }) {
 
 export function Chat({ chat, steps }: { chat: ChatSession; steps: Step[] }) {
   const [instruction, setInstruction] = useState("");
-  const [code, setCode] = useState(readCode);
+  const { code, setCode } = useAccessCode();
   const [codeOpen, setCodeOpen] = useState(false);
   const [scripted, setScripted] = useState(false);
   const { reply, locked, running } = chat;
@@ -229,15 +221,6 @@ export function Chat({ chat, steps }: { chat: ChatSession; steps: Step[] }) {
     )
       setInstruction(reply.instruction);
   }, [reply]);
-  function remember(value: string) {
-    setCode(value);
-    try {
-      if (value) sessionStorage.setItem(codeKey, value);
-      else sessionStorage.removeItem(codeKey);
-    } catch {
-      // 浏览器禁用会话存储时，只在当前输入框保留。
-    }
-  }
   const examples = [
     "把主纹换成朱砂红",
     "把团花改成十二瓣",
@@ -313,7 +296,7 @@ export function Chat({ chat, steps }: { chat: ChatSession; steps: Step[] }) {
               autoComplete="off"
               disabled={running}
               value={code}
-              onChange={(e) => remember(e.currentTarget.value)}
+              onChange={(e) => setCode(e.currentTarget.value)}
             />
           )}
           <TextArea

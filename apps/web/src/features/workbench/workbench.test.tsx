@@ -214,3 +214,20 @@ it("从 A 的 met-69767 草稿创建设计，工作台的 2×2 花回逐像素�
   expect(colors.size).toBeGreaterThan(1);
   expect(pixels.every((value, i) => i % 4 !== 3 || value === 255)).toBe(true);
 });
+
+it("着纹生成的两组内部槽位不出现在编辑器和着纹入口，手写链接也不能编辑", () => {
+  const { id } = createDesign({ main });
+  updateWenpu(id, "border", main);
+  const reserved = ["fitA_main", "fitB_original"];
+  for (const key of reserved) updateWenpu(id, key, main);
+  const html = page(id);
+  expect(html).toContain('value="border"');
+  for (const key of reserved) {
+    expect(html).not.toContain(`value="${key}"`);
+    const manual = page(`${id}?slot=${key}`);
+    expect(manual).toContain("找不到纹谱槽位");
+    expect(manual).not.toContain("基因面板");
+    expect(manual).not.toContain("from=workbench");
+    expect(manual).toContain(`href="/workbench/${id}"`);
+  }
+});

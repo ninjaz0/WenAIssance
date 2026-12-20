@@ -1,5 +1,7 @@
 """只露出窄边的花回、低反差织纹及单向重复的退化行为。"""
 
+import json
+
 import cv2
 import numpy as np
 import pytest
@@ -8,7 +10,7 @@ from app import routers
 from app.core.contracts import contract_errors
 from app.vision.cell import normalize, stack_cell
 from app.vision.lattice import _weave_repeat, search
-from tests.synth import same_lattice
+from tests.synth import row_bands, same_lattice, tiled_texture
 
 
 def _crop():
@@ -111,4 +113,98 @@ def test_one_axis_keeps_the_work_image(make_client, vertical):
     assert not result["lattices"] and result["cell"] is None
     assert result["wenpu_draft"]
     direction = "近竖直" if vertical else "近水平"
-    assert any(direction in w and "96 像素" in w for w in result["warnings"])
+    warning = next(w for w in result["warnings"] if direction in w)
+    assert "96 像素" in warning
+    # 说明另一方向的证据有多弱；整图上传时提示扩大框选也没有用。
+    assert "另一方向最强的自相关只有" in warning
+    assert "接近整张图片" in warning
+
+
+def _post(make_client, gray, roi=None):
+    api = make_client(routers=routers)
+    data = cv2.imencode(".png", gray)[1].tobytes()
+    form = {"roi": json.dumps(roi)} if roi else {}
+    resp = api.post(
+        "/api/analyze", files={"file": ("x.png", data, "image/png")}, data=form
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def test_partial_selection_only_suggests_widening(make_client):
+    gray = np.tile(
+        np.random.default_rng(3).integers(0, 255, (240, 96), np.uint8), (2, 3)
+    )
+    roi = {"type": "rect", "points": [[0, 0], [259, 0], [259, 240], [0, 240]]}
+    result = _post(make_client, gray, roi)
+    assert not result["lattices"]
+    warning = next(w for w in result["warnings"] if "近水平" in w)
+    assert "至少两个完整花回" in warning
+    assert "接近整张图片" not in warning
+
+
+# 横向约 198 像素、竖向只露出约 1.6 个周期，与 Met 66428 的选区尺寸相同。
+@pytest.mark.parametrize(
+    "b,seed",
+    [
+        ((0, 350), 1),
+        ((0, 350), 2),
+        ((0, 350), 3),
+        ((90, 350), 2),
+        ((90, 350), 3),
+        pytest.param(
+            (90, 350),
+            1,
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="已知漏检：竖向周期太少时常规节点不足，见续做记录 05、09",
+            ),
+        ),
+    ],
+)
+def test_two_axes_with_few_vertical_periods(b, seed):
+    gray = tiled_texture((198, 0), b, (530, 575), seed)
+    lats, _ = search(gray, np.ones_like(gray))
+    assert lats and same_lattice((198, 0), b, lats[0].a, lats[0].b, tol=0.05)
+
+
+@pytest.mark.parametrize(
+    "seed",
+    [
+        1,
+        pytest.param(
+            2,
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="已知误报：两条横带偶然相似时给出竖向约 242 像素的假周期，见续做记录 05、09",
+            ),
+        ),
+        3,
+    ],
+)
+def test_rows_that_differ_do_not_make_a_second_axis(seed):
+    # 横带各自沿 x 重复、彼此内容不同，好比配色和母题逐行变化的织物：只能报单向重复。
+    gray = row_bands(198, (530, 575), seed=seed)
+    lats, info = search(gray, np.ones_like(gray))
+    assert not lats
+    assert abs(info["single_shift"][0]) == pytest.approx(198, abs=2)
+    assert info["second_score"] < 0.5 * info["single_score"]
+
+
+def _seams(shift):
+    gray = tiled_texture((120, 0), (shift, 100), (480, 420), seed=4)
+    img = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+    rc = normalize(np.array([120.0, 0.0]), np.array([shift, 100.0]))
+    assert rc.exact and rc.kind == "rect"
+    cell = stack_cell(img, np.ones(gray.shape, np.uint8), rc)["cell"].astype(float)
+    return np.abs(cell[-1] - cell[0]).mean(), np.abs(cell[:, -1] - cell[:, 0]).mean()
+
+
+@pytest.mark.parametrize("shift", [1.5, -2.2])
+def test_row_shift_is_sheared_so_rect_tiling_has_no_seam(shift):
+    # 下一行花回错开 1–2 像素仍算矩形格，纹谱却按矩形平铺。
+    # 单元的接缝应与没有错位的同一纹理一样，不能多出错开的那一段。
+    top, side = _seams(shift)
+    top0, side0 = _seams(0.0)
+    assert top <= 1.1 * top0
+    assert side <= 1.1 * side0

@@ -37,6 +37,7 @@ export function describe(sample: Sample) {
     mapping = matching,
     collection,
     refs = [],
+    recognition,
   } = sample;
   const palette = palettes[color];
   const motif = (slot: Slot) =>
@@ -80,8 +81,19 @@ export function describe(sample: Sample) {
   const height = tile
     ? Number(((repeat * tile.heightMm) / tile.widthMm).toFixed(2))
     : repeat;
+  const identification = recognition
+    ? {
+        model: `识纹 · AI 生成 · ${recognition.model.name}`,
+        label: recognition.out_of_taxonomy
+          ? "不在 24 类母题内（以下为表内相近参考，AI 生成）"
+          : "候选母题",
+        names:
+          recognition.motifs.map((m) => m.name).join("、") || "暂无相近参考",
+      }
+    : null;
   return {
     title,
+    identification,
     colors,
     slots,
     details,
@@ -97,7 +109,8 @@ export function describe(sample: Sample) {
 }
 
 export async function savePoster(hero: HTMLCanvasElement, sample: Sample) {
-  const { title, colors, slots, details, measure, sources } = describe(sample);
+  const { title, colors, slots, details, measure, sources, identification } =
+    describe(sample);
   const canvas = document.createElement("canvas");
   canvas.width = 1920;
   canvas.height = 1350;
@@ -146,6 +159,13 @@ export async function savePoster(hero: HTMLCanvasElement, sample: Sample) {
   slots.forEach((slot, i) => {
     text(slot, 970 + (i % 2) * 430, 763 + Math.floor(i / 2) * 54, 30);
   });
+  let recognitionNote = "";
+  if (identification) {
+    const { model, label, names } = identification;
+    text(model, 970, 860, 26, accent);
+    text(`${label} · ${names}`, 970, 899, 25);
+    recognitionNote = `\n${model}\n${label} · ${names}`;
+  }
   text("来源与制作", 970, 952, 40, ink, true);
   const collection = sample.collection;
   text(
@@ -183,7 +203,7 @@ export async function savePoster(hero: HTMLCanvasElement, sample: Sample) {
   download(
     await markedPng(
       canvas,
-      `${title} · ${measure} · AI 辅助设计${attribution}`,
+      `${title} · ${measure} · AI 辅助设计${recognitionNote}${attribution}`,
     ),
     "design-card.png",
   );

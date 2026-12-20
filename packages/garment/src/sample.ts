@@ -1,21 +1,26 @@
+import {
+  type Recognition,
+  type Source,
+  validateRecognition,
+  type Wenpu,
+} from "../../../contracts/index.ts";
 import mamian from "../../../data/garments/mamian.json";
 import scarfTemplate from "../../../data/garments/scarf.json";
 import tiles from "../../../data/garments/tiles.json";
-import type { Source, Wenpu } from "../../../contracts/index.ts";
-import { colorChanges, tileProblem, type Collection } from "./collection";
-import { slots, type PatternEngine, type Slot } from "./derive";
+import { type Collection, colorChanges, tileProblem } from "./collection";
+import { type PatternEngine, type Slot, slots } from "./derive";
 import { checkBands } from "./fit";
-import { prepareImages, type Attachments } from "./images";
+import { type Attachments, prepareImages } from "./images";
 import {
   bandMin,
   bands,
-  matching,
   type Mapping,
+  matching,
   type Placement,
   type TileSet,
 } from "./layout";
 import { palettes } from "./palettes";
-import { checkSkirt, dimensions, silk, skirt, type Skirt } from "./pleat";
+import { checkSkirt, dimensions, type Skirt, silk, skirt } from "./pleat";
 
 export type Step = {
   at: string;
@@ -36,6 +41,38 @@ export interface Sample {
   // 回读已保存的设计时填写设计级来源和步骤。设计卡把来源与实际使用的纹谱来源合并展示。
   refs?: Source[];
   steps?: Step[];
+  recognition?: Recognition | null;
+}
+
+// 分享只保留识纹候选和模型记录。契约允许附加字段，逐项取值以免带出原图、
+// 检索缩略图、模型自由文本或本地路径。未核验的知识卡不随分享传播。
+function recognitionSummary(input: unknown): Recognition | null {
+  if (!input || !validateRecognition(input)) return null;
+  const { id, motifs, model, composition, out_of_taxonomy } = input;
+  if (
+    id.length > 80 ||
+    !/^[\p{L}\d._+:/-][\p{L}\d._+:/ -]{0,99}$/u.test(model.name) ||
+    motifs.some(
+      ({ kb, name }) => kb.length > 48 || !/^\p{Script=Han}{1,16}$/u.test(name),
+    )
+  )
+    return null;
+  return {
+    version: "0.1",
+    id,
+    motifs: motifs.map(({ kb, name, confidence }) => ({
+      kb,
+      name,
+      confidence,
+    })) as Recognition["motifs"],
+    model: { name: model.name, at: model.at },
+    composition,
+    out_of_taxonomy,
+    rationale: "",
+    similar: [],
+    period_distribution: [],
+    kb_cards: [],
+  };
 }
 
 type Transform = { scale?: number; rotate?: number; offset?: number[] };
@@ -110,9 +147,9 @@ export function snapshot(sample: Sample, at: string, id: string) {
     source: {
       image: null,
       analysis: null,
-      refs: collection?.origin.sources ?? [],
+      refs: sample.refs ?? collection?.origin.sources ?? [],
     },
-    recognition: null,
+    recognition: recognitionSummary(sample.recognition),
     wenpus: collection
       ? { ...collection.records, original: collection.origin }
       : Object.fromEntries(slots.map((k) => [k, tiles[color][k].record])),
@@ -131,7 +168,7 @@ export function snapshot(sample: Sample, at: string, id: string) {
       placement: null,
       diagnostics: [],
     },
-    steps: [
+    steps: sample.steps ?? [
       {
         at,
         actor: "human",
@@ -296,14 +333,35 @@ type Progress = { keys?: string[]; main?: string };
 
 // 按 assign[区域].slot → patterns[槽位] → wenpus[键] 取纹谱（契约草案 README）。
 // 本页的排布要求同一角色的分区共用一份纹谱：方巾中心与角隅、马面裙两条横襕。
-// 只渲染实际引用的纹谱；与内置示例逐字相同的记录按示例回读，不加载引擎。
+// 只读分享只渲染实际引用的纹谱；本机编辑还要保留重新指派时会用到的四个槽位。
+// 与内置示例逐字相同的记录按示例回读，不加载引擎。
 // 加载引擎时对引用的纹谱运行 check 和带饰检查，错误写进 issues，设计卡据此禁用下载。
 export async function restore(
   loadEngine: () => Promise<PatternEngine>,
   input: unknown,
+  mode: "readonly" | "editable" = "readonly",
 ): Promise<Restored> {
   const design = isObject(input) ? input : {};
   const steps = Array.isArray(design.steps) ? design.steps.filter(isStep) : [];
+  const recognition = recognitionSummary(design.recognition);
+  if (
+    recognition &&
+    !steps.some(
+      (s) =>
+        s.actor === "ai" &&
+        s.action === "识纹" &&
+        s.model === recognition.model.name &&
+        s.at === recognition.model.at,
+    )
+  ) {
+    steps.unshift({
+      actor: "ai",
+      action: "识纹",
+      model: recognition.model.name,
+      at: recognition.model.at,
+      note: null,
+    });
+  }
   const refs =
     isObject(design.source) && Array.isArray(design.source.refs)
       ? design.source.refs.filter(isSource)
@@ -311,10 +369,16 @@ export async function restore(
   const progress: Progress = {};
   try {
     need(isObject(input), "文件不是设计记录");
-    return {
-      ok: true,
-      ...(await read(loadEngine, design, refs, steps, progress)),
-    };
+    const { sample, issues } = await read(
+      loadEngine,
+      design,
+      refs,
+      steps,
+      progress,
+      mode === "editable",
+    );
+    if (recognition) sample.recognition = recognition;
+    return { ok: true, sample, issues };
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
     const { name } = design;
@@ -342,6 +406,7 @@ async function read(
   refs: Source[],
   steps: Step[],
   progress: Progress,
+  editable: boolean,
 ) {
   const { outfit, wenpus } = design;
   need(isObject(outfit), "设计还没有服装方案");
@@ -412,11 +477,19 @@ async function read(
     for (const [file, value] of Object.entries(preview.attachments))
       if (typeof value === "string") files[file] = value;
 
-  const used = [...new Set(Object.values(roles))];
   const isSlot = (key: string): key is Slot =>
     (slots as readonly string[]).includes(key);
+  if (
+    editable &&
+    scarf &&
+    typeof patterns.inner === "string" &&
+    isSlot(patterns.inner)
+  )
+    roles.inner = patterns.inner;
   // 键都是槽位名时按原键和原映射回读，排布与保存前逐字一致；否则按角色取纹谱。
-  const direct = used.every(isSlot);
+  const assigned = [...new Set(Object.values(roles))];
+  const direct = assigned.every(isSlot);
+  const used: readonly string[] = editable && direct ? slots : assigned;
   const mapping = direct ? (roles as Mapping) : matching;
   // 另存了原谱的记录要读原谱说明派生和来源，不走内置示例的捷径。
   const builtin =

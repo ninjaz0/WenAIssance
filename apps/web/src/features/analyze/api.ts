@@ -11,6 +11,7 @@ import {
   validateRecognition,
   validateSource,
 } from "@wenaissance/contracts";
+import { apiBase } from "../../app/access-code";
 import { type Roi, roiProblem } from "./geometry";
 
 export class ApiError extends Error {
@@ -33,12 +34,6 @@ const MESSAGES: Record<number, string> = {
   504: "服务响应超时",
 };
 
-/** 视觉服务的地址前缀。BASE 2.4：留空走同源，只有前端要连别处的服务时才填。 */
-function apiBase(): string {
-  const raw: unknown = import.meta.env.VITE_API_BASE;
-  return typeof raw === "string" ? raw.trim().replace(/\/+$/, "") : "";
-}
-
 /** 把服务返回的相对地址（/api/…、/files/…）换成能请求的地址。绝对地址和 data、blob 地址原样返回。 */
 export function serviceUrl(path: string): string {
   if (!path.startsWith("/") || path.startsWith("//")) return path;
@@ -55,10 +50,16 @@ async function request(
   signal?: AbortSignal,
 ): Promise<unknown> {
   const headers = new Headers(init.headers);
-  if (code) headers.set("X-Access-Code", code);
+  const authenticated = init.method === "POST" && !!code;
+  if (authenticated) headers.set("X-Access-Code", code);
   let response: Response;
   try {
-    response = await fetch(serviceUrl(path), { ...init, headers, signal });
+    response = await fetch(serviceUrl(path), {
+      ...init,
+      headers,
+      signal,
+      ...(authenticated ? { redirect: "error" } : {}),
+    });
   } catch (err) {
     if (isAbort(err) || signal?.aborted) throw err;
     throw new ApiError(0, "offline", "连不上视觉服务，请检查网络后重试");
@@ -196,7 +197,12 @@ export async function recognize(
   let kbUnavailable = false;
   if (!result.out_of_taxonomy && result.kb_cards.length) {
     try {
-      const entries = await request("/api/kb", { method: "GET" }, code, signal);
+      const entries = await request(
+        "/api/kb",
+        { method: "GET", cache: "no-store" },
+        "",
+        signal,
+      );
       if (!Array.isArray(entries)) throw new Error("知识库格式有误");
       cards = entries.filter(
         (entry): entry is KbEntry =>

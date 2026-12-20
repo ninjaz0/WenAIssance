@@ -2,6 +2,9 @@
 
 import json
 
+import pytest
+from fastapi.staticfiles import StaticFiles
+
 from app import routers as real_routers
 from app.core.settings import ROOT, load_settings
 
@@ -73,6 +76,51 @@ def test_files_served(client):
     resp = client.get(url)
     assert resp.status_code == 200
     assert resp.content == b"\x89PNG"
+
+
+@pytest.mark.parametrize("folder", ["uploads", "UpLoAdS"])
+def test_historical_uploads_are_private_and_unchanged(make_client, folder):
+    api = make_client(access_code="secret")
+    storage = api.app.state.storage
+    original = f"{folder}/photo.png"
+    storage.save(original, b"private")
+    for url in [
+        f"/files/{original}",
+        "/files/uploads/photo.png",
+        "/files/%75ploads/photo.png",
+        "/files/uploads%5Cphoto.png",
+        "/files/uploads./photo.png",
+    ]:
+        _assert_error(api.get(url), 404, "not_found")
+        assert api.head(url, headers={"X-Access-Code": "secret"}).status_code == 404
+    assert storage.path_for(original).read_bytes() == b"private"
+
+
+def test_public_alias_cannot_serve_historical_upload(client, monkeypatch):
+    storage = client.app.state.storage
+    storage.save("UPLOADS/photo.png", b"private")
+    target = storage.path_for("UPLOADS/photo.png")
+    # 模拟静态文件解析后的实际目标，不要求 Windows 具有创建符号链接的权限。
+    monkeypatch.setattr(
+        StaticFiles, "lookup_path", lambda self, path: (str(target), target.stat())
+    )
+    _assert_error(client.get("/files/work/alias.png"), 404, "not_found")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "work/an_1.png",
+        "motifs/an_1/m1-mask.png",
+        "refs/met-7.jpg",
+        "curated/1.jpg",
+        "uploads-preview/example.png",
+    ],
+)
+def test_public_files_unchanged(client, name):
+    url = client.app.state.storage.save(name, b"public")
+    assert client.get(url).content == b"public"
+    assert client.head(url).status_code == 200
 
 
 def test_storage_rejects_escape(client):

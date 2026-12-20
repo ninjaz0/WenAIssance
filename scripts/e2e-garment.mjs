@@ -1,10 +1,11 @@
-// 本机运行，向预览库写入四份只读示例。识纹和创纹流程需等待对应模块合入。
+// 本机运行，检查着纹和成册，向预览库写入四份只读示例。
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { createRequire } from "node:module";
+import { isDeepStrictEqual } from "node:util";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const base = new URL(process.argv[2] ?? "http://127.0.0.1:5173");
@@ -32,6 +33,29 @@ try {
   page.setDefaultTimeout(8000);
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
+  const saveUrl = new URL("/api/designs", base).href;
+  async function save() {
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) => r.url() === saveUrl && r.request().method() === "POST",
+      ),
+      click("保存并生成只读链接"),
+    ]);
+    if (response.ok()) {
+      const { id } = await response.json();
+      const expected = { ...response.request().postDataJSON(), id };
+      const actual = await page.request.get(
+        new URL(`/api/designs/${id}`, base).href,
+      );
+      assert.equal(actual.status(), 200);
+      assert(
+        isDeepStrictEqual(await actual.json(), expected),
+        "只读分享未原样保存设计",
+      );
+    }
+    return response.status();
+  }
+  let prompts = 0;
   await page.goto(new URL("/garment/demo", base).href);
   // 等待画布收到第一张贴图，不依赖渲染机器的固定延时。
   const painted = (p, selector) =>
@@ -64,7 +88,7 @@ try {
   const fixture = (name) =>
     resolve(import.meta.dirname, "../contracts/fixtures/wenpu", name);
   const diamond = await readFile(fixture("diamond.png"));
-  const dataUrl = "data:image/png;base64," + diamond.toString("base64");
+  const dataUrl = `data:image/png;base64,${diamond.toString("base64")}`;
   for (const test of ["马面裙", "方巾", ...(live ? ["方菱位图"] : [])]) {
     const raster = test === "方菱位图";
     const name = raster ? "方巾" : test;
@@ -154,17 +178,28 @@ try {
     const png = await readFile(posterPath);
     assert.equal(png.readUInt32BE(16), 1920);
     assert.equal(png.readUInt32BE(20), 1350);
-    await click("保存并生成只读链接");
-    if (process.env.ACCESS_CODE) {
-      await page.getByLabel("访问码").fill(process.env.ACCESS_CODE);
-      await click("保存并生成只读链接");
+    // 同一标签页会复用访问码，等到服务明确拒绝后再检查输入框。
+    let status = await save();
+    if (status === 401 || status === 403) {
+      assert(process.env.ACCESS_CODE, "请为本机测试设置 ACCESS_CODE");
+      const input = page.locator("dialog").getByLabel("访问码");
+      await input.waitFor({ state: "visible" });
+      // Playwright 的 fill 错误可能包含实参，不把访问码写进日志。
+      try {
+        await input.fill(process.env.ACCESS_CODE);
+      } catch {
+        throw Error("无法填写访问码");
+      }
+      prompts++;
+      status = await save();
     }
+    assert.equal(status, 200, "未能保存试样");
     const link = await page.getByText("查看只读设计卡").getAttribute("href");
     assert.equal(new URL(link).origin, base.origin);
     if (raster) {
       const id = new URL(link).pathname.split("/").at(-1);
       const record = await (
-        await page.request.get(new URL("/api/designs/" + id, base).href)
+        await page.request.get(new URL(`/api/designs/${id}`, base).href)
       ).json();
       assert.deepEqual(record.preview.attachments, { "diamond.png": dataUrl });
       assert.equal(record.wenpus.original.motifs.diamond.href, "diamond.png");
@@ -190,7 +225,49 @@ try {
     const image = (el) => el.toDataURL();
     const original = await page.locator("dialog canvas").evaluate(image);
     const saved = await tab.locator(".dc-hero canvas").evaluate(image);
-    assert(original === saved, "分享页预览与原设计卡不一致");
+    if (original !== saved) {
+      assert.equal(name, "马面裙", "平面预览与原设计卡不一致");
+      // Edge 的两个 3D 上下文偶有个位数像素的舍入差。尺寸与透明度仍须完全一致。
+      const diff = await tab.evaluate(
+        async (urls) => {
+          const [a, b] = await Promise.all(
+            urls.map(async (url) => {
+              const img = new Image();
+              img.src = url;
+              await img.decode();
+              const canvas = document.createElement("canvas");
+              canvas.width = img.width;
+              canvas.height = img.height;
+              const ctx = canvas.getContext("2d");
+              ctx.drawImage(img, 0, 0);
+              return ctx.getImageData(0, 0, img.width, img.height);
+            }),
+          );
+          if (a.width !== b.width || a.height !== b.height)
+            throw Error("预览尺寸不一致");
+          let changed = 0;
+          let max = 0;
+          for (let i = 0; i < a.data.length; i += 4) {
+            if (a.data[i + 3] !== b.data[i + 3])
+              throw Error("预览透明度不一致");
+            const d = Math.max(
+              Math.abs(a.data[i] - b.data[i]),
+              Math.abs(a.data[i + 1] - b.data[i + 1]),
+              Math.abs(a.data[i + 2] - b.data[i + 2]),
+            );
+            if (d) changed++;
+            max = Math.max(max, d);
+          }
+          return { changed, max, total: a.width * a.height };
+        },
+        [original, saved],
+      );
+      console.log("马面裙 3D 预览逐像素差异", diff);
+      assert(
+        diff.max <= 1 && diff.changed * 10000 <= diff.total,
+        "分享页 3D 预览差异过大",
+      );
+    }
     assert.equal(await tab.evaluate(() => document.body.scrollWidth), 390);
     await tab.close();
     await click("关闭");
@@ -302,7 +379,10 @@ try {
   await shared.getByText("设计步骤").click();
   await shared.getByText(/示例排布/).waitFor();
   await shared.close();
-  console.log("契约示例 design/demo.json 通过只读回显");
+  console.log(
+    "契约示例 design/demo.json 通过只读回显，页面填写访问码次数",
+    prompts,
+  );
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

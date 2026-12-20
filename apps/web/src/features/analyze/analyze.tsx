@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { useNavigate } from "react-router";
+import { accessCodeProblem, useAccessCode } from "../../app/access-code";
 import { createDesign, setRecognition } from "../../app/design-store";
 import {
   ApiError,
@@ -31,6 +32,8 @@ import { withMotifs } from "./motifs";
 import { MotifPicker } from "./picker";
 import { Result } from "./result";
 import { Samples } from "./samples";
+import { recognitionStep } from "./steps";
+import { correctionStep } from "./symmetry";
 import { Xray } from "./xray";
 
 const MODES: [FrameMode, string][] = [
@@ -49,6 +52,8 @@ type Outcome = {
   analysis: Analysis;
   selection: Selection;
   motifs: PickedMotif[];
+  /** 人工纠正的对称群，null 为沿用算法推测。换候选或重新解纹后清空。 */
+  symmetryFix: string | null;
 };
 
 const message = (err: unknown) =>
@@ -75,7 +80,7 @@ export default function AnalyzePage() {
   const [active, setActive] = useState<Job["kind"] | null>(null);
   const busy = active !== null;
   const [error, setError] = useState("");
-  const [code, setCode] = useState("");
+  const { code, setCode, rejectCode } = useAccessCode();
   const [pending, setPending] = useState<Job | null>(null);
 
   // 图片版本：每次选图、读图失败、离开页面都加一，旧的准备和请求一律作废。
@@ -177,8 +182,15 @@ export default function AnalyzePage() {
   // 框选每次修改都会换一个对象，连改回原位置也不能误用此前的候选。
   const stale = result !== null && result.selection !== selection;
 
-  async function run(job: Job, accessCode = code) {
+  async function run(job: Job, accessCode = code.trim()) {
     if (!image || controller.current) return;
+    const invalid = accessCodeProblem(accessCode);
+    if (invalid) {
+      rejectCode(accessCode);
+      setPending(job);
+      setError(invalid);
+      return;
+    }
     const box = mode === "full" ? null : roi;
     if (job.kind !== "choose" && box) {
       const problem = roiProblem(box);
@@ -238,13 +250,14 @@ export default function AnalyzePage() {
             )
           : await choose(job.id, job.index, accessCode, request.signal);
       if (!request.signal.aborted)
-        setResult({ analysis: next, selection, motifs: [] });
+        setResult({ analysis: next, selection, motifs: [], symmetryFix: null });
     } catch (err) {
       if (request.signal.aborted || isAbort(err)) return;
       if (
         err instanceof ApiError &&
         (err.status === 401 || err.status === 403)
       ) {
+        rejectCode(accessCode);
         setPending(job);
         setError(
           accessCode
@@ -277,6 +290,10 @@ export default function AnalyzePage() {
     const value = String(
       new FormData(event.currentTarget).get("code") ?? "",
     ).trim();
+    if (!value) {
+      setError("请输入访问码后继续");
+      return;
+    }
     setCode(value);
     setPending(null);
     void run(pending, value);
@@ -284,7 +301,7 @@ export default function AnalyzePage() {
 
   function generate() {
     if (!result || stale || controller.current) return;
-    const { analysis, motifs } = result;
+    const { analysis, motifs, symmetryFix } = result;
     try {
       let main = analysis.wenpu_draft;
       try {
@@ -292,6 +309,11 @@ export default function AnalyzePage() {
       } catch {
         // 母题放不进草稿时保留整块位图的草稿，流程不中断
       }
+      const fix = correctionStep(analysis, symmetryFix);
+      const steps = [
+        ...(identification ? [recognitionStep(identification.result)] : []),
+        ...(fix ? [fix] : []),
+      ];
       const design = createDesign({
         main,
         source: {
@@ -299,6 +321,7 @@ export default function AnalyzePage() {
           analysis: { ...analysis, motifs },
           refs: main.sources,
         },
+        steps,
       });
       if (identification)
         setRecognition(design.id, {
@@ -351,6 +374,9 @@ export default function AnalyzePage() {
           </label>
         </div>
 
+        <p className="az-hint">
+          识纹和解纹会上传整张处理后的图片。解纹会缓存工作图和提取的图案，知道文件地址的人可以查看。请先裁掉隐私信息。
+        </p>
         <Samples onSelect={chooseSample} />
         {image && (
           <>
@@ -450,7 +476,8 @@ export default function AnalyzePage() {
         <form className="az-code" onSubmit={submitCode}>
           <fieldset disabled={busy}>
             <label>
-              访问码 <input name="code" type="password" autoComplete="off" />
+              访问码{" "}
+              <input name="code" type="password" autoComplete="off" required />
             </label>
             <Button type="submit" variant="primary">
               继续
@@ -473,6 +500,15 @@ export default function AnalyzePage() {
             busy={busy || stale}
             onChoose={(index) =>
               void run({ kind: "choose", index, id: analysis.id })
+            }
+            correction={stale ? null : (result?.symmetryFix ?? null)}
+            onCorrect={
+              stale
+                ? undefined
+                : (group) =>
+                    setResult((prev) =>
+                      prev ? { ...prev, symmetryFix: group } : prev,
+                    )
             }
           />
           {!stale && result && (

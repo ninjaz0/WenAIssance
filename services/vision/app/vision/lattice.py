@@ -642,6 +642,15 @@ def _weave_repeat(gray, min_dist):
     return Lattice(a, b, min(score, 1.0), fit)
 
 
+def _second_direction(raw, p, min_dist) -> float:
+    """单向重复时另一方向最强的自相关峰（与 p 夹角超过约 15 度），供提示说明证据有多弱。"""
+    best = 0.0
+    for q, value in find_peaks(raw, min_dist, limit=16):
+        if abs(cross(p, q)) >= 0.25 * np.hypot(*p) * np.hypot(*q):
+            best = max(best, float(value))
+    return best
+
+
 def _fragment(small, raw, min_dist, z, zmask, k, fxy):
     peaks = find_peaks(raw, min_dist, limit=8)
     info = {"peaks": len(peaks), "explain": None}
@@ -662,6 +671,8 @@ def _fragment(small, raw, min_dist, z, zmask, k, fxy):
                 for q, s in peaks
             ):
                 info["single_shift"] = (p / fxy).tolist()
+                info["single_score"] = float(value)
+                info["second_score"] = _second_direction(raw, p, min_dist)
                 break
         return [], info
     info["explain"] = lat.explain

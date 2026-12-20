@@ -2,6 +2,7 @@ import type { Design, Wenpu } from "@wenaissance/contracts";
 import { Button, Panel, Select, Tabs } from "@wenaissance/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { canEditSlot, tryOnPath } from "../../app/design-links";
 import { createDesign, exportDesign, useDesign } from "../../app/design-store";
 import { Candidate, Chat } from "./chat";
 import { complexity, sampleLayer } from "./complexity";
@@ -61,7 +62,7 @@ function Editor({
     () => (size.warning ? sampleLayer(w, layer) : undefined),
     [size.warning, w, layer],
   );
-  const slots = Object.keys(design.wenpus);
+  const slots = Object.keys(design.wenpus).filter(canEditSlot);
   const demo = design.id === "ds_demo";
   const preview = design.preview;
   const attachments =
@@ -199,6 +200,12 @@ function Editor({
           )}
         </div>
         <div className="wb-tools">
+          <Button
+            disabled={locked}
+            onClick={() => navigate(tryOnPath(design.id, slot))}
+          >
+            去着纹
+          </Button>
           <Button
             disabled={locked || !history.past.length}
             title="撤销 (Ctrl / ⌘ Z)"
@@ -364,7 +371,7 @@ export default function Workbench() {
   const design = useDesign(designId);
   // 跨新建时的路由切换只保留本次生成说明。纹谱和引文随设计存储持久化。
   const [receipt, setReceipt] = useState<WishReceipt>();
-  if (!design || !Object.hasOwn(design.wenpus, slot))
+  if (!design || !canEditSlot(slot) || !Object.hasOwn(design.wenpus, slot))
     return (
       <Panel className="wb-missing">
         <h1>创纹工作台</h1>

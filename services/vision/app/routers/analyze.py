@@ -25,16 +25,6 @@ _record_lock = threading.RLock()
 _choose_lock = threading.Lock()
 
 
-def _ext(data: bytes) -> str:
-    if data[:3] == b"\xff\xd8\xff":
-        return ".jpg"
-    if data[:8] == b"\x89PNG\r\n\x1a\n":
-        return ".png"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return ".webp"
-    return ".bin"
-
-
 def _parse_json(text: str | None, field: str):
     if text is None or not text.strip():
         return None
@@ -128,7 +118,7 @@ def analyze(
     storage = request.app.state.storage
     key = uuid.uuid4().hex[:12]
     an_id, img_id = f"an_{key}", f"img_{key}"
-    storage.save(f"uploads/{img_id}{_ext(data)}", data)
+    # 后续切换候选和点选母题只需工作图，不保留原始上传文件。
     ok, buf = cv2.imencode(".png", work)
     work_url = storage.save(f"work/{an_id}.png", buf.tobytes())
 
@@ -146,6 +136,7 @@ def analyze(
         storage=storage,
         work_url=work_url,
         started=started,
+        image_size=(int(img.shape[1]), int(img.shape[0])),
     )
     check_output("analysis", result)
     _save_record(request, result)
@@ -244,6 +235,7 @@ def _run_choose(work, an_id, prev, storage, work_url, index, started) -> dict:
         chosen=index,
         lattices=engine.lattices_from(prev),
         started=started,
+        background=engine.used_background(prev),
     )
 
 

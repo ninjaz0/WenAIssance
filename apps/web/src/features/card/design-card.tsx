@@ -37,6 +37,7 @@ export function DesignCard({
   collection,
   refs,
   steps,
+  recognition,
   issues = [],
 }: Sample & { issues?: string[] }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -60,8 +61,10 @@ export function DesignCard({
     collection,
     refs,
     steps,
+    recognition,
   };
-  const { title, colors, slots, measure, details, sources } = describe(sample);
+  const { title, colors, slots, measure, details, sources, identification } =
+    describe(sample);
   const [failure, setFailure] = useState(false);
   useEffect(() => {
     const target = ref.current;
@@ -122,6 +125,13 @@ export function DesignCard({
           ))}
         </ul>
         <h3>来源与制作</h3>
+        {identification && (
+          <>
+            <p>{identification.model}</p>
+            <p>{identification.label}</p>
+            <p>{identification.names}</p>
+          </>
+        )}
         {collection ? (
           <>
             {collection.derived ? (

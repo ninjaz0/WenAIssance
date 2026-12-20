@@ -7,12 +7,19 @@ import numpy as np
 
 from . import palette as palette_mod
 from . import symmetry as sym
-from .cell import fits, normalize, rotate, rotation_affine, stack_cell
+from .background import background_mask
+from .cell import cell_shear, fits, normalize, rotate, rotation_affine, stack_cell
 from .lattice import MIN_EXPLAIN, MIN_SCORE, Lattice, search
 
 ASSUMED_PX_PER_MM = 4.0
 ROSETTE_CHECK = 0.5  # 第一候选的自相关得分或解释力低于它时检验团花
 STRONG_ROSETTE = 0.8  # 团花旋转得分高于它时，不再当四方连续
+FULL_IMAGE = 0.995  # 选区占原图比例不低于它时算整图解纹
+BACKGROUND_PREFIX = "已排除贴着图边的纯色背景"
+BACKGROUND_WARNING = (
+    BACKGROUND_PREFIX + "（约占工作图 {share}%），只用织物部分找花回。"
+    "如果排除错了，请框选织物再解纹"
+)
 
 
 def _fits(shape: tuple[int, int], lat: Lattice) -> bool:
@@ -116,7 +123,8 @@ def tile_mapper(rc, work_shape):
 
     花回原点与 stack_cell 的取块位置一致：第 j 行起点是 (j * v[0], j * 高)，行内按宽度排开。
     宽和高用浮点周期，不用单元图取整后的尺寸，否则行号、列号越大偏得越多。
-    stack_cell 按整数尺寸原样裁块，单元图像素与旋转后的图一比一，四角按单元图尺寸算。
+    stack_cell 按整数尺寸裁块，精确花回按行错位剪切采样（见 cell.cell_shear），四角按单元图尺寸算，
+    所以高亮的花回是平行四边形。
     返回的函数 to_work(点, 是否方向)：方向只做旋转，不加平移。
     """
     m, _ = rotation_affine(work_shape, rc.angle_deg)
@@ -127,8 +135,12 @@ def tile_mapper(rc, work_shape):
     row = j * float(rc.v[0])
     origin = np.array([row + np.floor((cx - row) / cw) * cw, j * ch])
 
+    shear = cell_shear(rc)
+
     def to_work(p, direction: bool):
         p = np.asarray(p, float)
+        # 与 stack_cell 的剪切采样一致（取块时逐行按整像素错开，这里不取整，差不到半像素）
+        p = np.array([p[0] + shear * p[1], p[1]])
         if direction:
             return inv[:, :2] @ p
         return inv @ np.append(p + origin, 1.0)
@@ -159,6 +171,41 @@ def wallpaper_symmetry(cell, rc, to_work, consistency) -> tuple[dict, list[str]]
     }, warnings
 
 
+def single_direction_warning(
+    info: dict, direction: str, x: float, y: float, share: float | None
+) -> str:
+    """只有一个方向重复时，说明另一方向的证据有多弱，以及重选能否补救。"""
+    text = f"仅在{direction}方向检测到约 {np.hypot(x, y):.0f} 像素的重复"
+    if "single_score" in info and "second_score" in info:
+        text += (
+            f"（自相关 {info['single_score']:.2f}），"
+            f"另一方向最强的自相关只有 {info['second_score']:.2f}，不足以确认二维花回。"
+        )
+    else:
+        text += "，另一方向证据不足。"
+    text += "已保留工作图。请让框选在另一方向也包含至少两个完整花回"
+    if share is not None and share >= 0.9:
+        text += (
+            "；当前选区已接近整张图片，扩大框选无法增加花回，可换一张拍到更多花回的照片"
+        )
+    return text
+
+
+def used_background(prev: dict) -> bool:
+    """首次解纹是否排除过背景，供切换候选沿用。"""
+    return any(text.startswith(BACKGROUND_PREFIX) for text in prev.get("warnings", []))
+
+
+def roi_share(roi: dict, image_size: tuple[int, int] | None) -> float | None:
+    """选区面积占原图的比例。不知道原图尺寸时返回 None。"""
+    if not image_size or image_size[0] <= 0 or image_size[1] <= 0:
+        return None
+    pts = np.asarray(roi["points"], float)
+    x, y = pts[:, 0], pts[:, 1]
+    area = 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
+    return area / (image_size[0] * image_size[1])
+
+
 def run(
     work: np.ndarray,
     *,
@@ -173,6 +220,8 @@ def run(
     chosen: int = 0,
     lattices: list[Lattice] | None = None,
     started: float | None = None,
+    image_size: tuple[int, int] | None = None,
+    background: bool | None = None,
 ) -> dict:
     started = started or time.perf_counter()
     warnings: list[str] = []
@@ -180,6 +229,16 @@ def run(
     info = {}
     gray = cv2.cvtColor(work, cv2.COLOR_BGR2GRAY)
     mask = np.ones((h, w), np.uint8)
+    # 用户框选了就以框选为准；整图解纹时才排除贴边的纯色背景。
+    # 切换候选时沿用首次解纹的决定，保证晶格和叠加用的是同一块织物。
+    if background is None:
+        share = roi_share(roi, image_size)
+        background = share is not None and share >= FULL_IMAGE
+    if background:
+        found = background_mask(work)
+        if found is not None:
+            mask, bg_share = found
+            warnings.append(BACKGROUND_WARNING.format(share=round(bg_share * 100)))
     ros = None
     allow_rosette = True
     if lattices is None:
@@ -286,10 +345,8 @@ def run(
                 direction = (
                     "近水平" if y < x * 0.1 else "近竖直" if x < y * 0.1 else "倾斜"
                 )
-                warnings.append(
-                    f"仅在{direction}方向检测到约 {np.hypot(x, y):.0f} 像素的重复，另一方向证据不足。"
-                    "已保留工作图，请扩大框选以包含更多花回"
-                )
+                share = roi_share(roi, image_size)
+                warnings.append(single_direction_warning(info, direction, x, y, share))
             else:
                 warnings.append(
                     "没有找到重复结构，整张图作为一个位图母题。可以缩小框选再试"

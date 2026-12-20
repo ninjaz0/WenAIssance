@@ -70,13 +70,21 @@ beforeEach(async () => {
     ),
   );
   await act(() => vi.dynamicImportSettled());
-  await click("以意生纹");
 });
+
+async function openWish(kb: unknown = [longevity]) {
+  request.mockResolvedValueOnce(Response.json(kb));
+  await click("以意生纹");
+  expect(request.mock.lastCall?.[0]).toBe("/api/kb");
+  expect(request.mock.lastCall?.[1]?.headers).toBeUndefined();
+  request.mockClear();
+}
 
 afterEach(async () => {
   await act(() => root.unmount());
   document.body.replaceChildren();
   localStorage.clear();
+  sessionStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -84,6 +92,7 @@ afterEach(async () => {
 it("键盘表单走同源代理，修复后进入新设计并展示原文、链接、理由和各轮诊断", async () => {
   const original = exportDesign("demo");
   const entry = { ...longevity, usage_hint: "测试核验提示" };
+  await openWish([draft, entry]);
   request
     .mockResolvedValueOnce(Response.json([draft, entry]))
     .mockResolvedValueOnce(model([choice(entry)], 150))
@@ -150,21 +159,86 @@ it("键盘表单走同源代理，修复后进入新设计并展示原文、链�
 
 it.each([
   ["全是草稿", [draft], "知识库暂无已核验条目"],
-  ["无匹配项", [wedding], "没有找到"],
+  ["无可用图形", [{ ...longevity, id: "dragon" }], "暂无可绘制"],
   ["知识库格式错误", [{ id: "broken" }], "未通过校验"],
-])("%s 时保留输入，不发出模型请求也不落盘", async (_, kb, message) => {
-  request.mockResolvedValueOnce(Response.json(kb));
+])(
+  "%s 时直接说明原因，重新读取后只推荐当前可用的示例",
+  async (_, kb, message) => {
+    request.mockResolvedValueOnce(Response.json(kb));
+    await click("以意生纹");
+    expect(screen.getByText(new RegExp(message))).toBeTruthy();
+    expect(screen.queryByLabelText("祝愿或场合")).toBeNull();
+    expect(screen.queryByRole("button", { name: "生成新设计" })).toBeNull();
+    expect(document.body.textContent).not.toContain(draft.name);
+    request.mockResolvedValueOnce(Response.json([wedding]));
+    await click("重新读取知识库");
+    expect(button("新婚")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: wish })).toBeNull();
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      "/api/kb",
+      "/api/kb",
+    ]);
+    expect(localStorage.length).toBe(0);
+  },
+);
+
+it("检查母题时先不显示表单，收起后忽略迟到的响应，服务故障可重试", async () => {
+  let respond!: (response: Response) => void;
+  request.mockReturnValueOnce(
+    new Promise((resolve) => {
+      respond = resolve;
+    }),
+  );
+  await click("以意生纹");
+  expect(screen.getByText("正在检查可用母题…")).toBeTruthy();
+  expect(screen.queryByLabelText("祝愿或场合")).toBeNull();
+  await click("以意生纹");
+  expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  request.mockResolvedValueOnce(new Response("调试信息", { status: 503 }));
+  await click("以意生纹");
+  await act(async () => respond(Response.json([longevity])));
+  expect(screen.getByText(/知识库暂不可用/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("调试信息");
+  request.mockResolvedValueOnce(Response.json([longevity]));
+  await click("重新读取知识库");
+  expect(field()).toBe(document.activeElement);
+});
+
+it("无匹配项时保留输入，不发出模型请求也不落盘", async () => {
+  await openWish();
+  request.mockResolvedValueOnce(Response.json([wedding]));
   await click(wish);
   await click("生成新设计");
-  expect(screen.getByRole("alert").textContent).toContain(message);
+  expect(screen.getByRole("alert").textContent).toContain("没有找到");
   expect(field().value).toBe(wish);
+  expect(button("新婚")).toBeTruthy();
   expect(request).toHaveBeenCalledTimes(1);
   expect(document.body.textContent).not.toContain(draft.name);
   expect(localStorage.length).toBe(0);
   expect(path).toBe("/workbench/demo");
 });
 
+it("正式提交前撤回核验，停止生成，恢复条目后可用原祝愿重试", async () => {
+  await openWish();
+  await click(wish);
+  request.mockResolvedValueOnce(Response.json([draft]));
+  await post();
+  expect(screen.getByText(/暂无已核验/)).toBeTruthy();
+  expect(screen.queryByLabelText("祝愿或场合")).toBeNull();
+  expect(localStorage.length).toBe(0);
+  expect(request.mock.calls.map(([url]) => url)).toEqual(["/api/kb"]);
+  request
+    .mockResolvedValueOnce(Response.json([longevity]))
+    .mockResolvedValueOnce(Response.json([longevity]))
+    .mockResolvedValueOnce(model([choice(longevity)]));
+  await click("重新读取知识库");
+  expect(field().value).toBe(wish);
+  await post();
+  expect(stored().name).toBe(`以意生纹 · ${wish}`);
+});
+
 it("工作台在展开前拦截超限配方，显示原因且不重试、不落盘", async () => {
+  await openWish();
   const warning = "预计展开或裁切副本过多";
   const { complexity } = limits;
   vi.spyOn(limits, "complexity").mockImplementation((w) => {
@@ -186,6 +260,7 @@ it("工作台在展开前拦截超限配方，显示原因且不重试、不落�
 });
 
 it("生纹和改纹不会同时请求模型，切换时保留改纹草稿", async () => {
+  await openWish();
   const tab = () =>
     screen.getByRole<HTMLButtonElement>("tab", { name: "AI 对话" });
   expect(tab().disabled).toBe(true);
@@ -197,7 +272,7 @@ it("生纹和改纹不会同时请求模型，切换时保留改纹草稿", asyn
   await act(() => {
     fireEvent.change(instruction, { target: { value: "改成朱砂红" } });
   });
-  await click("以意生纹");
+  await openWish();
   expect(tab().disabled).toBe(true);
   await click("以意生纹");
   await act(() => {
@@ -226,18 +301,23 @@ it("生纹和改纹不会同时请求模型，切换时保留改纹草稿", asyn
 });
 
 it("开发演示也拒绝草稿，用获准的首条候选完成两轮而不请求模型", async () => {
+  await openWish([wedding]);
   request
     .mockResolvedValueOnce(Response.json([draft]))
+    .mockResolvedValueOnce(Response.json([wedding]))
     .mockResolvedValueOnce(Response.json([wedding]));
   await act(() => {
     fireEvent.click(screen.getByRole("checkbox", { name: "脚本化模型" }));
   });
   await click("新婚");
   await click("生成新设计");
-  expect(screen.getByRole("alert").textContent).toContain("暂无已核验");
+  expect(screen.getByText(/暂无已核验/)).toBeTruthy();
+  await click("重新读取知识库");
+  expect(field().value).toBe("新婚");
   await click("生成新设计");
   await act(() => vi.dynamicImportSettled());
   expect(request.mock.calls.map(([url]) => url)).toEqual([
+    "/api/kb",
     "/api/kb",
     "/api/kb",
   ]);
@@ -248,6 +328,7 @@ it("开发演示也拒绝草稿，用获准的首条候选完成两轮而不请�
 });
 
 it("伪造引文连续四轮均被拒绝，界面不展示伪造内容", async () => {
+  await openWish();
   request.mockResolvedValueOnce(Response.json([longevity]));
   for (let i = 0; i < 4; i++)
     request.mockResolvedValueOnce(
@@ -269,6 +350,7 @@ it.each(["测试书目，第 3 页", "javascript:alert(1)"])(
   "非网页出处 %s 逐字展示为纯文本",
   async (citation) => {
     const entry = { ...longevity, citations: [citation] };
+    await openWish([entry]);
     request
       .mockResolvedValueOnce(Response.json([entry]))
       .mockResolvedValueOnce(model([{ ...choice(longevity), citation }]));
@@ -281,6 +363,7 @@ it.each(["测试书目，第 3 页", "javascript:alert(1)"])(
 );
 
 it("取消后即使模型迟到也不能落盘或跳转", async () => {
+  await openWish();
   let respond!: (response: Response) => void;
   request
     .mockResolvedValueOnce(Response.json([longevity]))
@@ -302,25 +385,52 @@ it("取消后即使模型迟到也不能落盘或跳转", async () => {
 });
 
 it("知识库不可用和代理拒绝访问时可重试，保留已完成的诊断且不泄露返回正文", async () => {
+  await openWish();
   request
     .mockResolvedValueOnce(new Response("调试信息", { status: 500 }))
     .mockResolvedValueOnce(Response.json([longevity]))
     .mockResolvedValueOnce(model([choice(longevity)], 150))
     .mockResolvedValueOnce(new Response("调试信息", { status: 401 }));
   await click(wish);
+  const access = screen.getByLabelText<HTMLInputElement>("访问码（选填）");
+  await act(() => {
+    fireEvent.change(access, { target: { value: "不可编码的示例" } });
+  });
+  await post();
+  expect(screen.getByRole("alert").textContent).toContain("无法发送的字符");
+  expect(request).not.toHaveBeenCalled();
+  expect(access.value).toBe("");
+  await act(() => {
+    fireEvent.change(access, { target: { value: "test-expired" } });
+  });
   await post();
   expect(screen.getByRole("alert").textContent).toContain("知识库暂不可用");
+  expect(access.value).toBe("test-expired");
   await post();
   expect(screen.getByRole("alert").textContent).toContain("访问码");
+  expect(access.value).toBe("");
+  expect(access.disabled).toBe(false);
   expect(screen.getByRole("list", { name: "生成诊断" }).textContent).toContain(
     "C002",
   );
   expect(document.body.textContent).not.toContain("调试信息");
   expect(request).toHaveBeenCalledTimes(4);
   expect(localStorage.length).toBe(0);
+  await act(() => {
+    fireEvent.change(access, { target: { value: "test-renewed" } });
+  });
+  request
+    .mockResolvedValueOnce(Response.json([longevity]))
+    .mockResolvedValueOnce(model([choice(longevity)]));
+  await post();
+  expect(
+    new Headers(request.mock.lastCall?.[1]?.headers).get("X-Access-Code"),
+  ).toBe("test-renewed");
+  expect(JSON.stringify(stored())).not.toContain("test-renewed");
 });
 
 it("本机保存失败时保留当前设计和输入", async () => {
+  await openWish();
   request
     .mockResolvedValueOnce(Response.json([longevity]))
     .mockResolvedValueOnce(model([choice(longevity)]));

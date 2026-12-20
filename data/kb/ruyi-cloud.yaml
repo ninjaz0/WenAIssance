@@ -1,13 +1,13 @@
 version: "0.1"
 id: ruyi-cloud
 name: 如意云纹
-aliases: [如意云, 如意式云头纹, 灵芝云纹]
-category: 天象与器物
-definition: 云头呈如意头形的云纹，可对称排列，也有四合如意云的形式。
-meaning: 如意云纹与平水杂宝、海水江崖组合，可寓“寿山福海”。
-combos: [龙纹, 海水江崖]
-periods: []
-carriers: [剔犀漆器, 缎, 缂丝]
+aliases: [如意云, 如意式云头纹, 如意云头纹, 灵芝云纹]
+category: 云纹／天象纹（祥云类）
+definition: 云头形似如意头或灵芝头的云纹，宋代以后渐趋流行，明清广见于织绣、漆器、瓷器、家具和建筑彩画。云头可对称或连续排列，四朵如意云合成一个大云头，称为“四合如意云”。
+meaning: 云纹象征祥瑞，寄托风调雨顺的愿望。如意云纹又有称心如意、吉祥美好之意，常用于祈福祝颂。如意云托寿字、下饰蝙蝠，或与蝙蝠、寿桃等相配，均可寓“福寿如意”。剔红“福寿连绵”菊瓣盘内缘的卍字曲水纹与如意云纹相配，寓意“万事如意”。如意云纹与平水杂宝、海水江崖组合，可寓“寿山福海”。
+combos: [龙纹, 凤纹, 蝙蝠纹, 卍字纹, 寿字纹, 寿桃纹, 牡丹纹, 杂宝纹, 八宝纹, 平水纹, 海水江崖]
+periods: [明代, 清代]
+carriers: [剔犀漆器, 雕漆, 织绣服饰, 缎, 缂丝, 刺绣, 青花瓷, 五彩瓷, 粉彩瓷, 家具, 建筑彩绘, 玉器]
 structures: []
 usage_hint: null
 citations:
@@ -23,5 +23,33 @@ citations:
   - https://www.dpm.org.cn/collection/embroider/230622.html
   # 《缂丝万年如意图轴》中的云朵呈如意头形。
   - https://www.dpm.org.cn/collection/embroider/230103.html
+  # 故宫博物院《如意，如意，如我心意》。介绍明清“如意云头纹”的称谓及粉蜡纸上如意云纹的祈福祝颂之意。
+  - https://young.dpm.org.cn/article/562?source=pc
+  # 宛松韬《如意云纹在现代首饰设计中的创新应用》。PDF 第 1 至 3 页说明宋元定型、明清广用，云纹寄托风调雨顺的愿望，如意造型取吉祥如意之意。
+  - https://sg.cugb.edu.cn/upload/resources/file/2021/08/25/137933.pdf#page=2
+  # 中国丝绸博物馆《四合云纹缎交领袍》。四个如意云头组合，四方各伸出小勾云，为明代常见的四合如意云纹。
+  - https://www.chinasilkmuseum.com/zggd/info_21.aspx?itemid=1833
+  # 《紫禁城》2004 年第 1 期第 37 页。图 3 为如意连云配杂宝，图 4 的四合如意云与八宝、暗八仙、蝙蝠、寿桃、如意纹合寓“福寿如意”。
+  - https://www.dpm.org.cn/Uploads/pdf/4246/T00037_00.pdf#page=1
+  # 《明代如意云纹的演变与时代发展的关联》。文中以如意云托寿字、下饰倒飞蝙蝠为“福寿如意纹”的实例。
+  - https://www.mybookcity.com/N_931.html
+  # 华艺国际拍卖图录《元明清宫廷漆器珍赏》。图录将剔红“福寿连绵”菊瓣盘内缘的万字曲水纹与如意云纹解读为“万事如意”，限此实例。
+  - https://collection.sina.cn/auction/2019-08-01/detail-ihytcitm6160192.d.html
+  # 故宫博物院《绿地粉彩婴戏纹双螭耳撇口瓶》。同器可见蝙蝠衔寿字、卍字纹带和如意云头边饰。
+  - https://www.dpm.org.cn/collection/ceramic/227176.html
+  # 故宫博物院《景德镇窑青花海水白龙纹八方梅瓶》。如意云头纹内绘凤或麒麟穿牡丹，瓶身绘白龙。
+  - https://www.dpm.org.cn/collection/ceramic/226706.html
+  # 故宫博物院《五彩镂空云凤纹瓶》。五彩瓶口镂空如意云头纹，瓶腹饰凤纹。
+  - https://www.dpm.org.cn/collection/ceramic/226799.html
+  # 故宫博物院《剔红双螭纹荷叶式盘》。雕漆盘内壁饰如意云纹，外壁饰莲托八宝。
+  - https://www.dpm.org.cn/collection/lacquerware/232885.html
+  # 故宫博物院《酱色江绸钉绫梨花蝶镶领边女夹坎肩》。坎肩结合钉绫与刺绣，衣边有如意云头装饰。
+  - https://www.dpm.org.cn/collection/embroider/230623.html
+  # 故宫博物院《紫檀木雕卷云纹炕桌》。炕桌托腮处浮雕连续如意云头纹。
+  - https://www.dpm.org.cn/collection/gear/229652.html
+  # 《故宫咸福宫区建筑彩画保护研究》。第 288 页以岔角处的如意云纹说明明代建筑彩画的特点。
+  - https://www.cactch.org.cn/webfile/upload/2021/02-09/09-44-540691114493421.pdf#page=3
+  # 故宫博物院《青玉寿字勾云夔龙纹烛台》。青玉烛台上截柱有四组如意云头纹，下截柱饰团寿。
+  - https://www.dpm.org.cn/collection/jade/233709.html
 examples: []
 verified: { by: null, date: null, status: draft }

@@ -47,3 +47,27 @@ it.each([
   else expect(main).toContain(`docs/tasks/${owner}-`);
   if (param) expect(main).toContain(`>${param}</code>`);
 });
+
+it.each([
+  [
+    "/workbench/demo",
+    "/workbench/demo",
+    "/garment/ds_demo?from=workbench&amp;slot=main",
+    "/result/ds_demo",
+  ],
+  ["/result/ds_42", "/workbench/ds_42", "/garment/ds_42", "/result/ds_42"],
+  ["/card/ds_42", "/workbench/ds_42", "/garment/ds_42", "/result/ds_42"],
+  ["/s/ds_42", "/workbench/demo", "/garment/demo", "/result/demo"],
+  ["/garment/demo", "/workbench/demo", "/garment/demo", "/result/demo"],
+  ["/card/demo", "/workbench/demo", "/garment/demo", "/result/demo"],
+])("%s 主导航只传递当前本机设计的编号", (url, workbench, garment, result) => {
+  const html = renderToStaticMarkup(
+    <MemoryRouter initialEntries={[url]}>
+      <Shell />
+    </MemoryRouter>,
+  );
+  const nav = html.split("<nav")[1].split("</nav>")[0];
+  for (const path of [workbench, garment, result])
+    expect(nav).toContain(`href="${path}"`);
+  expect(html).toContain('href="/about"');
+});

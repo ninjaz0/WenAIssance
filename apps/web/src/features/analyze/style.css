@@ -27,7 +27,7 @@
 .az-code input{border:1px solid var(--line);padding:6px;margin-left:6px}
 .az-result{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
 .az-result h2{font:600 18px var(--serif);margin:0 0 10px}
-.az-work{grid-row:span 4}
+.az-work{grid-row:span 5}
 .az-candidates{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .az-candidates li{display:flex;gap:10px;align-items:center;font-size:13px;flex-wrap:wrap}
 .az-cells{display:flex;gap:12px;flex-wrap:wrap}
@@ -37,6 +37,15 @@
 .az-palette{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:0;padding:0;list-style:none;font-size:13px}
 .az-palette i{display:block;height:32px;border:1px solid var(--line);margin-bottom:4px}
 .az-palette small{display:block;color:var(--muted)}
+.az-group{margin:0 0 8px;font-size:14px}
+.az-ops{overflow-x:auto;max-height:18em;overflow-y:auto}
+.az-ops table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.az-ops caption{text-align:left;color:var(--muted);font-size:12px;padding-bottom:4px}
+.az-ops th,.az-ops td{text-align:left;padding:3px 8px 3px 0;border-top:1px solid var(--line);white-space:nowrap}
+.az-ops thead th{color:var(--muted);font-weight:400;position:sticky;top:0;background:var(--surface)}
+@media(max-width:420px){.az-ops td:last-child{white-space:normal}}
+.az-correct{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:14px}
+.az-revised{flex:1 1 100%;margin:0;font-size:13px;line-height:1.7}
 .az-warnings ul{margin:0;padding-left:1.2em;font-size:13px;line-height:1.7}
 .az-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--muted)}
 .az-input .az-actions span{flex:1 1 18em;color:var(--ink);line-height:1.6}

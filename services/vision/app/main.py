@@ -5,7 +5,9 @@
 
 import importlib
 import logging
+import os
 import pkgutil
+from pathlib import Path
 from types import ModuleType
 
 from fastapi import APIRouter, FastAPI
@@ -18,6 +20,29 @@ from .core.settings import VERSION, Settings, load_settings
 from .core.storage import Storage
 
 log = logging.getLogger("vision")
+
+
+def _is_upload(path: str) -> bool:
+    # Windows 路径可能使用反斜杠、不同大小写或末尾空格和点。
+    top = path.replace("\\", "/").partition("/")[0]
+    return top.rstrip(" .").casefold() == "uploads"
+
+
+class PublicFiles(StaticFiles):
+    """旧版本保留的原始上传不对外提供，仍允许访问工作图等公开资源。"""
+
+    def __init__(self, directory: Path):
+        self.root = directory.resolve()
+        super().__init__(directory=self.root)
+
+    def lookup_path(self, path: str) -> tuple[str, os.stat_result | None]:
+        if _is_upload(path):
+            return "", None
+        # 保留 StaticFiles 的目录边界检查，再核对符号链接等解析后的真实位置。
+        full_path, stat = super().lookup_path(path)
+        if stat and _is_upload(Path(full_path).relative_to(self.root).as_posix()):
+            return "", None
+        return full_path, stat
 
 
 def load_routers(package: ModuleType) -> list[tuple[str, APIRouter]]:
@@ -58,7 +83,7 @@ def create_app(
         loaded.append(name)
     app.state.routers = loaded
 
-    app.mount("/files", StaticFiles(directory=settings.files_dir), name="files")
+    app.mount("/files", PublicFiles(settings.files_dir), name="files")
     return app
 
 

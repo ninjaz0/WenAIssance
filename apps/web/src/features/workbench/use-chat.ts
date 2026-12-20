@@ -14,9 +14,9 @@ import {
   runAgent,
 } from "../../../../../packages/agent/src/index";
 import { diff } from "../../../../../packages/wenpu/src/index";
+import { accessCodeProblem, useAccessCode } from "../../app/access-code";
 import { complexity, guard, PreviewLimitError } from "./complexity";
 
-const baseUrl = import.meta.env.VITE_API_BASE ?? "";
 type Request = { instruction: string; accessCode: string; scripted: boolean };
 type Message = { instruction: string; missingKb: boolean };
 type Base = { designId: string; slot: string; wenpu: Wenpu };
@@ -41,10 +41,14 @@ type Reply = Message &
     | { phase: "rolled_back" | "adopted" | "discarded"; log: AgentLog }
   );
 
-async function knowledge(signal: AbortSignal): Promise<KbEntry[] | undefined> {
+async function knowledge(
+  baseUrl: string,
+  signal: AbortSignal,
+): Promise<KbEntry[] | undefined> {
   try {
-    const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/api/kb`, {
+    const response = await fetch(`${baseUrl}/api/kb`, {
       signal,
+      cache: "no-store",
     });
     if (!response.ok) return;
     const entries: unknown = await response.json();
@@ -89,6 +93,7 @@ export function matchesBase(base: Base, design: Design, slot: string) {
 }
 
 export function useChat(design: Design, slot: string) {
+  const { baseUrl, rejectCode } = useAccessCode();
   const w = design.wenpus[slot];
   const [reply, setReply] = useState<Reply>();
   const active = useRef<AbortController | null>(null);
@@ -124,6 +129,18 @@ export function useChat(design: Design, slot: string) {
   const running = reply?.phase === "running";
   async function send({ instruction, accessCode, scripted }: Request) {
     if (!instruction || active.current || candidate) return;
+    const invalid = !scripted && accessCodeProblem(accessCode);
+    if (invalid) {
+      rejectCode(accessCode);
+      setReply({
+        instruction,
+        missingKb: false,
+        phase: "error",
+        message: invalid,
+        needsCode: true,
+      });
+      return;
+    }
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -133,7 +150,7 @@ export function useChat(design: Design, slot: string) {
     setReply({ ...message, phase: "running", base, round: 0 });
     try {
       guard(w);
-      const kb = await knowledge(signal);
+      const kb = await knowledge(baseUrl, signal);
       signal.throwIfAborted();
       message.missingKb = kb === undefined;
       const model: AgentInput["llm"] =
@@ -186,13 +203,11 @@ export function useChat(design: Design, slot: string) {
         (error instanceof Error && error.name === "AbortError")
       )
         setReply({ ...message, phase: "cancelled" });
-      else
-        setReply({
-          ...message,
-          phase: "error",
-          rounds: completed,
-          ...failure(error),
-        });
+      else {
+        const info = failure(error);
+        if (info.needsCode) rejectCode(accessCode);
+        setReply({ ...message, phase: "error", rounds: completed, ...info });
+      }
     } finally {
       if (active.current === controller) active.current = null;
     }

@@ -4,6 +4,7 @@ import type { Analysis } from "@wenaissance/contracts";
 import { Button, Panel } from "@wenaissance/ui";
 import { serviceUrl, workImage } from "./api";
 import { isQuad, latticeLines } from "./geometry";
+import { SymmetryPanel } from "./symmetry";
 
 const COMPOSITION: Record<Analysis["composition"], string> = {
   wallpaper: "四方连续",
@@ -27,10 +28,14 @@ export function Result({
   analysis,
   busy,
   onChoose,
+  correction = null,
+  onCorrect,
 }: {
   analysis: Analysis;
   busy: boolean;
   onChoose: (index: number) => void;
+  correction?: string | null;
+  onCorrect?: (group: string | null) => void;
 }) {
   const { image, lattices, chosen, cell } = analysis;
   const lattice = chosen === null ? null : lattices[chosen];
@@ -60,7 +65,7 @@ export function Result({
         <p className="az-meta">
           {COMPOSITION[analysis.composition]}
           {analysis.symmetry?.group &&
-            ` · 推测对称群 ${analysis.symmetry.group}（置信度 ${analysis.symmetry.confidence.toFixed(2)}）`}
+            ` · 推测对称群 ${analysis.symmetry.group}（群置信度 ${analysis.symmetry.confidence.toFixed(2)}）`}
           {` · 用时 ${(analysis.timing_ms / 1000).toFixed(1)} 秒`}
         </p>
       </Panel>
@@ -84,7 +89,7 @@ export function Result({
                 <span>
                   {KIND[lat.kind]}晶格 a {vec(lat.a)}
                   {analysis.composition !== "frieze" && ` b ${vec(lat.b)}`} ·
-                  得分 {lat.score.toFixed(2)} ·{" "}
+                  候选得分 {lat.score.toFixed(2)} ·{" "}
                   {i === chosen
                     ? `${lat.copies} 块参与叠加`
                     : `预计约 ${lat.copies} 块`}
@@ -100,6 +105,13 @@ export function Result({
           </p>
         )}
       </Panel>
+
+      <SymmetryPanel
+        analysis={analysis}
+        correction={correction}
+        onCorrect={onCorrect}
+        disabled={busy}
+      />
 
       {cell && (
         <Panel compact>

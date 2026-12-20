@@ -2,12 +2,12 @@ version: "0.1"
 id: dragon
 name: 龙纹
 aliases: []
-category: 动物
-definition: 以龙为题材的纹样，织物上可见龙纹团窠，也可与云纹、海水江崖同织。
-meaning: 明初宫廷礼制中的龙纹象征皇帝的威仪。
-combos: [如意云纹, 海水江崖]
+category: 神兽纹／瑞兽纹（广义属动物纹）
+definition: 以龙的形象为题材的传统装饰纹样。商周青铜器和玉器上已见龙纹，历代也广泛用于陶瓷、织绣、漆器、家具和建筑装饰。常见式样有团龙、行龙、升龙、降龙等，常与云纹、海水江崖、火珠等组合。
+meaning: 龙纹可象征祥瑞、尊贵与力量。元明清宫廷礼制中，五爪龙纹与皇权、帝王威仪密切相关，具体使用因时代和身份而异。清代皇子的蟒袍也可饰五爪龙。民间婚嫁服饰上的“龙凤呈祥”寄托婚姻美满的愿望，“二龙戏珠”则寓意吉祥喜庆。
+combos: [云纹, 如意云纹, 海水江崖, 火焰纹, 火珠, 凤纹, 花卉纹, 蝙蝠纹, 寿字纹, 杂宝纹, 八宝纹]
 periods: []
-carriers: [丝织物, 缂丝]
+carriers: [青铜器, 玉器, 陶瓷, 青花瓷, 五彩瓷, 粉彩瓷, 织绣服饰, 丝织物, 缂丝, 刺绣, 妆花, 漆器, 家具, 建筑装饰]
 structures: []
 usage_hint: null
 citations:
@@ -22,5 +22,39 @@ citations:
   - https://www.dpm.org.cn/collection/embroider/230263.html
   # 《金黄团寿云龙纹织金缎棉袍》以暗团龙和四合如意云纹缎为地。
   - https://www.dpm.org.cn/collection/embroider/230622.html
+  # 故宫博物院《古文字「龙」与商周青铜器的龙纹》。介绍传说中的瑞兽龙及商周青铜器上的龙纹。
+  - https://www.dpm.org.cn/explode/others/262460.html
+  # 中国国家博物馆《夔纹铜簋》。商代青铜簋口沿下有相对的卷尾夔龙。
+  - https://www.chnmuseum.cn/zp/zpml/csp/202008/t20200826_247339.shtml
+  # 故宫博物院《龙纹玉璜》。西周佩玉上的龙纹实例。
+  - https://www.dpm.org.cn/collection/jade/233854.html
+  # 甘肃文旅《青铜器上的龙文化》。说明商周青铜器龙纹的变化及龙所象征的尊贵与祥瑞。
+  - https://www.gswbj.gov.cn/a/2024/02/27/19788.html
+  # 福州市晋安区政府关于青花古瓷龙文化展的介绍。介绍龙象征吉祥、威严与力量。
+  - https://www.fzja.gov.cn/xjwz/zwgk/gzdt/xzjdt/202403/t20240318_4793986.htm
+  # 上海市文化和旅游局关于长江口二号出水团龙纹杯的介绍。对照元明民间使用龙纹的禁令和清代民间瓷器上的龙纹。
+  - https://whlyj.sh.gov.cn/wbzx/20221126/ee1b3a50ea18430c867c98cac55d290c.html
+  # 北京市文物局编刊物“龙爪、龙角与相关制度”一节。PDF 第 74 页讨论元代双角五爪龙的使用限制与皇权象征。
+  - https://wwj.beijing.gov.cn/bjww/resource/cms/article/bjww_362762/676105/2020010910012950853.pdf#page=74
+  # 故宫博物院《杏黄色缂丝彩云蝠八宝金龙纹小男夹蟒袍》。清代皇子吉服袍也可饰五爪龙，称为蟒袍。
+  - https://www.dpm.org.cn/collection/embroider/246209.html
+  # 商务部老字号数字博物馆《名瑞》。“龙凤褂裙”部分说明婚嫁刺绣中的龙凤呈祥寄托美满婚姻的愿望。
+  - https://lzhbwg.mofcom.gov.cn/edi_ecms_web_front/thb/detail/ad2600d1d179447aacee1967fb1edb85
+  # 柳彤《浅析龙形象在压胜钱上的应用》。第 41 页图二及下文说明二龙戏珠是吉祥喜庆的装饰图案。
+  - https://wwj.beijing.gov.cn/bjww/resource/cms/article/bjww_362762/676105/2020010910012950853.pdf#page=48
+  # 故宫博物院《九龙壁》。建筑装饰中可见升龙、降龙、行龙及火焰宝珠。
+  - https://www.dpm.org.cn/explore/building/236477.html
+  # 故宫博物院《剔彩双龙纹小箱》。漆箱插门上双龙戏火珠，火焰形成寿字，周围有杂宝和花卉。
+  - https://www.dpm.org.cn/collection/lacquerware/231129.html
+  # 故宫博物院《紫檀木嵌玉宝座》。靠背饰正龙、云纹、火珠和五只蝙蝠，扶手嵌行龙。
+  - https://www.dpm.org.cn/collection/gear/230928.html
+  # 故宫博物院《景德镇窑青花海水白龙纹八方梅瓶》。青花瓷上白龙与海水、火焰纹相配。
+  - https://www.dpm.org.cn/collection/ceramic/226706.html
+  # 中国国家博物馆《康熙五彩龙凤纹碗》。碗口绘八宝，腹部绘双龙赶珠和双凤穿花。
+  - https://www.chnmuseum.cn/zp/zpml/201812/t20181218_26895.shtml
+  # 故宫博物院《粉彩龙凤穿牡丹纹双耳瓶》。粉彩龙凤穿牡丹为主纹，如意云头纹为边饰。
+  - https://www.dpm.org.cn/collection/ceramic/227280.html
+  # 故宫博物院《黄色云龙妆花纱袷龙袍》。妆花纱袍身织金龙、流云和海水江崖等，领袖绣团夔龙。
+  - https://www.dpm.org.cn/collection/embroider/230202.html
 examples: ["met:69767", "met:70273", "met:67953"]
 verified: { by: null, date: null, status: draft }

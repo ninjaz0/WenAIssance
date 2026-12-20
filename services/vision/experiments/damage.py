@@ -28,7 +28,13 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent))
 
-from app.vision.cell import normalize, rotate, rotation_affine, stack_cell  # noqa: E402
+from app.vision.cell import (  # noqa: E402
+    cell_shear,
+    normalize,
+    rotate,
+    rotation_affine,
+    stack_cell,
+)
 from app.vision.imageio import decode, to_work  # noqa: E402
 from app.vision.lattice import search  # noqa: E402
 
@@ -94,7 +100,9 @@ def tile_back(cell: np.ndarray, rc, shape: tuple[int, int]) -> np.ndarray:
     cw, ch = float(rc.u[0]), float(rc.v[1])
     ys, xs = np.mgrid[0:rh, 0:rw].astype(np.float32)
     j = np.floor(ys / ch)
-    xr = xs - j * float(rc.v[0])
+    # 精确花回取块时逐行按整像素剪切（cell_shear），回铺时同样处理
+    shear = cell_shear(rc)
+    xr = xs - j * float(rc.v[0]) - np.round(shear * np.floor(ys - j * ch))
     i = np.floor(xr / cw)
     map_x = (xr - i * cw).astype(np.float32)
     map_y = (ys - j * ch).astype(np.float32)

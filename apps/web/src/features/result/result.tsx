@@ -3,7 +3,9 @@ import { Panel } from "@wenaissance/ui";
 import { useMemo } from "react";
 import { Link, useParams } from "react-router";
 import { exportDesign, useDesign } from "../../app/design-store";
+import { reapplyUrl } from "../garment/sample-source";
 import { region, useBackground } from "../workbench/pattern";
+import { useImages } from "../workbench/use-images";
 
 const templates: Record<string, string> = { mamian: "马面裙", scarf: "方巾" };
 const time = new Intl.DateTimeFormat("zh-CN", {
@@ -15,6 +17,7 @@ const time = new Intl.DateTimeFormat("zh-CN", {
 
 function hasAi(design: Design) {
   return (
+    !!design.recognition ||
     design.steps.some((step) => step.actor === "ai") ||
     Object.values(design.wenpus).some((w) => w.provenance.ai.length > 0)
   );
@@ -32,9 +35,33 @@ function download(design: Design) {
   URL.revokeObjectURL(url);
 }
 
-function Tile({ wenpu }: { wenpu: Wenpu }) {
-  const svg = useMemo(() => region(wenpu), [wenpu]);
+function Tile({
+  wenpu,
+  preview,
+}: {
+  wenpu: Wenpu;
+  preview: Design["preview"];
+}) {
+  const attachments =
+    preview && typeof preview === "object" && "attachments" in preview
+      ? preview.attachments
+      : undefined;
+  const { ready, images, error, retry } = useImages(wenpu, attachments);
+  const svg = useMemo(
+    () => (ready ? region(wenpu, images) : undefined),
+    [ready, wenpu, images],
+  );
   const background = useBackground(svg);
+  if (error)
+    return (
+      <p role="alert">
+        {error}{" "}
+        <button type="button" className="rs-ghost" onClick={retry}>
+          重试加载配图
+        </button>
+      </p>
+    );
+  if (!ready) return <p role="status">正在载入配图…</p>;
   return (
     <div
       className="rs-tile"
@@ -72,9 +99,10 @@ export default function Result() {
   const { designId = "" } = useParams();
   const design = useDesign(designId);
   if (!design) return <Missing id={designId} />;
-  const id = designId;
+  const id = design.id;
   const wenpu = design.wenpus.main ?? Object.values(design.wenpus)[0];
   const outfit = design.outfit;
+  const reapply = outfit && reapplyUrl(design);
   const ai = hasAi(design);
   return (
     <div className="rs">
@@ -95,7 +123,7 @@ export default function Result() {
           </h2>
           {wenpu ? (
             <div className="rs-stage">
-              <Tile wenpu={wenpu} />
+              <Tile wenpu={wenpu} preview={design.preview} />
               <ul className="rs-palette" aria-label="配色">
                 {wenpu.palette.map((color) => (
                   <li key={color.id} title={color.id}>
@@ -122,9 +150,15 @@ export default function Result() {
                   {Object.keys(outfit.assign).length} 个分区 ·{" "}
                   {new Set(Object.values(outfit.patterns)).size} 份纹谱
                 </p>
-                <Link to={`/garment/${id}`} className="rs-ghost">
-                  回到着纹 <span aria-hidden="true">→</span>
-                </Link>
+                {reapply ? (
+                  <p role="status" className="rs-muted">
+                    工作台纹谱与上次保存的试样可能不同。请重新着纹，再生成设计卡。
+                  </p>
+                ) : (
+                  <Link to={`/garment/${id}`} className="rs-ghost">
+                    回到着纹 <span aria-hidden="true">→</span>
+                  </Link>
+                )}
               </>
             ) : (
               <>
@@ -158,9 +192,19 @@ export default function Result() {
       </div>
 
       <div className="rs-actions">
-        <Link to={`/card/${id}`} className="rs-pill">
-          生成设计卡
-        </Link>
+        {reapply ? (
+          <Link to={reapply} className="rs-pill">
+            用当前纹谱重新着纹
+          </Link>
+        ) : outfit ? (
+          <Link to={`/card/${id}`} className="rs-pill">
+            查看设计卡
+          </Link>
+        ) : (
+          <Link to={`/garment/${id}`} className="rs-pill">
+            先着纹，再生成设计卡
+          </Link>
+        )}
         <Link to={`/workbench/${id}`} className="rs-ghost">
           继续创纹 <span aria-hidden="true">→</span>
         </Link>

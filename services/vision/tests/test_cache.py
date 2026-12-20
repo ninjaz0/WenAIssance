@@ -49,6 +49,23 @@ def test_second_request_hits_cache_within_one_second(api, png):
     assert third["warnings"].count(HIT_WARNING) == 1
 
 
+def test_analyze_keeps_cropped_work_but_not_original_upload(api, png):
+    roi = {"type": "rect", "points": [[0, 0], [300, 0], [300, 250], [0, 250]]}
+    first = _post(api, png, roi=json.dumps(roi))
+    work = api.get(f"/files/work/{first['id']}.png")
+    assert work.status_code == 200 and work.content != png
+    assert api.get(first["cell"]["image"]).status_code == 200
+    assert api.get(first["cell"]["evidence"]).status_code == 200
+    assert HIT_WARNING in _post(api, png, roi=json.dumps(roi))["warnings"]
+    storage = api.app.state.storage
+    assert not (storage.files_dir / "uploads").exists()
+    assert all(
+        path.read_bytes() != png
+        for path in storage.files_dir.rglob("*")
+        if path.is_file()
+    )
+
+
 def test_different_roi_or_image_misses(api, png):
     first = _post(api, png)
     roi = {"type": "rect", "points": [[0, 0], [300, 0], [300, 250], [0, 250]]}
