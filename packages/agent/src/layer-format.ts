@@ -4,15 +4,18 @@ import { isCheckerMessage } from "./prompt.ts";
 // 只提示字段格式。图层和目标值仍由模型根据原谱与用户指令填写。
 const formats = [
   {
-    matches: /带心|\bset_centered\b/i,
+    matches:
+      /^(?:(?:开启|打开|启用|关闭|关掉|取消|开|关)带心(?:排列)?|带心(?:设为|改为)?(?:开启|关闭)|set_centered(?:true|false))$/i,
     text: '设置带心用 set_centered，centered 为布尔值。{"ops":[{"op":"set_centered","layer":"图层id","centered":false}]}',
   },
   {
-    matches: /不透明度|\bopacity\b/i,
+    matches:
+      /^(?:(?:调高|调低|提高|降低|调整)不透明度|(?:不透明度|opacity)(?:调整|提高|降低|调低|调高|设置|调|改|设)?[为成到]?\d+(?:\.\d+)?[%％]?)$/i,
     text: '调不透明度用 set_layer，opacity 是 0 到 1 的数值，百分数除以 100。{"ops":[{"op":"set_layer","layer":"图层id","opacity":0.75}]}',
   },
   {
-    matches: /对称群|[二三四六]重旋转|群名|\bset_group\b/i,
+    matches:
+      /^(?:(?:修改|更改|切换)(?:对称群|群名)|(?:(?:对称群|群名)?(?:设置|切换|改|换|设)[成为到]|set_group)(?:[pcd][\dmg]+|[二三四六]重旋转(?:对称)?))$/i,
     text: '修改对称群用 set_group，填写实际群名。{"ops":[{"op":"set_group","layer":"图层id","group":"群名"}]}',
   },
 ];
@@ -21,22 +24,21 @@ function layerFormat(
   instruction: string,
   layers: Wenpu["layers"],
 ): string | undefined {
-  // 多步或否定指令沿用通用格式，避免只强调其中一步。
+  // 仅去掉礼貌用语、图层称呼与常见结尾。剩余文本须完整匹配一个肯定动作，
+  // 否则沿用通用格式，避免把“别动带心”等约束当成操作。
   const action = instruction
-    .trim()
+    .replace(/\s+/g, "")
     .replace(/[。！？!?]+$/, "")
-    .replace(/[，,]\s*(?:其余|其他|其它)(?:都)?(?:保持)?(?:不变|原样)$/, "");
-  if (
-    /[，,、。！？!?；;]/.test(action) ||
-    /不要|不改|不变|别改|保持|禁止|无需|然后|同时|并|再把|顺便|以及|等分|错行/.test(
-      action,
-    )
-  )
-    return;
-  const selected = formats.filter(({ matches }) => matches.test(instruction));
-  if (selected.length !== 1) return;
+    .replace(/[，,](?:其余|其他|其它)(?:都)?(?:保持)?(?:不变|原样)$/, "")
+    .replace(/^请?(?:帮我)?[把将让给]?/, "")
+    .replace(
+      /^(?:(?:主纹?|母题|带饰|地纹|边饰|[a-z][\w-]*)图?层|main|motifs)的?/i,
+      "",
+    );
+  const selected = formats.find(({ matches }) => matches.test(action));
+  if (!selected) return;
   // 解纹页点选母题后，剪影和母题是两层。仅对原谱已有的图层提供名称对应关系。
-  let hint = selected[0].text;
+  let hint = selected.text;
   const motifs = layers.find((l) => l.id === "motifs");
   if (
     motifs &&
