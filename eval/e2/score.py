@@ -40,7 +40,10 @@ LIMIT_MS = 8000
 EXPECTED = {"e2": 50, "f2": 20}
 F2_TOP1 = 16
 SEARCH = 4  # 在候选晶格里找格点时，系数绝对值的上限
-AI_NAMES = re.compile(r"claude|codex|gpt|gemini|qwen|llm|ai\b|模型|自动", re.I)
+AI_NAMES = re.compile(
+    r"claude|codex|gpt|gemini|qwen|llm|(?<![a-z0-9])(?:open)?ai(?![a-z0-9])|模型|自动",
+    re.I,
+)
 
 
 # ---------- 晶格比较 ----------
@@ -250,7 +253,7 @@ def formal_problems(
     if summary["unsure"]:
         reasons.append(f"{len(summary['unsure'])} 张标注为拿不准")
     if summary["run_errors"]:
-        reasons.append(f"{len(summary['run_errors'])} 张解纹请求失败")
+        reasons.append(f"{len(summary['run_errors'])} 张原图校验或解纹请求失败")
     if summary["work_mismatch"]:
         reasons.append(f"{len(summary['work_mismatch'])} 张的工作图尺寸与标注时不同")
     if summary["scored"] != summary["total"]:
@@ -336,7 +339,7 @@ def report(name: str, summary: dict, reasons: list[str], runs: dict, samples) ->
     for sample in samples:
         r = runs.get(sample["id"], {})
         if r.get("error"):
-            lines.append(f"| {sample['id']} | | | 请求失败：{r['error']} | | | |")
+            lines.append(f"| {sample['id']} | | | 失败：{r['error']} | | | |")
             continue
         j = r.get("judge")
         n = len(r.get("lattices", []))
@@ -376,18 +379,18 @@ def run_all(samples: list[dict], out: Path, labels: dict[str, dict]) -> dict[str
         settings = Settings(var_dir=Path(tmp))
         client = TestClient(create_app(settings), raise_server_exceptions=False)
         for sample in samples:
-            path = sample["path"]
-            if path is None or not path.exists():
-                runs[sample["id"]] = {"error": "本机缺图"}
+            try:
+                data = testset.read_sample(sample)
+            except (OSError, ValueError) as exc:
+                runs[sample["id"]] = {"error": str(exc)}
                 continue
             form = {"source": json.dumps(sample["source"], ensure_ascii=False)}
             if sample["roi"]:
                 form["roi"] = json.dumps(sample["roi"])
-            data = path.read_bytes()
             started = time.perf_counter()
             resp = client.post(
                 "/api/analyze",
-                files={"file": (path.name, data, "application/octet-stream")},
+                files={"file": (sample["path"].name, data, "application/octet-stream")},
                 data=form,
             )
             wall = round((time.perf_counter() - started) * 1000)
