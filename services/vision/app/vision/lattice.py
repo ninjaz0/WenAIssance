@@ -574,6 +574,23 @@ def _overlap_score(z, v, parts=1):
     return min(scores)
 
 
+def _sparse_repeat(z, mask, peaks, scale):
+    """斜排花回常只有三个常规节点可见。直接在重叠区复核两轴和两条对角。"""
+    strong = [(v * scale, score) for v, score in peaks if score >= 0.45]
+    minimum = min(z.shape) / 4
+    for a, b in _bases(strong, minimum):
+        if np.hypot(*a) < minimum:
+            continue
+        # 只给周期数够、各段都相似的候选补分，不让强轴或局部重合抬高平均分。
+        scores = [_overlap_score(z, v, 3) for v in (a, b, a + b, a - b)]
+        if min(scores) < 0.45:
+            continue
+        fit = explain(z, mask, a, b)
+        if fit is not None and fit >= 0.5:
+            return Lattice(a / scale, b / scale, float(np.mean(scores)), fit)
+    return None
+
+
 def _edge_repeat(z, mask, peaks, scale):
     """花回占满画幅时，两个方向的边条和两个对角都要能独立对齐。"""
     strong = [(v * scale, score) for v, score in peaks if score >= 0.45]
@@ -647,10 +664,57 @@ def _weave_repeat(gray, min_dist):
 def _second_direction(raw, p, min_dist) -> float:
     """单向重复时另一方向最强的自相关峰（与 p 夹角超过约 15 度），供提示说明证据有多弱。"""
     best = 0.0
-    for q, value in find_peaks(raw, min_dist, limit=16):
+    for q, value in find_peaks(raw, min_dist, limit=None):
         if abs(cross(p, q)) >= 0.25 * np.hypot(*p) * np.hypot(*q):
             best = max(best, float(value))
     return best
+
+
+def _single_axis(peaks, raw, min_dist, fxy):
+    info = {}
+    # 同一个方向的基频和倍频只能支持单向重复。
+    for p, value in sorted(peaks, key=lambda pair: np.hypot(*pair[0])):
+        if value >= 0.5 and any(
+            s >= 0.45
+            and min(np.linalg.norm(q - 2 * p), np.linalg.norm(q + 2 * p))
+            < 0.05 * np.hypot(*p)
+            for q, s in peaks
+        ):
+            info["single_shift"] = (p / fxy).tolist()
+            info["single_score"] = float(value)
+            info["second_score"] = _second_direction(raw, p, min_dist)
+            break
+    return info
+
+
+def _coarse_repeat(gray, weave):
+    """只检验明显大于织纹的轮廓。低通后两轴和对角都须有分布在各处的重复。"""
+    period = max(np.hypot(*weave.a), np.hypot(*weave.b))
+    minimum = 2 * period
+    if min(gray.shape) < MIN_PERIODS * minimum:
+        return None
+    mask = np.ones_like(gray, dtype=bool)
+    z = prepare(gray, mask, min(8.0, period / 4))
+    raw, frac = autocorr(z, mask, DIAGONAL_OVERLAP)
+    peaks = find_peaks(np.where(frac >= MIN_OVERLAP, raw, 0), minimum, limit=10)
+    pool = []
+    for a, b in _bases(peaks, minimum):
+        if np.hypot(*a) < minimum:
+            continue
+        score = _verified_score(raw, frac, a, b)
+        if score < MIN_SCORE or any(
+            _overlap_score(z, v, 3) < 0.15 for v in (a, b, a + b, a - b)
+        ):
+            continue
+        pool.append(Lattice(a, b, min(1.0, score)))
+    if not pool:
+        return None
+    winner = pick_explained(rank_by_explain(pool, z, mask, np.ones(2)))
+    # 同一层上比较，避免把细纹的倍周期换个名称再交给用户。
+    fine_fit = explain(z, mask, weave.a, weave.b)
+    if winner is not None and winner.explain >= max(0.15, (fine_fit or 0) + 0.1):
+        return winner
+    return None
 
 
 def _fragment(small, raw, min_dist, z, zmask, k, fxy):
@@ -664,21 +728,16 @@ def _fragment(small, raw, min_dist, z, zmask, k, fxy):
         if lat is not None:
             info["evidence"] = "texture"
     if lat is None:
-        # 同一个方向的基频和倍频只能支持单向重复。
-        for p, value in peaks:
-            if value >= 0.5 and any(
-                s >= 0.45
-                and min(np.linalg.norm(q - 2 * p), np.linalg.norm(q + 2 * p))
-                < 0.05 * np.hypot(*p)
-                for q, s in peaks
-            ):
-                info["single_shift"] = (p / fxy).tolist()
-                info["single_score"] = float(value)
-                info["second_score"] = _second_direction(raw, p, min_dist)
-                break
+        info.update(_single_axis(peaks, raw, min_dist, fxy))
         return [], info
-    info["explain"] = lat.explain
-    return [Lattice(lat.a / fxy, lat.b / fxy, lat.score, lat.explain)], info
+    ranked = [lat]
+    if info["evidence"] == "texture":
+        main = _coarse_repeat(small, lat)
+        if main is not None and main.fits_work(small.shape):
+            ranked.insert(0, main)
+            info["evidence"] = "multiscale"
+    info["explain"] = ranked[0].explain
+    return [Lattice(c.a / fxy, c.b / fxy, c.score, c.explain) for c in ranked], info
 
 
 def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
@@ -740,16 +799,30 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
             best = Lattice(a, b, score, fit)
         elif directions == 1:
             return [], {"peaks": 0, "gradient_directions": directions}
-    if best is not None and best.score >= MIN_SCORE and _weak_axis(best, acf, frac):
-        # 已确认单向重复主导了得分，继续平滑只会放大另一向的偶然重合。
-        return [], {"peaks": len(cands), "explain": None}
+    full = min(small.shape) >= 96 and (small_mask == 1).all()
+    weak = best is None or best.explain < 0.5
+    strong_peak = peaks and peaks[0][1] >= 0.5
+    # 倍频和斜排的对角可能只在较窄的重叠区可见。
+    broad = find_peaks(raw, min_dist, limit=8) if full and (weak or strong_peak) else []
+    if broad and weak:
+        sparse = _sparse_repeat(z, zmask, broad, k)
+        if sparse is not None and (best is None or sparse.explain > best.explain + 0.1):
+            best = sparse
+    if best is not None and best.score >= MIN_SCORE:
+        if broad and strong_peak:
+            # 强轴及其倍频会抬高节点平均分和留出分。只在有倍频且次峰很弱时判为单向。
+            single = _single_axis(broad, raw, min_dist, fxy)
+            if single and single["second_score"] < 0.25 * single["single_score"]:
+                return [], {"peaks": len(peaks), "explain": None, **single}
+        if _weak_axis(best, acf, frac):
+            return [], {"peaks": len(cands), "explain": None}
     ranked = []
     if best is None or best.score < MIN_SCORE:
         recovered = _recover(half, zmask, min_dist / 2)
         ranked = [Lattice(c.a / k, c.b / k, c.score, c.explain) for c in recovered]
     if not ranked:
         if best is None:
-            if min(small.shape) >= 96 and (small_mask == 1).all():
+            if full:
                 return _fragment(small, raw, min_dist, z, zmask, k, fxy)
             return [], {"peaks": len(cands), "explain": None}
         others = rank_by_explain(variants(best, acf, frac, min_dist), z, zmask, k)

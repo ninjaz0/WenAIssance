@@ -224,7 +224,7 @@ def _choose_candidate(request: Request, prev: dict, index: int, started: float) 
 
 
 def _run_choose(work, an_id, prev, storage, work_url, index, started) -> dict:
-    return engine.run(
+    result = engine.run(
         work,
         an_id=an_id,
         img_id=prev["image"]["id"],
@@ -239,6 +239,9 @@ def _run_choose(work, an_id, prev, storage, work_url, index, started) -> dict:
         started=started,
         background=engine.used_background(prev),
     )
+    if engine.MULTISCALE_WARNING in prev["warnings"]:
+        result["warnings"].append(engine.MULTISCALE_WARNING)
+    return result
 
 
 Coord = Annotated[float, Field(allow_inf_nan=False)]
