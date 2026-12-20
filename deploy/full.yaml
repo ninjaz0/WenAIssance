@@ -1,0 +1,52 @@
+name: wen-full
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/full.Dockerfile
+    environment:
+      ACCESS_CODE: ${ACCESS_CODE:?Set ACCESS_CODE before starting Compose}
+      DAILY_BUDGET: ${DAILY_BUDGET:-0}
+      DEMO_NAME: ${DEMO_NAME:-}
+      RECOGNIZE_UPSTREAM: ${RECOGNIZE_UPSTREAM:-}
+      RECOGNIZE_TOKEN: ${RECOGNIZE_TOKEN:-}
+      RECOGNIZE_REVISION: ${RECOGNIZE_REVISION:-}
+      RECOGNIZE_TIMEOUT: ${RECOGNIZE_TIMEOUT:-15}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_TEXT_MODEL: ${LLM_TEXT_MODEL:-}
+      LLM_TIMEOUT: ${LLM_TIMEOUT:-60}
+    volumes:
+      - runtime:/app/var
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+    restart: unless-stopped
+  gateway:
+    image: caddy:2.11.9-alpine
+    environment:
+      SITE_ADDRESS: ":80"
+    ports:
+      - "127.0.0.1:8183:80"
+    volumes:
+      - ./full.Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  runtime:
+  certificates:
+  config:

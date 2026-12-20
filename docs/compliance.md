@@ -31,6 +31,7 @@
 | ruamel.yaml | 0.19.1 | MIT | 知识库加载 | C |
 | Segno | 1.6.6 | BSD-3-Clause | 本地生成分享二维码 | C |
 | Playwright | 1.62.1 | Apache-2.0 | 本地浏览器测试 | C |
+| Caddy | 2.11.9 | Apache-2.0 | 完整站点的 HTTPS 入口、反向代理、请求体限制及回环验证 | C |
 | jsdom | 26.1.0 | MIT | 为 Vitest 提供工作台控件测试所需的 DOM 和本地存储环境 | B |
 | @testing-library/dom | 10.4.1 | MIT | 按无障碍名称查找工作台控件、触发交互并验证页面更新 | B |
 | NumPy | 2.5.5 | BSD-3-Clause | 解纹的晶格、循环单元与色卡计算 | A |

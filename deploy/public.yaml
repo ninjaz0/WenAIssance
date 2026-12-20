@@ -1,0 +1,12 @@
+# 仅在正式主机叠加使用。需 Docker Compose 2.24.4+ 支持 !override。
+name: wen-public
+services:
+  api:
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set the public HTTPS origin}
+  gateway:
+    environment:
+      SITE_ADDRESS: ${PUBLIC_ORIGIN:?Set the public HTTPS origin}
+    ports: !override
+      - "80:80"
+      - "443:443"
