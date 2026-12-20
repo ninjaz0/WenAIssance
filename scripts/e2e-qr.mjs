@@ -3,6 +3,27 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { vision } from "./paths.mjs";
 
+const python = ["run", "--offline", "--no-sync", "--project", vision, "python"];
+let ready = false;
+
+// 新建的 Python 环境首次加载 OpenCV 可能较慢。单独检查一次，不占用单张图片的解码时间。
+export function prepareShareQr() {
+  if (ready) return;
+  const result = spawnSync(
+    "uv",
+    [
+      ...python,
+      "-c",
+      "import cv2, numpy; cv2.QRCodeDetector(); cv2.QRCodeDetectorAruco()",
+    ],
+    { timeout: 90000, stdio: "ignore" },
+  );
+  assert(result.error?.code !== "ETIMEDOUT", "二维码依赖加载超时");
+  assert(!result.error, "无法启动二维码依赖检查，请确认已安装 uv");
+  assert(result.status === 0, "二维码依赖不可用，请先运行 pnpm setup");
+  ready = true;
+}
+
 export function shareUrl(base, { id, share_url }) {
   assert(
     typeof id === "string" &&
@@ -43,20 +64,14 @@ export async function verifyShareQr(page, base, record) {
   } catch {
     throw Error("无法读取只读二维码像素，请检查图像和尺寸");
   }
+  prepareShareQr();
   const result = spawnSync(
     "uv",
-    [
-      "run",
-      "--offline",
-      "--no-sync",
-      "--project",
-      vision,
-      "python",
-      resolve(import.meta.dirname, "e2e-qr.py"),
-    ],
+    [...python, resolve(import.meta.dirname, "e2e-qr.py")],
     { input: Buffer.from(png, "base64"), timeout: 15000, encoding: "utf8" },
   );
-  assert(!result.error, "本机二维码解码器启动失败或超时");
+  assert(result.error?.code !== "ETIMEDOUT", "本机二维码解码超时");
+  assert(!result.error, "本机二维码解码器启动失败");
   assert(result.status === 0, "只读二维码无法解码，请检查图像及视觉服务环境");
   assert(result.stdout === expected, "二维码内容与只读链接不一致");
   return result.stdout;

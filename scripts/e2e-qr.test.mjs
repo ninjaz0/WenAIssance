@@ -1,12 +1,19 @@
 import { execFileSync } from "node:child_process";
-import { expect, it } from "vitest";
-import { openShare, shareUrl, verifyShareQr } from "./e2e-qr.mjs";
+import { beforeAll, expect, it } from "vitest";
+import {
+  openShare,
+  prepareShareQr,
+  shareUrl,
+  verifyShareQr,
+} from "./e2e-qr.mjs";
 import { hasVision, vision } from "./paths.mjs";
 
 const base = new URL("http://127.0.0.1:59123");
 const id = `ds_${"T".repeat(32)}`;
 const record = { id, share_url: `/s/${id}` };
 const url = base.origin + record.share_url;
+
+if (hasVision) beforeAll(prepareShareQr, 95000);
 
 function pageWith(href, png) {
   return {
@@ -47,7 +54,7 @@ it.skipIf(!hasVision)(
         "-c",
         'import segno, sys; segno.make_qr(sys.stdin.read(), error="m").save(sys.stdout.buffer, kind="png", scale=8, border=4)',
       ],
-      { input: url },
+      { input: url, timeout: 10000 },
     ).toString("base64");
     await expect(verifyShareQr(pageWith(url, png), base, record)).resolves.toBe(
       url,
@@ -64,7 +71,8 @@ it.skipIf(!hasVision)(
       verifyShareQr(pageWith(url, "AAAA"), base, record),
     ).rejects.toThrow("无法解码");
   },
-  20000,
+  // 生成一张二维码，再分别检查正确链接、错误编号和损坏图片。
+  60000,
 );
 
 it("元素定位和导航失败时不泄漏分享链接", async () => {
