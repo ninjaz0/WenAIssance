@@ -132,6 +132,8 @@ function serviceError(error: unknown) {
   if (error instanceof LlmHttpError) {
     if (error.status === 401 || error.status === 403)
       return "请填写或检查访问码后重试。";
+    if (error.status === 429 && error.code === "rate_limited")
+      return "请求过于频繁，请稍后重试。";
     if (error.status === 429) return "今日模型额度已用完，请稍后再试。";
   }
   return "模型服务暂不可用，请稍后重试。";
