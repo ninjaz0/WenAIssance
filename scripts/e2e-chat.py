@@ -125,7 +125,7 @@ def local_model(binary, weights):
 
 
 @contextmanager
-def application(data, upstream):
+def application(data, upstream, *, natural=False):
     sys.path.insert(0, str(ROOT / "services/vision"))
     from app.core import settings
 
@@ -136,7 +136,7 @@ def application(data, upstream):
         llm_api_key=token,
         llm_text_model=MODEL,
         access_code=code,
-        daily_budget=12,
+        daily_budget=16 if natural else 12,
         var_dir=data,
         llm_timeout=90,
     )
@@ -187,6 +187,9 @@ def main():
     parser.add_argument(
         "--model", type=Path, default=WEIGHTS, help="本机 Qwen3-VL-2B 文本权重"
     )
+    parser.add_argument(
+        "--natural", action="store_true", help="独立验证四条日常改纹指令"
+    )
     args = parser.parse_args()
     if not re.fullmatch("[a-z0-9][a-z0-9-]{0,47}", args.name):
         parser.error("目录名无效")
@@ -213,7 +216,7 @@ def main():
         for name in ("sources.jsonl", "snapshots.json"):
             shutil.copyfile(bundle / name, data / name)
         with local_model(args.server.resolve(), args.model.resolve()) as upstream:
-            with application(data, upstream) as (origin, code):
+            with application(data, upstream, natural=args.natural) as (origin, code):
                 node = {
                     **clean_environment(),
                     "E2E_CHAT_CODE": code,
@@ -223,8 +226,11 @@ def main():
                 for key in ("E2E_BROWSER", "PLAYWRIGHT_BROWSERS_PATH"):
                     if key in os.environ:
                         node[key] = os.environ[key]
+                command = ["node", "scripts/e2e-chat.mjs", origin, MODEL]
+                if args.natural:
+                    command.append("--natural")
                 subprocess.run(
-                    ["node", "scripts/e2e-chat.mjs", origin, MODEL],
+                    command,
                     cwd=ROOT,
                     check=True,
                     env=node,

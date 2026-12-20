@@ -68,3 +68,46 @@ it("每份起始纹谱均无 error，原谱不能直接通过正例，色值没�
     }
   }
 });
+
+it("照抄任一种改纹格式示例不能通过任何 E4 题", async () => {
+  // 使用实际首轮请求取出示例，逐条回放。避免把任务的目标图层或参数当成示例。
+  const examples = new Set<string>();
+  for (const instruction of [
+    "修改对称群",
+    "打开带心",
+    "调低不透明度",
+    "更改墨色",
+  ]) {
+    await runAgent({
+      wenpu: loadFixture(tasks[0]),
+      instruction,
+      maxRounds: 1,
+      llm: async ({ messages }) => {
+        const hint = messages.at(-1)?.content ?? "";
+        const start = hint.indexOf('{"ops":');
+        expect(start).toBeGreaterThan(0);
+        examples.add(hint.slice(start, hint.lastIndexOf("}") + 1));
+        return { choices: [{ message: { content: '{"ops":[]}' } }] };
+      },
+    });
+  }
+  expect(examples.size).toBe(4);
+  for (const task of tasks) {
+    const wenpu = loadFixture(task);
+    for (const content of examples) {
+      const { ops } = JSON.parse(content);
+      if ("layer" in ops[0]) {
+        expect(wenpu.layers.map((l) => l.id)).not.toContain(ops[0].layer);
+      } else {
+        expect(ops).toEqual([{ op: "操作名", 参数名: "参数值" }]);
+      }
+      const result = await runAgent({
+        wenpu,
+        instruction: task.instruction,
+        maxRounds: 1,
+        llm: async () => ({ choices: [{ message: { content } }] }),
+      });
+      expect(score(task, result).passed, task.id).toBe(false);
+    }
+  }
+});

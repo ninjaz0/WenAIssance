@@ -1,4 +1,5 @@
 import { applyOps, check, OpError, renderTile } from "@wenaissance/wenpu";
+import { editFormat } from "./layer-format.ts";
 import { parseProposal } from "./output.ts";
 import { makeRequest, systemPrompt } from "./prompt.ts";
 import type { AgentInput, AgentResult, RoundLog } from "./types.ts";
@@ -14,7 +15,11 @@ function failure(round: RoundLog) {
 }
 
 export function runAgent(input: AgentInput): Promise<AgentResult> {
-  return runProposalLoop(input, { prompt: systemPrompt, parse: parseProposal });
+  return runProposalLoop(input, {
+    prompt: systemPrompt,
+    parse: parseProposal,
+    firstHint: editFormat(input.instruction, input.wenpu.layers),
+  });
 }
 
 // 两个入口各自限定模型的输出，共用操作执行、展开前检查和回滚。
@@ -31,6 +36,7 @@ export async function runProposalLoop(
   proposal: {
     prompt: typeof systemPrompt;
     parse: typeof parseProposal;
+    firstHint?: string;
     retry?: string;
   },
 ): Promise<AgentResult> {
@@ -55,6 +61,9 @@ export async function runProposalLoop(
       previous,
       proposal.retry,
     );
+    if (!previous && proposal.firstHint) {
+      request.messages.push({ role: "user", content: proposal.firstHint });
+    }
     // 服务错误交给调用方处理，重复生成操作无法修复鉴权或配额问题。
     const response = await llm(request);
     const round: RoundLog = {

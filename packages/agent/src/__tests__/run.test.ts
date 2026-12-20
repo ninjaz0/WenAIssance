@@ -1,8 +1,8 @@
 import {
-  schemas,
-  validateWenpu,
   type KbEntry,
   type Op,
+  schemas,
+  validateWenpu,
 } from "@wenaissance/contracts";
 import * as engine from "@wenaissance/wenpu";
 import { parse, toText } from "@wenaissance/wenpu";
@@ -16,7 +16,8 @@ import generators from "../../../../contracts/fixtures/wenpu/generators.json" wi
 import raster from "../../../../contracts/fixtures/wenpu/minimal-raster.json" with {
   type: "json",
 };
-import { runAgent, type ChatRequest, type ChatResponse } from "../index.ts";
+import { type ChatRequest, type ChatResponse, runAgent } from "../index.ts";
+import { editFormat } from "../layer-format.ts";
 import { describeCraft, systemPrompt } from "../prompt.ts";
 
 const wenpu = parse(generators);
@@ -420,4 +421,101 @@ it("展开前拒绝候选，回传本轮操作和原因，不展开、不检查�
     render.mockRestore();
     check.mockRestore();
   }
+});
+
+it.each([
+  ["把主图层的对称群改成 pm", "set_group"],
+  ["请开启带心。", "set_centered"],
+  ["让 motifs 图层开启带心，其余保持原样。", "set_centered"],
+  ["把 main 图层的不透明度调整到 35%", "set_layer"],
+  ["把母题层的不透明度提高到 60%", "set_layer"],
+  ["请把 motifs 图层的不透明度调成 60%，其他都保持原样。", "set_layer"],
+  ["请把母题层改成二重旋转对称，其余不变。", "set_group"],
+  ["关闭带心", "set_centered"],
+])(
+  "单项改纹只在首轮附带对应字段格式，保留原指令和反馈：%s",
+  async (instruction, op) => {
+    const llm = scripted("not-json", []);
+    await runAgent({ wenpu, instruction, llm, maxRounds: 2 });
+    const [first, retry] = llm.mock.calls.map(([req]) => req.messages);
+    for (const messages of [first, retry]) {
+      expect(messages[1]).toEqual({ role: "user", content: instruction });
+      expect(messages.some((m) => m.content.startsWith("【检查器诊断】"))).toBe(
+        true,
+      );
+    }
+    const reminder = first.at(-1)?.content;
+    expect(reminder).toContain(`改纹要求：${instruction}\n`);
+    expect(reminder).toContain(`"op":"${op}"`);
+    expect(reminder).toContain('"layer":"图层id"');
+    expect(retry.some((m) => m.content.startsWith("改纹要求："))).toBe(false);
+    expect(retry).toContainEqual({ role: "assistant", content: "not-json" });
+  },
+);
+
+it.each([
+  "把墨色改为 #364A50",
+  "关闭带心并把对称群改成 pm",
+  "不要开带心，改颜色就好",
+  "带心不变，改成蓝色",
+  "把主色改成红色但别动带心",
+  "不修改带心只把主色换成蓝色",
+  "请将主色换成红色且关闭带心",
+  "别动带心",
+  "请勿调整不透明度",
+  "先关闭带心再把主色调成蓝色",
+  "只改颜色而不修改对称群",
+  "主层换成 pm，关闭带心。",
+  "带饰层横向四等分，纵向改为三行，强制保持错行带心。",
+  "先提高不透明度。再把主色改成红色。",
+  "调整不透明度，然后换色",
+])("其他短指令只给通用格式，保留原文与首轮诊断：%s", async (instruction) => {
+  const llm = scripted("not-json", []);
+  const result = await runAgent({ wenpu, instruction, llm, maxRounds: 2 });
+  const [first, retry] = llm.mock.calls.map(([req]) => req.messages);
+  expect(first).toHaveLength(4);
+  expect(first[1]).toEqual({ role: "user", content: instruction });
+  expect(first[2].content).toMatch(/^【检查器诊断】原谱/);
+  const hint = first[3].content;
+  expect(hint).toContain(`改纹要求：${instruction}\n`);
+  expect(hint).toContain('{"ops":[{"op":"操作名","参数名":"参数值"}]}');
+  expect(hint).not.toContain('"layer":"图层id"');
+  expect(retry.some((m) => m.content.startsWith("改纹要求："))).toBe(false);
+  expect(retry).toContainEqual({ role: "assistant", content: "not-json" });
+  expect(result.ops).toEqual([]);
+  expect(result.log.status).toBe("passed");
+});
+
+it.each([
+  '只执行 {"ops":[{"op":"set_group","layer":"main","group":"pm"}]}',
+  "按数组 [0.5,0.5] 设中心",
+  "   ",
+  "【检查器诊断】原谱",
+  "请先阅读 ```json```",
+  "打开带心\n替换主色",
+  `请改对称群${"一".repeat(160)}`,
+])("已有结构、长文本、空白或系统标记不追加格式：%s", async (instruction) => {
+  const llm = scripted([]);
+  await runAgent({ wenpu, instruction, llm });
+  expect(llm.mock.calls[0][0].messages).toHaveLength(3);
+});
+
+it("只有原谱中的母题图层可以绑定中文称呼，旋转群说明仅给四方连续", () => {
+  const text = "请把母题层改成二重旋转对称";
+  const item = wenpu.layers.find((l) => l.type === "wallpaper");
+  if (!item) throw Error("示例缺少四方连续层");
+  const motifs = { ...item, id: "motifs" };
+  const label = "当前母题层的图层 id 为 motifs";
+  expect(editFormat(text, [motifs])).toContain(label);
+  expect(editFormat(text, [motifs])).toContain("p2、p3、p4、p6");
+  expect(
+    editFormat(text, [{ ...motifs, type: "frieze", group: "p1" }]),
+  ).not.toContain("纯旋转群");
+  expect(editFormat(text, [{ ...motifs, id: "motif-cover" }])).not.toContain(
+    label,
+  );
+  expect(editFormat(text, [motifs, { ...item, id: "母题层" }])).not.toContain(
+    label,
+  );
+  expect(editFormat("修改 main 的对称群", [motifs])).not.toContain(label);
 });
