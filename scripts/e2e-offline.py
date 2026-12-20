@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -36,6 +37,17 @@ def main():
         parser.error("请先导入五图包")
     if not (DIST / "index.html").is_file():
         parser.error("请先构建前端")
+    # 在临时副本里上传合成带饰、写缓存和保存快照，不改导入的五图包。
+    with TemporaryDirectory(dir=ROOT / "var") as tmp:
+        target = Path(tmp)
+        for name in ("analyses", "cache", "files", "refs"):
+            shutil.copytree(data / name, target / name)
+        for name in ("sources.jsonl", "snapshots.json"):
+            shutil.copyfile(data / name, target / name)
+        run(target, args)
+
+
+def run(data, args):
     # 禁止读取部署配置，用随机访问码验收同一会话的复用。
     for key in (
         "LLM_BASE_URL",
@@ -44,6 +56,9 @@ def main():
         "LLM_TEXT_MODEL",
         "RECOGNIZE_UPSTREAM",
         "RECOGNIZE_TOKEN",
+        "IMAGE_API_PROVIDER",
+        "IMAGE_API_KEY",
+        "IMAGE_API_MODEL",
         "PUBLIC_ORIGIN",
     ):
         os.environ[key] = ""
@@ -62,8 +77,8 @@ def main():
             return designs.error(404, "NOT_FOUND", "未找到资源")
         return FileResponse(DIST / "index.html", headers={"Cache-Control": "no-store"})
 
-    with TemporaryDirectory(dir=ROOT / "var") as tmp, socket.socket() as sock:
-        designs.DATABASE = Path(tmp) / "snapshots.sqlite3"
+    with socket.socket() as sock:
+        designs.DATABASE = data / "snapshots.sqlite3"
         sock.bind((HOST, 0))
         origin = f"http://{HOST}:{sock.getsockname()[1]}"
         server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
