@@ -212,6 +212,13 @@ export async function readSample(
   const outfit = design.outfit;
   const prefix = outfit?.patterns.main?.match(/^fit[AB]_/)?.[0];
   if (!outfit || !prefix) return restore(loadEngine, design);
+  // null 表示已换成独立纹样。旧记录缺少该字段，仍沿用原设计的署名。
+  const detached = outfit.params.workbench === null;
+  const steps = detached
+    ? design.steps
+        .filter((s) => s.actor === "human" && s.action === "保存试样")
+        .slice(-1)
+    : design.steps;
   // 槽位组会被复用。只读这次保存的键，旧方案没有清单时不猜测原稿归属。
   const keys = outfit.params.sampleKeys;
   const active =
@@ -228,9 +235,9 @@ export async function readSample(
       ok: false,
       reason: "已保存试样的纹谱不完整，请从工作台重新着纹。",
       name: design.name,
-      refs: design.source.refs,
+      refs: detached ? [] : design.source.refs,
       scope: "record",
-      steps: design.steps,
+      steps,
     };
   const wenpus = Object.fromEntries(
     active.map((key) => [key, design.wenpus[prefix + key]]),
@@ -244,7 +251,12 @@ export async function readSample(
   const result = await restore(
     loadEngine,
     {
-      ...design,
+      name: design.name,
+      source: detached
+        ? { refs: wenpus.original?.sources ?? [] }
+        : design.source,
+      recognition: detached ? null : design.recognition,
+      steps,
       wenpus,
       outfit: { ...outfit, patterns },
       preview: outfit.params.preview,

@@ -64,8 +64,12 @@ def lattice(folder, name, run):
         )
     if count != len(expected):
         raise ValueError("仍有拿不准或无二维晶格的样本，请人工核对")
-    if any(not r["path"] or not r["path"].is_file() for r in items):
-        raise ValueError("本机缺少原图，请按 E2 说明准备图片")
+    if not run:
+        for item in items:
+            try:
+                score.testset.read_sample(item)
+            except ValueError as exc:
+                raise ValueError(f"{item['id']}：{exc}") from exc
     if run:
         score.main(["--set", name, "--labels", str(paths[0])])
         out = ROOT / "var/eval/e2/score" / name / "results.json"

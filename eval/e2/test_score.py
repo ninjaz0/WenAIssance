@@ -8,6 +8,20 @@ import pytest
 from eval.e2 import score
 
 
+@pytest.mark.parametrize("name", ["Bai", "Cai", "Kai", "Xiaohai"])
+def test_pinyin_name_can_end_in_ai(tmp_path, name):
+    path = tmp_path / "person.jsonl"
+    path.write_text(json.dumps({"id": "x", "status": "none", "annotator": name}))
+    assert score.load_labels([path])[1] == []
+
+
+@pytest.mark.parametrize("name", ["AI", "AI 标注", "由AI生成", "OpenAI", "Claude"])
+def test_machine_attribution_still_blocks_formal_scoring(tmp_path, name):
+    path = tmp_path / "machine.jsonl"
+    path.write_text(json.dumps({"id": "x", "status": "none", "annotator": name}))
+    assert any("不算人工真值" in p for p in score.load_labels([path])[1])
+
+
 def test_same_lattice_with_other_basis_is_correct():
     # 同一晶格换一组基（加减、取反、交换）仍算对
     r = score.compare([100, 0], [30, 80], [-130, -80], [100, 0])

@@ -486,6 +486,40 @@ it("将未设置的带心和等分改成默认值不产生候选", async () => {
   expect(stored()).toEqual(original);
 });
 
+it.each([
+  { rotate: 30, mirror: false },
+  { rotate: 0, mirror: true },
+])(
+  "补齐图元默认变换不新增步骤，仍可采用后续变换 $rotate / $mirror",
+  async (change) => {
+    const main = structuredClone(exportDesign("demo").wenpus.main);
+    const layer = main.layers.find((l) => l.id === "main");
+    if (!layer || layer.type === "fill") throw Error("示例缺少主纹");
+    delete layer.items[0].rotate;
+    delete layer.items[0].mirror;
+    const defaults = {
+      op: "transform_item",
+      layer: layer.id,
+      index: 0,
+      rotate: 0,
+      mirror: false,
+    } as const;
+    const { chat } = service(() => response("local", [defaults]));
+    const original = await openChat("main", main);
+    await send();
+    expect(conversation().getByText(/纹谱没有变化/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "采用" })).toBeNull();
+    expect(stored()).toEqual(original);
+    chat.mockImplementationOnce(() =>
+      response("local", [{ ...defaults, ...change }]),
+    );
+    await send();
+    expect(adopt().disabled).toBe(false);
+    await click("采用");
+    expect(stored().steps).toHaveLength(original.steps.length + 1);
+  },
+);
+
 it("网关限流后保留原稿，提示稍后重试", async () => {
   service(() =>
     Response.json(

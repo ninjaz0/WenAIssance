@@ -36,24 +36,25 @@ from eval.e2 import testset  # noqa: E402
 OUT = ROOT / "var" / "eval" / "e2" / "label"
 
 
-def work_image(path: Path, roi: dict | None):
+def work_image(data: bytes, roi: dict | None):
     """与 `/api/analyze` 相同的工作图。"""
-    img = decode(path.read_bytes())
+    img = decode(data)
     work, _ = to_work(img, roi or full_roi(img))
     return work
 
 
 def build(name: str, out: Path, labels: list[dict]) -> tuple[Path, list[str]]:
-    """生成工作图和网页。返回 (网页路径, 缺图编号)。"""
+    """生成工作图和网页。返回 (网页路径, 未能加载的样本及原因)。"""
     folder = out / name
     (folder / "work").mkdir(parents=True, exist_ok=True)
-    items, missing = [], []
+    items, problems = [], []
     for sample in testset.load_samples(name):
-        path = sample["path"]
-        if path is None or not path.exists():
-            missing.append(sample["id"])
+        try:
+            data = testset.read_sample(sample)
+        except (OSError, ValueError) as exc:
+            problems.append(f"{sample['id']}：{exc}")
             continue
-        work = work_image(path, sample["roi"])
+        work = work_image(data, sample["roi"])
         file = f"work/{sample['id'].replace(':', '-')}.png"
         (folder / file).write_bytes(cv2.imencode(".png", work)[1].tobytes())
         items.append(
@@ -67,7 +68,7 @@ def build(name: str, out: Path, labels: list[dict]) -> tuple[Path, list[str]]:
         )
     page = folder / "index.html"
     page.write_text(render(name, items, labels), "utf-8", newline="\n")
-    return page, missing
+    return page, problems
 
 
 def render(name: str, items: list[dict], labels: list[dict]) -> str:
@@ -298,11 +299,11 @@ def main(argv=None) -> int:
     )
     args = parser.parse_args(argv)
     labels = testset.read_jsonl(args.labels) if args.labels else []
-    page, missing = build(args.set, OUT, labels)
-    if missing:
-        print(f"本机缺 {len(missing)} 张图：{', '.join(missing)}")
+    page, problems = build(args.set, OUT, labels)
+    for problem in problems:
+        print(problem)
     print(f"用浏览器打开 {page}")
-    return 1 if missing else 0
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":

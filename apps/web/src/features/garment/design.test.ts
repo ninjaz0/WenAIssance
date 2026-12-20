@@ -300,7 +300,12 @@ it.each([near, recognized])(
         { model: fixture.model.name, actor: "ai", at: fixture.model.at },
       ]);
     }
-    expect(exportDesign(d.id).recognition).toEqual(record);
+    const legacy = exportDesign(d.id);
+    expect(legacy.recognition).toEqual(record);
+    if (!legacy.outfit) throw Error("缺少已保存的试样");
+    delete legacy.outfit.params.workbench;
+    const old = await readSample(legacy);
+    expect(old.ok && old.sample.recognition).toEqual(shared.recognition);
   },
 );
 

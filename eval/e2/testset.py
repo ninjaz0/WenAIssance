@@ -298,6 +298,7 @@ def load_samples(name: str) -> list[dict]:
                     "id": item["id"],
                     "title": rec.get("title", ""),
                     "path": ROOT / rec["image_file"] if rec.get("image_file") else None,
+                    "sha256": rec.get("sha256"),
                     "roi": item.get("roi"),
                     "source": {k: rec[k] for k in keys if rec.get(k)},
                 }
@@ -309,12 +310,26 @@ def load_samples(name: str) -> list[dict]:
                 "id": rec["id"],
                 "title": rec["title"],
                 "path": local_path(rec),
+                # E2 必须有已登记的摘要。只有 F2 检索库允许未登记（None）。
+                "sha256": rec.get("sha256") or "",
                 "roi": rec.get("roi"),
                 "source": {k: rec[k] for k in keys if rec.get(k)},
             }
             for rec in read_jsonl(TESTSET)
         ]
     raise ValueError(f"未知的样本集：{name}")
+
+
+def read_sample(sample: dict) -> bytes:
+    """只读一次，标注与计分使用校验过的同一份字节。"""
+    path = sample["path"]
+    if path is None or not path.is_file():
+        raise ValueError("本机缺图")
+    data = path.read_bytes()
+    expected = sample["sha256"]
+    if expected is not None and sha256(data) != expected:
+        raise ValueError("清单缺少 SHA-256 或本机原图与登记摘要不一致")
+    return data
 
 
 def main(argv=None) -> int:

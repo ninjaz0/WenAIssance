@@ -97,13 +97,23 @@ export function matchesBase(base: Base, design: Design, slot: string) {
   );
 }
 
-// 省略的图层参数和显式默认值在工作台上呈现相同。比较时补齐，原谱和实际操作保持原样。
-function withLayerDefaults(w: Wenpu): Wenpu {
+// 仅对比较副本补齐渲染时的图层和图元默认值，保留原谱和实际操作。
+function withRenderDefaults(w: Wenpu): Wenpu {
   type Layer = Wenpu["layers"][number];
   const normalize = (layer: Layer): Layer =>
     layer.type === "fill"
       ? { opacity: 1, ...layer }
-      : { opacity: 1, centered: false, div: [1, 1], ...layer };
+      : {
+          opacity: 1,
+          centered: false,
+          div: [1, 1],
+          ...layer,
+          items: layer.items.map((item) => ({
+            rotate: 0,
+            mirror: false,
+            ...item,
+          })),
+        };
   const [first, ...rest] = w.layers;
   return { ...w, layers: [normalize(first), ...rest.map(normalize)] };
 }
@@ -201,8 +211,8 @@ export function useChat(design: Design, slot: string) {
         setReply({ ...message, phase: "rolled_back", log });
       } else {
         const changes = diff(
-          withLayerDefaults(w),
-          withLayerDefaults(result.wenpu),
+          withRenderDefaults(w),
+          withRenderDefaults(result.wenpu),
         ).filter((c) => !c.path.startsWith("/provenance/"));
         // 模型可能返回空操作，或把属性设为现有值。保留逐轮记录，不为此写入设计。
         if (!changes.length) {
