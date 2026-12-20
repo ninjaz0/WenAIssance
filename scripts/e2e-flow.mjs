@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process";
 import { appendFile, mkdtemp, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { openShare, verifyShareQr } from "./e2e-qr.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const base = new URL(process.argv[2]);
@@ -39,6 +41,26 @@ const current = (page, id) =>
     (key) => JSON.parse(localStorage.getItem(key)),
     `wenaissance:v0.1:design:${id}`,
   );
+// 生成设计卡才会保存试样。回到着纹页后刷新，不再制卡，避免覆盖待验的方案。
+async function reloadGarment(page, id) {
+  const saved = await current(page, id);
+  assert.equal(saved.outfit.params.preview.open, 100);
+  assert.equal(saved.outfit.params.workbench.slot, "main");
+  await link(page, "继续着纹").click();
+  const source = page.getByLabel("纹谱来源");
+  await source.waitFor();
+  await page.reload();
+  assert.equal(new URL(page.url()).pathname, `/garment/${id}`);
+  assert.equal(await source.inputValue(), "custom");
+  assert.equal(await page.locator(".g-motion input").inputValue(), "100");
+  assert(
+    isDeepStrictEqual(await current(page, id), saved),
+    "刷新着纹页改写了已保存的设计",
+  );
+  await page.goBack();
+  await page.waitForURL((url) => url.pathname === `/card/${id}`);
+}
+
 // 用同一设计反复制卡，核对轮换槽位、独立试样以及已经发出的快照。
 async function revisions(page, id, firstUrl) {
   const resume = async () => {
@@ -77,7 +99,9 @@ async function revisions(page, id, firstUrl) {
   const second = await publish();
   assert.equal(second.outfit.patterns.inner, "ground");
   await resume();
+  await page.reload();
   assert.equal(await inner.inputValue(), "ground");
+  assert.equal(await button(page, "绛雪").getAttribute("aria-pressed"), "true");
   const third = await publish();
   assert.deepEqual(third.wenpus, second.wenpus);
   await resume();
@@ -287,6 +311,9 @@ async function run(round, [met, x, y]) {
     await page.locator(".g-sheet canvas").waitFor();
     await click("生成设计卡");
     await page.waitForURL((url) => url.pathname === `/card/${id}`);
+    result.step = "着纹方案刷新恢复";
+    await reloadGarment(page, id);
+    result.garmentReload = true;
     result.step = "成册";
     await button(page, "下载设计卡 PNG").waitFor();
     await page.reload();
@@ -308,18 +335,24 @@ async function run(round, [met, x, y]) {
     await click("保存并生成只读链接");
     const res = await save;
     assert.equal(res.status(), 200);
-    const { share_url } = await res.json();
-    const url = await link(page, "查看只读设计卡").getAttribute("href");
-    assert.equal(url, new URL(share_url, base).href);
-    await page.getByAltText("只读设计卡二维码").evaluate((img) => img.decode());
+    result.step = "解码只读设计卡二维码";
+    const record = await res.json();
+    const url = await verifyShareQr(page, base, record);
+    result.qrMatches = true;
     assert(!JSON.stringify(await current(page, id)).includes(code));
     result.step = "跨会话只读分享";
     viewer = await open(390, 844);
-    const saved = viewer.waitForResponse((r) =>
-      new URL(r.url()).pathname.startsWith("/api/designs/"),
-    );
-    await viewer.goto(url);
-    const shared = await (await saved).json();
+    const [saved] = await Promise.all([
+      viewer.waitForResponse(
+        (r) =>
+          r.request().method() === "GET" &&
+          new URL(r.url()).pathname === `/api/designs/${record.id}`,
+      ),
+      openShare(viewer, url),
+    ]);
+    assert.equal(saved.status(), 200, "独立会话读取设计失败");
+    const shared = await saved.json();
+    assert(shared.id === record.id, "独立会话读到的不是刚保存的设计");
     assert.equal(shared.recognition.model.name, draft.recognition.model.name);
     assert.equal(
       shared.recognition.out_of_taxonomy,
