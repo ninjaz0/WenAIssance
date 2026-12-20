@@ -113,7 +113,7 @@ def tile_back(cell: np.ndarray, rc, shape: tuple[int, int]) -> np.ndarray:
 
 
 def reconstruct(img, mask, lat, rounds: int) -> np.ndarray:
-    rc = normalize(lat.a, lat.b)
+    rc = normalize(lat.a, lat.b, img.shape[:2])
     rimg, rmask = rotate(img, mask, rc.angle_deg)
     res = stack_cell(rimg, rmask, rc, rounds=rounds)
     return tile_back(res["cell"], rc, img.shape[:2])

@@ -103,10 +103,10 @@ def test_candidate_that_cannot_be_normalized_is_skipped(api, monkeypatch):
     bad = Lattice(np.array([61.0, 0.0]), np.array([0.0, 51.0]), 0.95, 0.95)
     real = analyze.normalize
 
-    def flaky(a, b):
+    def flaky(a, b, shape=None):
         if a[0] == 61.0 or b[1] == 51.0:
             raise ValueError("切不出原胞")
-        return real(a, b)
+        return real(a, b, shape)
 
     monkeypatch.setattr(analyze, "search", _fake_search([bad, good]))
     monkeypatch.setattr(analyze, "normalize", flaky)

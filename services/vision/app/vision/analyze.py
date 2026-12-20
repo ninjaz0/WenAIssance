@@ -14,7 +14,6 @@ from .lattice import MIN_EXPLAIN, MIN_SCORE, Lattice, search
 ASSUMED_PX_PER_MM = 4.0
 ROSETTE_CHECK = 0.5  # 第一候选的自相关得分或解释力低于它时检验团花
 STRONG_ROSETTE = 0.8  # 团花旋转得分高于它时，不再当四方连续
-FULL_IMAGE = 0.995  # 选区占原图比例不低于它时算整图解纹
 BACKGROUND_PREFIX = "已排除贴着图边的纯色背景"
 BACKGROUND_WARNING = (
     BACKGROUND_PREFIX + "（约占工作图 {share}%），只用织物部分找花回。"
@@ -25,7 +24,7 @@ BACKGROUND_WARNING = (
 def _fits(shape: tuple[int, int], lat: Lattice) -> bool:
     """单个候选切不出原胞或花回时只去掉它，不让整次解纹失败。"""
     try:
-        return fits(shape, normalize(lat.a, lat.b))
+        return fits(shape, normalize(lat.a, lat.b, shape))
     except ValueError:
         return False
 
@@ -221,7 +220,7 @@ def run(
     lattices: list[Lattice] | None = None,
     started: float | None = None,
     image_size: tuple[int, int] | None = None,
-    background: bool | None = None,
+    background: bool = False,
 ) -> dict:
     started = started or time.perf_counter()
     warnings: list[str] = []
@@ -231,9 +230,6 @@ def run(
     mask = np.ones((h, w), np.uint8)
     # 用户框选了就以框选为准；整图解纹时才排除贴边的纯色背景。
     # 切换候选时沿用首次解纹的决定，保证晶格和叠加用的是同一块织物。
-    if background is None:
-        share = roi_share(roi, image_size)
-        background = share is not None and share >= FULL_IMAGE
     if background:
         found = background_mask(work)
         if found is not None:
@@ -279,7 +275,7 @@ def run(
                 "按局部织纹估计循环单元，可能遗漏较大的主纹，请对照原图确认"
             )
         chosen = min(max(chosen, 0), len(lattices) - 1)
-        rcs = [normalize(lat.a, lat.b) for lat in lattices]
+        rcs = [normalize(lat.a, lat.b, (h, w)) for lat in lattices]
         rc = rcs[chosen]
         rimg, rmask = rotate(work, mask, rc.angle_deg)
         res = stack_cell(rimg, rmask, rc)

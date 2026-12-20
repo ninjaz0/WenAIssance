@@ -46,6 +46,8 @@ class Lattice:
     ) -> bool:
         """有些斜格归一后要跨多个单元，矩形花回可能超出工作图。"""
         try:
+            # 搜索期间保持严格筛选，避免过大的直取解挤掉原胞。
+            # 只有最终候选在 analyze.run 里才允许退回斜格近似。
             return fits(shape, normalize(self.a / scale, self.b / scale))
         except ValueError:
             return False

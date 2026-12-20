@@ -124,13 +124,17 @@ def test_api_whole_image_excludes_frame_and_choose_keeps_it(api):
 
 
 @pytest.mark.parametrize("roi_type", ["rect", "quad"])
-def test_api_user_selection_is_not_second_guessed(api, roi_type):
+@pytest.mark.parametrize("near_full", [False, True])
+def test_api_user_selection_is_not_second_guessed(api, roi_type, near_full):
     """用户框选了就以框选为准，即使选区里带着衬底也不排除。"""
     img, _, _ = pattern((120, 0), (0, 110), size=(500, 400), seed=1)
     framed, _ = _framed(img, (240, 240, 240))
     h, w = framed.shape[:2]
     pts = [[5, 5], [w - 5, 5], [w - 5, h - 5], [5, h - 5]]
-    if roi_type == "quad":
+    if near_full:
+        # 即使仅排除最左侧的一列像素，手动框选也优先于自动识别背景。
+        pts = [[1, 0], [w, 0], [w, h], [1, h]]
+    elif roi_type == "quad":
         pts[1] = [w - 12, 8]
     resp = api.post(
         "/api/analyze",
