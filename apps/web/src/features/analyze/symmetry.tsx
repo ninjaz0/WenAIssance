@@ -103,6 +103,20 @@ export function validCorrection(
   );
 }
 
+// 修订只改变人工判读。预览与设计记录都按草稿主层描述实际排布。
+export function draftLayout({ wenpu_draft }: Analysis): string {
+  const main = wenpu_draft.layers.find((layer) => layer.id === "main");
+  if (!main || main.type === "fill") return "保留现有图层排布";
+  if (main.type === "frieze") {
+    if (main.items.some((item) => item.motif === "unit"))
+      return `用基本区域按 ${main.group} 展开带饰`;
+    if (main.group === "p1") return "将完整单元沿带向平移（p1）";
+  }
+  if (main.type === "wallpaper" && main.group === "p1")
+    return "以整块循环单元按 p1 平铺";
+  return `按主图层的 ${main.group} 群排布`;
+}
+
 /** 生成纹谱时写进设计的人工步骤。纠正无效时返回 null。 */
 export function correctionStep(
   analysis: Analysis,
@@ -119,7 +133,7 @@ export function correctionStep(
     actor: "human",
     action: "纠正对称群",
     model: null,
-    note: `${guess}，人工改为 ${group}。解纹结果保留算法原判；纹谱草稿仍以整块循环单元按 p1 平铺，图层群未改`,
+    note: `${guess}，人工改为 ${group}。解纹结果保留算法原判。纹谱草稿仍${draftLayout(analysis)}，图层群未改`,
   };
 }
 
@@ -210,9 +224,9 @@ export function SymmetryPanel({
           </Select>
           {fixed && (
             <>
-              <p className="az-revised" role="status">
+              <p className="az-revised" role="status" aria-label="对称群修订">
                 人工修订：<strong>{fixed}</strong>
-                {`。算法推测${sym?.group ? ` ${sym.group} ` : "未给出群名，"}保留在解纹结果中，生成纹谱时把这次修订记入设计步骤；草稿仍按整块循环单元平铺，不改图层的群。`}
+                {`。算法推测${sym?.group ? ` ${sym.group} ` : "未给出群名，"}保留在解纹结果中，生成纹谱时把这次修订记入设计步骤。草稿仍${draftLayout(analysis)}，不改图层的群。`}
               </p>
               <Button disabled={disabled} onClick={() => onCorrect(null)}>
                 恢复算法推测

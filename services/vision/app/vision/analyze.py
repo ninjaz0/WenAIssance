@@ -5,6 +5,7 @@ import time
 import cv2
 import numpy as np
 
+from . import frieze
 from . import palette as palette_mod
 from . import symmetry as sym
 from .background import background_mask
@@ -57,8 +58,23 @@ def _draft(
     swatches: list[dict],
     source: dict | None,
     ppm: float,
+    *,
+    band: str | None = None,
+    piece: tuple[str, list[int], int, int] | None = None,
 ) -> dict:
     w_mm = px[0] / ppm
+    origin = {"source": source["id"]} if source else {}
+    # 保留完整花回给点选母题换算坐标。非平移群只把基本区域放入图层。
+    motifs = {"cell": {"kind": "raster", "href": href, "px": list(px), **origin}}
+    background = []
+    name, nx, ny = "cell", 1, 1
+    if piece:
+        url, size, nx, ny = piece
+        name = "unit"
+        motifs[name] = {"kind": "raster", "href": url, "px": size, **origin}
+        if swatches and (px[0] % nx or px[1] % ny):
+            # 半像素边界两侧的抗锯齿会叠成半透明细线。用实测的主色垫底。
+            background.append({"id": "ground", "type": "fill", "color": "c1"})
     return {
         "version": "0.1",
         "id": f"wp_{an_id}",
@@ -74,22 +90,18 @@ def _draft(
             }
             for i, s in enumerate(swatches)
         ],
-        "motifs": {
-            "cell": {
-                "kind": "raster",
-                "href": href,
-                "px": [int(px[0]), int(px[1])],
-                **({"source": source["id"]} if source else {}),
-            }
-        },
+        "motifs": motifs,
         "repeat": {"w": w_mm, "h": px[1] / ppm},
         "layers": [
+            *background,
             {
                 "id": "main",
-                "type": "wallpaper",
-                "group": "p1",
-                "items": [{"motif": "cell", "at": [0.5, 0.5], "size": w_mm}],
-            }
+                "type": "frieze" if band else "wallpaper",
+                "group": band or "p1",
+                "items": [
+                    {"motif": name, "at": [0.5 / nx, 0.5 / ny], "size": w_mm / nx}
+                ],
+            },
         ],
         "provenance": {"parent": None, "ops": [], "ai": [], "human": []},
     }
@@ -263,6 +275,13 @@ def run(
             ros = sym.rosette(work)
             if ros is not None and ros.score >= STRONG_ROSETTE:
                 lattices = []
+        if allow_rosette:
+            bands = frieze.periods(gray, lattices[0] if lattices else None)
+            if bands and (
+                ros is None or ros.score < STRONG_ROSETTE or bands[0].score >= 0.9
+            ):
+                lattices = bands
+                info = {}
     ppm = px_per_mm or ASSUMED_PX_PER_MM
     if not px_per_mm:
         warnings.append("实物尺寸未知，花回按每毫米 4 像素估算")
@@ -273,6 +292,8 @@ def run(
             warnings.append(
                 "图中花回重复较少，已根据相对两边的重合估计周期，请核对平铺接缝"
             )
+        elif info.get("evidence") == "contrast":
+            warnings.append("原候选超出画面，已按局部反差复查重复位置，请核对花回边界")
         elif info.get("evidence") == "texture":
             warnings.append(
                 "只验证了局部织纹，较大的主纹重复证据不足。若要提取主纹，请选取两个方向都能看到至少两个完整花回的图片"
@@ -284,17 +305,55 @@ def run(
                 else "只保留可切出的候选，请对照原图核对主纹"
             )
         chosen = min(max(chosen, 0), len(lattices) - 1)
-        rcs = [normalize(lat.a, lat.b, (h, w)) for lat in lattices]
-        rc = rcs[chosen]
-        rimg, rmask = rotate(work, mask, rc.angle_deg)
-        res = stack_cell(rimg, rmask, rc)
+        band = piece = None
+        if not lattices[chosen].b.any():
+            composition = "frieze"
+            res, found, to_work = frieze.extract(
+                work, lattices[chosen].a, primitive=chosen == 0
+            )
+            symmetry = {
+                "group": found.group,
+                "confidence": found.confidence,
+                "ops": _ops_out(found.ops, to_work),
+            }
+            band = found.group or "p1"
+            if chosen:
+                warnings.append(
+                    "当前选用倍周期，仅按平移生成带饰。请切回第一候选查看群名"
+                )
+            elif not found.group:
+                warnings.append("带饰群证据不足，保留完整循环单元，仅按平移生成带饰")
+            if found.trim:
+                warnings.append("带边不对齐，循环单元仅保留对称轴两侧共同可见的部分")
+            if band != "p1":
+                unit, nx, ny = frieze.fundamental(res["cell"], band)
+                url = storage.save(f"cells/{an_id}-unit.png", png(unit))
+                piece = (url, list(unit.shape[1::-1]), nx, ny)
+            kinds = ["rect"] * len(lattices)
+            estimates = [round(1 / max(abs(lat.a) / [w, h])) for lat in lattices]
+        else:
+            composition = "wallpaper"
+            rcs = [normalize(lat.a, lat.b, (h, w)) for lat in lattices]
+            rc = rcs[chosen]
+            rimg, rmask = rotate(work, mask, rc.angle_deg)
+            res = stack_cell(rimg, rmask, rc)
+            to_work = tile_mapper(rc, (h, w))
+            if not rc.exact:
+                warnings.append("斜格暂不支持，已用位图近似")
+            if abs(rc.angle_deg) >= 0.3:
+                warnings.append(f"已把图旋转 {rc.angle_deg:.1f} 度，让花回横平竖直")
+            symmetry, sym_warnings = wallpaper_symmetry(
+                res["cell"], rc, to_work, res["consistency"]
+            )
+            warnings.extend(sym_warnings)
+            kinds = [r.kind for r in rcs]
+            estimates = [round(w * h / max(lat.area, 1)) for lat in lattices]
         cell, evidence = res["cell"], res["evidence"]
         emax = int(evidence.max())
         ev_img = (evidence * (255.0 / max(emax, 1))).astype(np.uint8)
         suffix = f"-{chosen}" if chosen else ""
         cell_url = storage.save(f"cells/{an_id}{suffix}.png", png(cell))
         ev_url = storage.save(f"cells/{an_id}{suffix}-evidence.png", png(ev_img))
-        to_work = tile_mapper(rc, (h, w))
         cell_info = {
             "image": cell_url,
             "width": int(cell.shape[1]),
@@ -303,32 +362,27 @@ def run(
             "evidence_max": emax,
             "quad": cell_quad(to_work, cell.shape),
         }
-        for i, (lat, r) in enumerate(zip(lattices, rcs, strict=True)):
-            copies = (
-                res["copies"] if i == chosen else int(round(w * h / max(lat.area, 1)))
-            )
+        for i, lat in enumerate(lattices):
             out_lattices.append(
                 {
                     "a": _vec(lat.a),
                     "b": _vec(lat.b),
-                    "kind": r.kind,
+                    "kind": kinds[i],
                     "score": round(lat.score, 3),
-                    "copies": copies,
+                    "copies": res["copies"] if i == chosen else estimates[i],
                 }
             )
-        if not rc.exact:
-            warnings.append("斜格暂不支持，已用位图近似")
-        if abs(rc.angle_deg) >= 0.3:
-            warnings.append(f"已把图旋转 {rc.angle_deg:.1f} 度，让花回横平竖直")
         swatches = palette_mod.extract(cell, evidence)
         draft = _draft(
-            an_id, cell_url, (cell.shape[1], cell.shape[0]), swatches, source, ppm
+            an_id,
+            cell_url,
+            (cell.shape[1], cell.shape[0]),
+            swatches,
+            source,
+            ppm,
+            band=band,
+            piece=piece,
         )
-        composition = "wallpaper"
-        symmetry, sym_warnings = wallpaper_symmetry(
-            cell, rc, to_work, res["consistency"]
-        )
-        warnings.extend(sym_warnings)
     else:
         swatches = palette_mod.extract(work)
         draft = _draft(an_id, work_url, (w, h), swatches, source, ppm)

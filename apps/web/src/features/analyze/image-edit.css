@@ -1,0 +1,8 @@
+.az-edit{display:grid;gap:14px;min-width:0;font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.az-edit p,.az-edit figure{margin:0}
+.az-edit-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);max-width:760px}
+.az-edit-compare img{display:block;width:100%;max-height:42vh;object-fit:contain;object-position:top;background:var(--wash);border:1px solid var(--line);border-radius:var(--radius);margin:6px 0}
+.az-edit-compare a,.az-edit-compare figure+figure figcaption{color:var(--vermilion)}
+.az-edit-description{align-self:center;color:var(--muted)}
+.az-edit-description strong{font:600 18px var(--serif);color:var(--ink)}
+@media(max-width:480px){.az-edit-compare{gap:8px;font-size:13px}.az-edit-description strong{font-size:15px}}

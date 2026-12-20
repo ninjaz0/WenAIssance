@@ -308,6 +308,77 @@ it("生成纹谱把草稿和解纹结果存进设计，并跳到工作台", asyn
   expect(screen.queryByRole("heading", { name: "识纹与解纹" })).toBeNull();
 });
 
+it("竖向带饰转正后预览一行，保留群名和基本区域进入工作台", async () => {
+  await open();
+  await upload();
+  const draft = {
+    ...base.wenpu_draft,
+    motifs: {
+      ...base.wenpu_draft.motifs,
+      unit: {
+        kind: "raster",
+        href: "/files/cells/band-unit.png",
+        px: [140, 200],
+      },
+    },
+    layers: [
+      {
+        id: "main",
+        type: "frieze",
+        group: "p11g",
+        items: [{ motif: "unit", at: [0.25, 0.5], size: 35 }],
+      },
+    ],
+  };
+  replies.push({
+    status: 200,
+    body: {
+      ...base,
+      composition: "frieze",
+      lattices: [{ ...base.lattices[0], a: [0, 280], b: [0, 0] }],
+      symmetry: {
+        group: "p11g",
+        confidence: 0.73,
+        ops: [
+          {
+            type: "glide",
+            score: 0.96,
+            axis: { point: [590, 420], dir: [0, 1] },
+          },
+        ],
+      },
+      wenpu_draft: draft,
+    },
+  });
+  await click("开始解纹");
+  expect(screen.getByText(/竖直重复，每周期 280.0 像素/)).toBeTruthy();
+  expect(screen.getByText(/沿带滑移半周期 0.96/)).toBeTruthy();
+  await act(async () => {
+    fireEvent.change(screen.getByRole("combobox", { name: "纠正对称群" }), {
+      target: { value: "p2" },
+    });
+  });
+  expect(
+    screen.getByRole("status", { name: "对称群修订" }).textContent,
+  ).toContain("基本区域按 p11g 展开带饰");
+  expect(
+    screen.getByLabelText("带饰转正后连续三个周期").style.backgroundRepeat,
+  ).toBe("repeat-x");
+  await click("播放 X 光");
+  await click("跳到纹谱");
+  expect(screen.getByLabelText("循环单元平铺预览").style.backgroundRepeat).toBe(
+    "repeat-x",
+  );
+  await click("生成纹谱");
+  const key = localStorage.key(0);
+  const design: unknown = key && JSON.parse(localStorage.getItem(key) ?? "");
+  if (!validateDesign(design)) throw new Error("带饰设计不合契约");
+  expect(design.source.analysis?.composition).toBe("frieze");
+  expect(design.wenpus.main).toEqual(draft);
+  expect(design.steps[0]?.note).toContain("人工改为 p2");
+  expect(design.steps[0]?.note).toContain("基本区域按 p11g 展开带饰");
+});
+
 it("点选母题后生成纹谱：矢量母题单独成层，位图母题兜底，移除的不带进设计", async () => {
   await open();
   await upload();
@@ -871,9 +942,9 @@ it("纠正对称群：可撤销，换候选或重新解纹后恢复算法推测�
       fireEvent.change(select(), { target: { value: group } });
     });
   await correct("pmg");
-  expect(screen.getByRole("status").textContent).toMatch(
-    /人工修订：pmg。算法推测 p2 保留在解纹结果中/,
-  );
+  expect(
+    screen.getByRole("status", { name: "对称群修订" }).textContent,
+  ).toMatch(/人工修订：pmg。算法推测 p2 保留在解纹结果中/);
   expect(document.querySelector(".az-group")?.textContent).toMatch(
     /^算法推测 p2/,
   );

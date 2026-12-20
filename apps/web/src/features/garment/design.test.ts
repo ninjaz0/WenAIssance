@@ -332,6 +332,77 @@ it("试穿读取主纹谱，保存并回读同一设计，保留原稿和上一�
   const restored = await readSample(JSON.parse([...storage.values()][0]));
   expect(restored.ok && restored.sample.open).toBe(42);
 });
+function stubFileReader() {
+  vi.stubGlobal(
+    "FileReader",
+    class {
+      result = "data:image/png;base64,cG5n";
+      onload?: () => void;
+      readAsDataURL() {
+        this.onload?.();
+      }
+    },
+  );
+}
+
+it("带饰仅允许当前首选的基本区域，拒绝错配和未经草稿声明的文件", async () => {
+  const d = structuredClone({
+    ...demo,
+    source: { ...demo.source, analysis },
+    wenpus: { main: structuredClone(analysis.wenpu_draft) },
+  }) as unknown as Design;
+  const a = d.source.analysis;
+  const w = d.wenpus.main;
+  if (!a?.cell) throw Error();
+  a.composition = "frieze";
+  a.chosen = 0;
+  a.cell.image = `/files/cells/${a.id}.png`;
+  const href = `/files/cells/${a.id}-unit.png`;
+  const unit = {
+    kind: "raster" as const,
+    href,
+    px: [48, 36] as [number, number],
+  };
+  w.motifs.unit = unit;
+  w.layers = [
+    {
+      id: "main",
+      type: "frieze",
+      group: "p2mg",
+      items: [{ motif: "unit", at: [0.25, 0.25], size: 24 }],
+    },
+  ];
+  const fetch = vi.fn(
+    async () =>
+      new Response("png", {
+        headers: { "content-type": "image/png" },
+      }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const get = () => materialize(d, "main", new AbortController().signal);
+  await expect(get()).rejects.toThrow(/不属于/);
+  a.wenpu_draft = structuredClone(w);
+  a.chosen = 1;
+  await expect(get()).rejects.toThrow(/不属于/);
+  a.chosen = 0;
+  a.composition = "wallpaper";
+  await expect(get()).rejects.toThrow(/不属于/);
+  a.composition = "frieze";
+  unit.href = "/files/cells/an_other-unit.png";
+  await expect(get()).rejects.toThrow(/不属于/);
+  expect(fetch).not.toHaveBeenCalled();
+  unit.href = href;
+  stubFileReader();
+  const result = await get();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(
+    href,
+    expect.objectContaining({ mode: "same-origin", redirect: "error" }),
+  );
+  expect(result.files["analysis-0.png"]).toBe("data:image/png;base64,cG5n");
+  expect(unit.href).toBe(href);
+});
+
 it("仅内嵌当前解纹的同源 PNG，外站链接不请求", async () => {
   const d = structuredClone({
     ...demo,
@@ -348,16 +419,7 @@ it("仅内嵌当前解纹的同源 PNG，外站链接不请求", async () => {
       new Response("png", { headers: { "content-type": "image/png" } }),
   );
   vi.stubGlobal("fetch", fetch);
-  vi.stubGlobal(
-    "FileReader",
-    class {
-      result = "data:image/png;base64,cG5n";
-      onload?: () => void;
-      readAsDataURL() {
-        this.onload?.();
-      }
-    },
-  );
+  stubFileReader();
   const signal = new AbortController().signal;
   a.cell.image = m.href = "/files/cells/an_sample.png";
   const result = await materialize(d, "main", signal);

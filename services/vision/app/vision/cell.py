@@ -126,15 +126,12 @@ def rotate(
 ) -> tuple[np.ndarray, np.ndarray]:
     """绕中心旋转 -angle，画布扩大，掩膜外为 0。角度很小时不旋转。
 
-    有遮挡时，只有双线性插值的四个邻点全部有效的像素才算有效，
-    这样破损区的颜色不会混进仍标为有效的像素。"""
+    图像和覆盖率使用同一个双线性采样核。即使原图没有破损，画布外
+    参与插值的黑色也不能作为花回或复原证据。"""
     if abs(angle_deg) < 0.3:
         return img, mask
     m, (nw, nh) = rotation_affine(mask.shape, angle_deg)
     out = cv2.warpAffine(img, m, (nw, nh), flags=cv2.INTER_LINEAR, borderValue=0)
-    if mask.all():
-        om = cv2.warpAffine(mask, m, (nw, nh), flags=cv2.INTER_NEAREST, borderValue=0)
-        return out, om
     cover = cv2.warpAffine(
         (mask > 0).astype(np.float32),
         m,
@@ -157,7 +154,7 @@ def cell_shear(rc: RectCell) -> float:
     return float(rc.v[0]) / float(rc.v[1])
 
 
-def _extract(img, mask, x0, y0, size, shear: float = 0.0):
+def _extract(img, mask, x0, y0, size, shear: float = 0.0, *, fragments=False):
     """取一块：单元像素 (u, v) 对应图上 (x0 + u + round(shear·v), y0 + v)。
 
     剪切按整像素逐行错开，不额外插值，避免把单元抹模糊。
@@ -171,7 +168,7 @@ def _extract(img, mask, x0, y0, size, shear: float = 0.0):
         my = v + np.float32(y0)
         blk = cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
         m = cv2.remap(mask, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
-        return blk, m > 0.99
+        return blk, m == 1 if fragments else m > 0.99
     t = np.float32([[1, 0, -x0], [0, 1, -y0]])
     blk = cv2.warpAffine(
         img, t, size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT
@@ -179,7 +176,8 @@ def _extract(img, mask, x0, y0, size, shear: float = 0.0):
     m = cv2.warpAffine(
         mask, t, size, flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT
     )
-    return blk, m > 0.99
+    # 复原时连双线性插值中权重仅 1/1024 的遮挡点也排除。
+    return blk, m == 1 if fragments else m > 0.99
 
 
 def _median(stack: np.ndarray, valid: np.ndarray) -> np.ndarray:
@@ -210,7 +208,7 @@ def fits(shape: tuple[int, int], rc: RectCell) -> bool:
     return 8 <= cw <= w and 8 <= ch <= h
 
 
-def _keep_interior(accepted, valid, origins, shape):
+def _keep_interior(accepted, valid, origins, shape, shear):
     """少量重复时，两个观测可能因偏离均值一样远而被同时剔除。
 
     仅在有观测却全被剔除的位置，取距图边较远的一份，降低布边和画框干扰。
@@ -222,16 +220,16 @@ def _keep_interior(accepted, valid, origins, shape):
     h, w = shape
     distances = []
     for n, (x0, y0) in enumerate(origins):
-        u, v = x + x0, y + y0
+        u, v = x + x0 + np.round(y * shear), y + y0
         distance = np.minimum(np.minimum(u, w - 1 - u), np.minimum(v, h - 1 - v))
         distances.append(np.where(valid[n, y, x], distance, -np.inf))
     accepted[np.argmax(distances, axis=0), y, x] = True
 
 
 def stack_cell(
-    img: np.ndarray, mask: np.ndarray, rc: RectCell, rounds: int = 2
+    img: np.ndarray, mask: np.ndarray, rc: RectCell, rounds: int = 2, *, fragments=False
 ) -> dict:
-    """在旋转后的图上按矩形花回叠加。返回循环单元 (uint8 BGR)、证据数、重复块数。"""
+    """按矩形花回叠加。复原时晶格已选定，保留不足两成的碎片，掩膜为 0/1。"""
     h, w = mask.shape
     cw, ch = float(rc.u[0]), float(rc.v[1])
     if not (8 <= cw <= w and 8 <= ch <= h):
@@ -254,12 +252,19 @@ def stack_cell(
     sparse = w < 2 * cw and h < 2 * ch
     blocks, valids, keep = [], [], []
     for x0, y0 in origins:
-        blk, ok = _extract(f_img, f_mask, x0, y0, size, shear)
-        if ok.mean() >= 0.2 or (sparse and ok.any()):
+        blk, ok = _extract(f_img, f_mask, x0, y0, size, shear, fragments=fragments)
+        if ok.mean() >= 0.2 or ((sparse or fragments) and ok.any()):
             blocks.append(blk)
             valids.append(ok)
             keep.append([x0, y0])
-    if not any(ok.mean() >= 0.2 for ok in valids):
+    if fragments and not valids:
+        return {
+            "cell": np.zeros((*size[::-1], 3), np.uint8),
+            "evidence": np.zeros(size[::-1], np.int32),
+            "copies": 0,
+            "consistency": None,
+        }
+    if not fragments and not any(ok.mean() >= 0.2 for ok in valids):
         raise ValueError("框选区域里放不下一个完整的花回")
     stack, valid = np.stack(blocks), np.stack(valids)
     med = _median(stack, valid)
@@ -270,7 +275,7 @@ def stack_cell(
     win = cv2.createHanningWindow(size, cv2.CV_32F)
     full_blocks = sum(int(ok.mean() >= 0.5) for ok in valids)
     for n, (x0, y0) in enumerate(keep):
-        if sparse and full_blocks < 2:  # 唯一完整块与自身配准反而可能丢掉一圈边缘
+        if (sparse or fragments) and full_blocks < 2:  # 避免唯一完整块与自身配准
             break
         if valid[n].mean() < 0.5:
             continue
@@ -278,7 +283,9 @@ def stack_cell(
         g = np.where(valid[n], g, ref).astype(np.float32)
         (dx, dy), resp = cv2.phaseCorrelate(ref, g, win)
         if resp > 0.05 and abs(dx) <= max_shift and abs(dy) <= max_shift and (dx or dy):
-            stack[n], valid[n] = _extract(f_img, f_mask, x0 + dx, y0 + dy, size, shear)
+            stack[n], valid[n] = _extract(
+                f_img, f_mask, x0 + dx, y0 + dy, size, shear, fragments=fragments
+            )
             keep[n] = [x0 + dx, y0 + dy]
     med = _median(stack, valid)
 
@@ -290,8 +297,8 @@ def stack_cell(
             break
         scale = 1.4826 * float(np.median(vals)) + 1e-6
         accepted = valid & (resid <= max(3.0 * scale, 12.0))
-        if sparse:
-            _keep_interior(accepted, valid, keep, (h, w))
+        if sparse or fragments:
+            _keep_interior(accepted, valid, keep, (h, w), shear)
         valid = accepted
         med = _median(stack, valid)
 

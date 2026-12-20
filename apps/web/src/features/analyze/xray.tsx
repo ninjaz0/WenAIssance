@@ -76,6 +76,7 @@ function Scene({ analysis, step }: { analysis: Analysis; step: number }) {
     : [];
   const points = quad?.map((p) => p.join(",")).join(" ");
   const unit = cell && serviceUrl(cell.image);
+  const band = analysis.composition === "frieze";
   const descriptions = [
     "从框选拉正后的工作图开始。",
     lines.length ? "沿重复方向观察晶格间距。" : "未找到可用晶格，保留原图。",
@@ -87,7 +88,11 @@ function Scene({ analysis, step }: { analysis: Analysis; step: number }) {
     analysis.symmetry?.ops.length
       ? "数字为旋转次数，实线为镜像轴，虚线为滑移轴。"
       : "未检出可靠的旋转中心或对称轴。",
-    unit ? "将提取的单元沿边缘重复铺开。" : "缺少循环单元，跳过平铺。",
+    !unit
+      ? "缺少循环单元，跳过平铺。"
+      : band
+        ? "把带饰转正，只沿水平方向重复。"
+        : "将提取的单元沿边缘重复铺开。",
     palette.length ? "色名为最接近的传统色名。" : "未提取到配色。",
     "生成纹谱后可以进入工作台编辑。",
   ];
@@ -138,8 +143,22 @@ function Scene({ analysis, step }: { analysis: Analysis; step: number }) {
               aria-label="循环单元平铺预览"
               style={{
                 backgroundImage: `url("${unit}")`,
-                backgroundSize:
-                  cell.width >= cell.height ? "33.3333% auto" : "auto 33.3333%",
+                ...(band
+                  ? {
+                      backgroundRepeat: "repeat-x",
+                      backgroundColor: "var(--soft)",
+                      backgroundSize:
+                        image.width / image.height >
+                        (3 * cell.width) / cell.height
+                          ? "auto 100%"
+                          : "33.3333% auto",
+                    }
+                  : {
+                      backgroundSize:
+                        cell.width >= cell.height
+                          ? "33.3333% auto"
+                          : "auto 33.3333%",
+                    }),
               }}
             >
               {step === 4 && (

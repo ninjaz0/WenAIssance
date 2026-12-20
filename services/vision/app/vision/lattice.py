@@ -42,13 +42,22 @@ class Lattice:
         return abs(cross(self.a, self.b))
 
     def fits_work(
-        self, shape: tuple[int, int], scale: float | np.ndarray = 1.0
+        self,
+        shape: tuple[int, int],
+        scale: float | np.ndarray = 1.0,
+        *,
+        allow_approx: bool = False,
     ) -> bool:
         """有些斜格归一后要跨多个单元，矩形花回可能超出工作图。"""
         try:
             # 搜索期间保持严格筛选，避免过大的直取解挤掉原胞。
-            # 只有最终候选在 analyze.run 里才允许退回斜格近似。
-            return fits(shape, normalize(self.a / scale, self.b / scale))
+            # 只有在判断最终候选能否交给用户时才允许斜格近似。
+            return fits(
+                shape,
+                normalize(
+                    self.a / scale, self.b / scale, shape if allow_approx else None
+                ),
+            )
         except ValueError:
             return False
 
@@ -524,6 +533,40 @@ def _recover(half, mask, min_dist) -> list[Lattice]:
     return []
 
 
+def _contrast_primitive(small, old, shape, half_shape, min_dist):
+    """污渍削弱了半对角的峰，常规胞倾斜又切不出时，用局部反差复查带心原胞。"""
+    # 在搜索图上先消除缓变的亮度和反差，再沿用双轴、对角和留出块验证。
+    detail = small.astype(np.float32)
+    detail -= cv2.GaussianBlur(detail, (0, 0), 4)
+    rms = np.sqrt(cv2.GaussianBlur(detail * detail, (0, 0), 4))
+    # 分母最小取一个灰度级，避免平坦区域除零。以中灰为中心，保留约三个标准差。
+    local = np.clip(128 + 40 * detail / np.maximum(rms, 1), 0, 255).astype(np.uint8)
+    half = np.rint(
+        cv2.resize(
+            local.astype(np.float32), half_shape[::-1], interpolation=cv2.INTER_AREA
+        )
+    ).astype(np.uint8)
+    found = _recover(half, np.ones(half.shape, bool), min_dist / 2)
+    if not found:
+        return None
+    best = found[0]
+    scale = np.array([shape[1] / half.shape[1], shape[0] / half.shape[0]])
+    lat = Lattice(best.a * scale, best.b * scale, best.score, best.explain)
+    if not lat.fits_work(shape):
+        return None
+    # 两条旧的独立位移必须分别落在新晶格的两条对角线上，允许方向互换和反向。
+    diagonals = np.array([lat.a + lat.b, lat.a - lat.b])
+    source = np.array([old.a, old.b])
+    error = np.minimum(
+        np.linalg.norm(source[:, None] - diagonals, axis=2),
+        np.linalg.norm(source[:, None] + diagonals, axis=2),
+    )
+    agree = error <= 0.05 * np.linalg.norm(source, axis=1)[:, None]
+    if (agree[0, 0] and agree[1, 1]) or (agree[0, 1] and agree[1, 0]):
+        return lat
+    return None
+
+
 def _centered_primitive(direct, acf, frac, min_dist):
     """带心格的两个最强峰可能只给出常规胞。两条半对角线都有证据才尝试原胞。"""
     a, b = reduce_basis((direct.a + direct.b) / 2, (direct.b - direct.a) / 2)
@@ -820,6 +863,7 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
     if best is None or best.score < MIN_SCORE:
         recovered = _recover(half, zmask, min_dist / 2)
         ranked = [Lattice(c.a / k, c.b / k, c.score, c.explain) for c in recovered]
+    from_recovery = bool(ranked)
     if not ranked:
         if best is None:
             if full:
@@ -839,4 +883,29 @@ def search(gray: np.ndarray, mask: np.ndarray) -> tuple[list[Lattice], dict]:
         if min(np.hypot(*a), np.hypot(*b)) < 8:
             continue
         out.append(Lattice(a, b, float(np.clip(lat.score, 0, 1)), lat.explain))
-    return out, {"peaks": len(cands), "search_scale": f, "explain": ranked[0].explain}
+    info = {"peaks": len(cands), "search_scale": f, "explain": ranked[0].explain}
+    # 只复查本来没有可交付默认项的完整图。已有可切的候选或人工掩膜都不动。
+    if (
+        full
+        and from_recovery
+        and out
+        and out[0].score >= MIN_SCORE
+        and out[0].explain is not None
+        and out[0].explain >= MIN_EXPLAIN
+        and not out[0].fits_work(gray.shape, allow_approx=True)
+        and not any(
+            lat.score >= MIN_SCORE
+            and lat.explain is not None
+            and lat.explain >= MIN_EXPLAIN
+            and lat.fits_work(gray.shape, allow_approx=True)
+            for lat in out[1:]
+        )
+    ):
+        primitive = _contrast_primitive(small, out[0], gray.shape, half.shape, min_dist)
+        if primitive is not None:
+            return [primitive], {
+                **info,
+                "explain": primitive.explain,
+                "evidence": "contrast",
+            }
+    return out, info

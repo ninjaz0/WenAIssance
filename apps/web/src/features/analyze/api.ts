@@ -43,7 +43,7 @@ export function serviceUrl(path: string): string {
 export const isAbort = (err: unknown) =>
   err instanceof DOMException && err.name === "AbortError";
 
-async function request(
+export async function request(
   path: string,
   init: RequestInit,
   code: string,

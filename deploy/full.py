@@ -16,7 +16,8 @@ from starlette.staticfiles import StaticFiles
 
 from app.core import upstream
 from app.core.access import OPEN_METHODS
-from app.core.errors import error_response
+from app.core.errors import ApiError, error_response
+from app.core.image import configured_model
 from app.core.llm import LlmClient
 from app.core.settings import ROOT, load_settings
 from app.main import create_app as create_vision
@@ -56,8 +57,17 @@ def vision():
         or not re.fullmatch(rf"https://{label}(?:\.{label})+", origin)
     ):
         raise ValueError("PUBLIC_ORIGIN 须为使用标准端口的 HTTPS 域名，不带路径")
-    if settings.access_code in (settings.recognize_token, settings.llm_api_key):
+    if settings.access_code in (
+        settings.recognize_token,
+        settings.llm_api_key,
+        settings.image_api_key,
+    ):
         raise ValueError("访问码不能复用服务端密钥")
+    if settings.image_api_provider or settings.image_api_key:
+        try:
+            configured_model(settings)
+        except ApiError as exc:
+            raise ValueError("请检查可选图像编辑的服务商、密钥与模型名称") from exc
     if settings.recognize_upstream or settings.recognize_token:
         upstream.endpoint(settings)
     if settings.llm_base_url or settings.llm_text_model:

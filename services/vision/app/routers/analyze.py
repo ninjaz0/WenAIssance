@@ -192,6 +192,11 @@ def _choose_candidate(request: Request, prev: dict, index: int, started: float) 
             storage.path_for(saved["cell"][key].removeprefix("/files/")).is_file()
             for key in ("image", "evidence")
         )
+        and all(
+            storage.path_for(motif["href"].removeprefix("/files/")).is_file()
+            for motif in saved["wenpu_draft"]["motifs"].values()
+            if motif["kind"] == "raster"
+        )
     ):
         saved["motifs"] = []
         saved["timing_ms"] = int((time.perf_counter() - started) * 1000)
@@ -268,7 +273,14 @@ def motif(request: Request, an_id: str, body: MotifPick) -> dict:
         raise ApiError(410, "gone", "循环单元图已被清理，请重新解纹")
     hexes = [s["hex"] for s in record["palette"]]
     try:
-        picked = motif_mod.pick(img, hexes, body.x, body.y, tile=cell is not None)
+        picked = motif_mod.pick(
+            img,
+            hexes,
+            body.x,
+            body.y,
+            tile=cell is not None,
+            band=record["composition"] == "frieze",
+        )
     except motif_mod.MotifError as exc:
         status = 409 if exc.code == "no_palette" else 422
         raise ApiError(status, exc.code, str(exc)) from exc

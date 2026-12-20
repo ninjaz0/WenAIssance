@@ -46,10 +46,17 @@ def _lab(bgr: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(pixels, cv2.COLOR_BGR2LAB).reshape(-1, 3)
 
 
-def quantize(img: np.ndarray, hexes: list[str]) -> np.ndarray:
+def quantize(
+    img: np.ndarray, hexes: list[str], *, observed: np.ndarray | None = None
+) -> np.ndarray:
     """每个像素归到最近的色卡颜色，返回色卡序号图。"""
     bgr = np.array([list(bytes.fromhex(h[1:]))[::-1] for h in hexes], np.uint8)
-    pixels = _lab(cv2.medianBlur(img, 3))
+    filtered = cv2.medianBlur(img, 3)
+    if observed is not None:
+        # 复原稿的无证据占位色不能进入邻近实物的中值滤波。
+        edge = observed & (cv2.erode(observed.astype(np.uint8), None) == 0)
+        filtered[edge] = img[edge]
+    pixels = _lab(filtered)
     best = np.full(len(pixels), np.inf, np.float32)
     labels = np.zeros(len(pixels), np.int32)
     # 逐色比较，整张工作图也不会一次占用几百兆内存
@@ -68,8 +75,16 @@ def _component(binary: np.ndarray, x: int, y: int):
     return comp == cid, tuple(int(v) for v in stats[cid][:4])
 
 
-def pick(img: np.ndarray, hexes: list[str], x: float, y: float, tile: bool) -> Picked:
-    """取点中的母题。tile 为 True 时把 img 当作可平铺的循环单元。"""
+def pick(
+    img: np.ndarray,
+    hexes: list[str],
+    x: float,
+    y: float,
+    tile: bool,
+    *,
+    band: bool = False,
+) -> Picked:
+    """取点中的母题。带饰只在左右相接，上下两条带边互不连通。"""
     if not hexes:
         raise MotifError("no_palette", "没有色卡，无法区分花纹和底色")
     h, w = img.shape[:2]
@@ -80,11 +95,12 @@ def pick(img: np.ndarray, hexes: list[str], x: float, y: float, tile: bool) -> P
     if labels[py, px] == 0:
         raise MotifError("ground", "点到了底色，请点在花纹上")
     if tile:
+        rows = 1 if band else 3
         labels_big, img_big, ox, oy = (
-            np.tile(labels, (3, 3)),
-            np.tile(img, (3, 3, 1)),
+            np.tile(labels, (rows, 3)),
+            np.tile(img, (rows, 3, 1)),
             w,
-            h,
+            0 if band else h,
         )
     else:
         labels_big, img_big, ox, oy = labels, img, 0, 0

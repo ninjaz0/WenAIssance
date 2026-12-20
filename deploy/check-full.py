@@ -1,6 +1,7 @@
 """用构建白名单、临时库和回环 HTTP 验证完整站点，不读取现有设计库或模型配置。"""
 
 import argparse
+import asyncio
 import json
 import os
 import re
@@ -143,6 +144,8 @@ def check_rate(client, *, gateway=False):
 
 def check(target, args):
     stage(target)
+    from app.core.errors import ApiError
+    from app.core.image import edit_cell
     from deploy import full, snapshots
 
     assert full.ROOT == target
@@ -153,6 +156,13 @@ def check(target, args):
         {"PUBLIC_ORIGIN": "https://example.invalid/path"},
         {"PUBLIC_ORIGIN": "https://.."},
         {"LLM_API_KEY": os.environ["ACCESS_CODE"]},
+        {"IMAGE_API_PROVIDER": "openai"},
+        {"IMAGE_API_PROVIDER": "openai", "IMAGE_API_KEY": os.environ["ACCESS_CODE"]},
+        {
+            "IMAGE_API_KEY": "test",
+            "IMAGE_API_PROVIDER": "openai",
+            "IMAGE_API_MODEL": "invalid",
+        },
         {"LLM_BASE_URL": "http://example.invalid/v1", "LLM_TEXT_MODEL": "test"},
         {"RECOGNIZE_TOKEN": os.environ["ACCESS_CODE"]},
         {"DEMO_NAME": "missing"},
@@ -165,6 +175,21 @@ def check(target, args):
             else:
                 raise AssertionError(f"未拦截错误配置 {list(invalid)}")
 
+    with patch.dict(
+        os.environ, IMAGE_API_PROVIDER="openai", IMAGE_API_KEY=secrets.token_hex()
+    ):
+        # 模型配置完整时，零额度也必须在创建客户端之前拦下图像编辑。
+        api = full.vision()
+        assert api.state.settings.image_api_provider == "openai"
+        assert api.state.llm.budget is not None
+        with patch("httpx.AsyncClient", side_effect=AssertionError("不应连接图片服务")):
+            try:
+                asyncio.run(edit_cell(api.state.llm, b"", "cleanup"))
+            except ApiError as exc:
+                assert exc.status == 429 and exc.code == "budget_exhausted"
+            else:
+                raise AssertionError("图像编辑未执行零额度限制")
+        print("图像编辑零额度拦截通过，未连接图片服务")
     limit = full.WriteLimit(per_ip=1, total=2)
     assert [
         limit.retry_after(ip, t)
@@ -177,6 +202,7 @@ def check(target, args):
     private.write_bytes(b"private")
     with serve() as client:
         check_public(client)
+        assert client.get("/api/image/options/an_probe").status_code == 503
         api = check_design(client)
         payload = {"model": "text", "messages": [{"role": "user", "content": "test"}]}
         assert client.post("/api/llm/chat", json=payload).status_code == 503
@@ -260,7 +286,9 @@ if __name__ == "__main__":
     var = ROOT / "var"
     var.mkdir(exist_ok=True)
     env = {
-        k: v for k, v in os.environ.items() if not k.startswith(("LLM_", "RECOGNIZE_"))
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("LLM_", "RECOGNIZE_", "IMAGE_API_"))
     }
     env.update(
         VAR_DIR="",

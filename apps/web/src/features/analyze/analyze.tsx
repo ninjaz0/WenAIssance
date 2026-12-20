@@ -26,10 +26,13 @@ import {
   recognize,
 } from "./api";
 import { Frame, type FrameMode, initialRoi } from "./frame";
+import { FriezeInfo } from "./frieze";
 import { type Roi, roiProblem, type Size } from "./geometry";
+import { ImageEdit } from "./image-edit";
 import { Knowledge } from "./knowledge";
 import { withMotifs } from "./motifs";
 import { MotifPicker } from "./picker";
+import { Restore } from "./restore";
 import { Result } from "./result";
 import { Samples } from "./samples";
 import { recognitionStep } from "./steps";
@@ -489,6 +492,7 @@ export default function AnalyzePage() {
       {identification && <Knowledge {...identification} />}
       {analysis && (
         <>
+          {!stale && <FriezeInfo analysis={analysis} />}
           {!stale && (
             <Xray
               key={`${analysis.id}-${analysis.chosen}`}
@@ -531,6 +535,15 @@ export default function AnalyzePage() {
               }
             />
           )}
+          {!stale && analysis.composition === "wallpaper" && analysis.cell && (
+            <Restore
+              key={`restore-${analysis.id}-${analysis.chosen}`}
+              analysis={analysis}
+              busy={busy}
+              code={code}
+              onCode={setCode}
+            />
+          )}
           <div className="az-actions">
             <Button
               variant="primary"
@@ -547,6 +560,14 @@ export default function AnalyzePage() {
                   : "用当前候选生成纹谱草稿，进入创纹工作台继续修改。"}
             </span>
           </div>
+          {!stale && (
+            <ImageEdit
+              key={`edit-${analysis.id}-${analysis.chosen}`}
+              analysis={analysis}
+              code={code}
+              busy={busy}
+            />
+          )}
         </>
       )}
     </div>
