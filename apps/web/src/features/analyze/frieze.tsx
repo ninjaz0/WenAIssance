@@ -1,6 +1,7 @@
 import type { Analysis } from "@wenaissance/contracts";
 import { Panel } from "@wenaissance/ui";
 import { serviceUrl } from "./api";
+import { draftLayout } from "./symmetry";
 
 /** 预览和纹谱一样将带饰转正。镜像轴的方向相对工作图中的带向判读。 */
 export function FriezeInfo({ analysis }: { analysis: Analysis }) {
@@ -47,9 +48,7 @@ export function FriezeInfo({ analysis }: { analysis: Analysis }) {
       />
       <p className="az-meta">
         {scores?.length ? `对称操作得分 · ${scores.join(" · ")}。` : ""}
-        {symmetry?.group && symmetry.group !== "p1"
-          ? `工作台将用基本区域按 ${symmetry.group} 展开带饰。`
-          : "工作台将完整单元沿带向平移。"}
+        工作台{draftLayout(analysis)}。
       </p>
     </Panel>
   );

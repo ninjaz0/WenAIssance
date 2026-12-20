@@ -79,7 +79,7 @@ it("纠正步骤写明算法原判和人工修订，不带模型名", () => {
     actor: "human",
     action: "纠正对称群",
     model: null,
-    note: "算法推测 p2（群置信度 0.70），人工改为 pmg。解纹结果保留算法原判；纹谱草稿仍以整块循环单元按 p1 平铺，图层群未改",
+    note: "算法推测 p2（群置信度 0.70），人工改为 pmg。解纹结果保留算法原判。纹谱草稿仍以整块循环单元按 p1 平铺，图层群未改",
   });
   const unsure = {
     ...base,
@@ -89,6 +89,31 @@ it("纠正步骤写明算法原判和人工修订，不带模型名", () => {
     /^算法未给出群名，人工改为 p2/,
   );
 });
+
+it.each([
+  ["p2mg", "unit", "基本区域按 p2mg 展开带饰"],
+  ["p1", "cell", "完整单元沿带向平移"],
+] as const)(
+  "纠正 %s 带饰时按实际主图层说明草稿",
+  (group, motif, explanation) => {
+    const band = structuredClone(base);
+    band.composition = "frieze";
+    band.symmetry = { group, confidence: 0.7, ops: [] };
+    band.wenpu_draft.layers = [
+      { id: "ground", type: "fill", color: "c1" },
+      {
+        id: "main",
+        type: "frieze",
+        group,
+        items: [{ motif, at: [0.25, 0.25], size: 35 }],
+      },
+    ];
+    const note = correctionStep(band, "p2")?.note;
+    expect(note).toContain("人工改为 p2");
+    expect(note).toContain(explanation);
+    expect(note).not.toContain("整块循环单元按 p1 平铺");
+  },
+);
 
 it("轴角折到 0 到 180 度，操作按类型和得分排序", () => {
   expect(axisAngle([1, 0])).toBe(0);
